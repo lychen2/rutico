@@ -1,11 +1,13 @@
 import { useGT } from "gt-react";
 import {
+  createContext,
+  type ReactNode,
+  type Ref,
   useEffect,
   useImperativeHandle,
   useRef,
   useState,
   useSyncExternalStore,
-  type Ref,
 } from "react";
 import { flushSync } from "react-dom";
 
@@ -15,6 +17,7 @@ import {
   windowControlsOverlayHeight,
 } from "../../lib/windowControlsOverlay";
 
+import { cn } from "~/lib/utils";
 import { AttachmentImage } from "../media/AttachmentImage";
 
 const MAX_ZOOM = 8;
@@ -49,6 +52,9 @@ function subscribeViewerSize(onChange: () => void) {
   };
 }
 
+/** The shown image's natural size, for an overlay drawn in its pixel space. */
+export const ZoomableImageNaturalSize = createContext({ width: 0, height: 0 });
+
 export interface ZoomableImageHandle {
   pan: (key: string) => boolean;
 }
@@ -59,6 +65,7 @@ export function ZoomableImage({
   mimeType,
   onError,
   onSwipeNavigate,
+  overlay,
   ref,
 }: {
   src: string;
@@ -66,6 +73,8 @@ export function ZoomableImage({
   mimeType?: string | undefined;
   onError: () => void;
   onSwipeNavigate?: ((direction: -1 | 1) => void) | undefined;
+  /** Covers the image at its fitted size; zoom and pan are off while it is shown. */
+  overlay?: ReactNode;
   ref?: Ref<ZoomableImageHandle>;
 }) {
   const gt = useGT();
@@ -75,7 +84,8 @@ export function ZoomableImage({
   const zoomHudTimerRef = useRef<number | null>(null);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const viewerSize = useSyncExternalStore(subscribeViewerSize, getViewerSize);
-  const [zoom, setZoom] = useState(1);
+  const [zoomState, setZoom] = useState(1);
+  const zoom = overlay ? 1 : zoomState;
   const [zoomHudVisible, setZoomHudVisible] = useState(false);
   // A resized viewer refits the image.
   const [zoomViewerSize, setZoomViewerSize] = useState(viewerSize);
@@ -175,7 +185,7 @@ export function ZoomableImage({
   ) => {
     const viewport = viewportRef.current;
     const clamped = Math.min(MAX_ZOOM, Math.max(1, next));
-    if (!viewport || zoom === clamped) return;
+    if (!viewport || overlay || zoom === clamped) return;
     const previousZoom = zoom;
     const bounds = viewport.getBoundingClientRect();
     const x = point ? point.x - bounds.left : viewport.clientWidth / 2;
@@ -229,7 +239,7 @@ export function ZoomableImage({
   };
 
   return (
-    <div className="relative min-w-0">
+    <div className={cn("relative min-w-0")}>
       <div
         ref={attachViewport}
         role="region"
@@ -243,8 +253,8 @@ export function ZoomableImage({
           width: width || undefined,
           height: height || undefined,
           maxHeight,
-          cursor: zoom > 1 ? (dragging ? "grabbing" : "grab") : "zoom-in",
-          touchAction: zoom <= 1 && onSwipeNavigate ? "pan-y pinch-zoom" : undefined,
+          cursor: overlay ? "default" : zoom > 1 ? (dragging ? "grabbing" : "grab") : "zoom-in",
+          touchAction: !overlay && zoom <= 1 && onSwipeNavigate ? "pan-y pinch-zoom" : undefined,
         }}
         onClick={(event) => {
           // Pointer capture emits a click after dragging; preserve zoom.
@@ -275,7 +285,7 @@ export function ZoomableImage({
               return;
             }
             suppressClickRef.current = false;
-            if (zoom > 1 || !onSwipeNavigate) return;
+            if (overlay || zoom > 1 || !onSwipeNavigate) return;
             touchSwipeRef.current = {
               pointerId: event.pointerId,
               startX: event.clientX,
@@ -348,7 +358,7 @@ export function ZoomableImage({
             } catch {
               // Ignore synthetic capture release errors.
             }
-            if (zoom > 1 || !onSwipeNavigate || swipe.axis === "vertical") return;
+            if (overlay || zoom > 1 || !onSwipeNavigate || swipe.axis === "vertical") return;
             const dx = event.clientX - swipe.startX;
             const dy = event.clientY - swipe.startY;
             const absX = Math.abs(dx);
@@ -429,6 +439,9 @@ export function ZoomableImage({
       <span className="sr-only" aria-live="polite">
         {gt("{percent}% zoom", { percent: Math.round(zoom * 100) })}
       </span>
+      {overlay && naturalSize.width ? (
+        <ZoomableImageNaturalSize value={naturalSize}>{overlay}</ZoomableImageNaturalSize>
+      ) : null}
     </div>
   );
 }
