@@ -256,7 +256,7 @@ export function MarkdownCodeBlock({
       language={language}
       fenceTitle={fenceTitle}
       theme={theme}
-      wrapped={wrapped}
+      wrapped={canWrap && wrapped}
       streaming={isStreaming}
       justSettled={justSettled}
       onSettleEnd={() => setJustSettled(false)}

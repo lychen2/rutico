@@ -154,6 +154,7 @@ export function AssistantTimelineRow({
             <ChatMarkdown
               text={messageText.replace(magicContextPrefix, "")}
               renderInsights
+              previewMarkdownFences
               cwd={ctx.markdownCwd}
               agentDirectories={() =>
                 ctx.threadRef && row.projectedItem
@@ -216,6 +217,7 @@ export function SentMessageTimelineRow({
       >
         <ChatMarkdown
           text={row.text.replace(magicContextPrefix, "")}
+          previewMarkdownFences
           cwd={ctx.markdownCwd}
           threadRef={ctx.threadRef ?? undefined}
           lineBreaks={shouldPreserveAssistantLineBreaks(row.text)}
