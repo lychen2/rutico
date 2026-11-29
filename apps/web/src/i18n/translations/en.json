@@ -13211,5 +13211,18 @@
   "ffedb03b620f97a9": "Unsent draft",
   "fff2176c30964955": "detected",
   "fff9316cf5e449b4": "File an issue",
-  "fffd51054a4240ab": "{status, select, inProgress {Reading a review guide} completed {Read a review guide} failed {Failed to read a review guide} declined {Declined to read a review guide} stopped {Stopped reading a review guide} other {Reading a review guide}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Reading a review guide} completed {Read a review guide} failed {Failed to read a review guide} declined {Declined to read a review guide} stopped {Stopped reading a review guide} other {Reading a review guide}}",
+  "ed0a558e20a3b496": "1 quick step",
+  "0067160f97f6dadb": "{count} quick steps",
+  "12d73dd744712de3": "Workflow node graph",
+  "5c8772e727c04218": "Question",
+  "2993e85e66867e8d": "Sub-run",
+  "c1c5b60a6324a14e": "Sleep",
+  "d81bef1f29376daf": "Wait",
+  "50191b81713e80c7": "Quick",
+  "37f9ff436def6989": "Result",
+  "131e7c2a70d640ef": "Step",
+  "26fc27a13373b050": "Workflow run layout",
+  "aa90cd4448fcf0ac": "List",
+  "a126db710e768f79": "Graph"
 }

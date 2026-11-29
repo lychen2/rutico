@@ -13209,5 +13209,18 @@
   "ffedb03b620f97a9": "Ej skickat utkast",
   "fff2176c30964955": "identifierad",
   "fff9316cf5e449b4": "Skapa ett ärende",
-  "fffd51054a4240ab": "{status, select, inProgress {Läser en granskningsguide} completed {Läste en granskningsguide} failed {Kunde inte läsa en granskningsguide} declined {Avböjde att läsa en granskningsguide} stopped {Slutade läsa en granskningsguide} other {Läser en granskningsguide}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Läser en granskningsguide} completed {Läste en granskningsguide} failed {Kunde inte läsa en granskningsguide} declined {Avböjde att läsa en granskningsguide} stopped {Slutade läsa en granskningsguide} other {Läser en granskningsguide}}",
+  "ed0a558e20a3b496": "1 snabbt steg",
+  "0067160f97f6dadb": "{count} snabba steg",
+  "12d73dd744712de3": "Nodgraf för arbetsflöde",
+  "5c8772e727c04218": "Fråga",
+  "2993e85e66867e8d": "Underkörning",
+  "c1c5b60a6324a14e": "Vila",
+  "d81bef1f29376daf": "Vänta",
+  "50191b81713e80c7": "Snabb",
+  "37f9ff436def6989": "Resultat",
+  "131e7c2a70d640ef": "Steg",
+  "26fc27a13373b050": "Layout för arbetsflödeskörning",
+  "aa90cd4448fcf0ac": "Lista",
+  "a126db710e768f79": "Graf"
 }

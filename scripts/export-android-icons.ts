@@ -19,9 +19,9 @@ const MOBILE_WALLPAPER_ENV_PATH = process.env.RUTICO_MOBILE_WALLPAPER_PATH?.trim
 const MOBILE_HERO_WEBP_PATH = "apps/mobile/assets/rutico-hero-mobile.webp";
 // Replicate the rightmost lavender edge before cropping so the 72dp safe zone stays centered while
 // the 108dp adaptive canvas fills every launcher mask seamlessly with pastel background pixels.
-const ADAPTIVE_PORTRAIT_RIGHT_EXTEND = 140;
-const ADAPTIVE_PORTRAIT_CROP = { left: 353, top: 745, width: 680, height: 680 } as const;
-const LEGACY_ICON_CROP = { left: 423, top: 863, width: 540, height: 540 } as const;
+const ADAPTIVE_PORTRAIT_RIGHT_EXTEND = 220;
+const ADAPTIVE_PORTRAIT_CROP = { left: 320, top: 998, width: 1020, height: 1020 } as const;
+const LEGACY_ICON_CROP = { left: 422, top: 1104, width: 812, height: 812 } as const;
 
 const ADAPTIVE_CANVAS = 432;
 const LEGACY_CANVAS = 1024;

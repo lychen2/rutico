@@ -13216,5 +13216,18 @@
   "ffedb03b620f97a9": "未发送的草稿",
   "fff2176c30964955": "已检测到",
   "fff9316cf5e449b4": "提交 issue",
-  "fffd51054a4240ab": "{status, select, inProgress {正在读取审查导览} completed {已读取审查导览} failed {读取审查导览失败} declined {已拒绝读取审查导览} stopped {已停止读取审查导览} other {正在读取审查导览}}"
+  "fffd51054a4240ab": "{status, select, inProgress {正在读取审查导览} completed {已读取审查导览} failed {读取审查导览失败} declined {已拒绝读取审查导览} stopped {已停止读取审查导览} other {正在读取审查导览}}",
+  "ed0a558e20a3b496": "1 个快速步骤",
+  "0067160f97f6dadb": "{count} 个快速步骤",
+  "12d73dd744712de3": "工作流节点图",
+  "5c8772e727c04218": "提问",
+  "2993e85e66867e8d": "子运行",
+  "c1c5b60a6324a14e": "休眠",
+  "d81bef1f29376daf": "等待",
+  "50191b81713e80c7": "快速",
+  "37f9ff436def6989": "结果",
+  "131e7c2a70d640ef": "步骤",
+  "26fc27a13373b050": "工作流运行视图",
+  "aa90cd4448fcf0ac": "列表",
+  "a126db710e768f79": "节点图"
 }

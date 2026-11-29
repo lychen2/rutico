@@ -53,6 +53,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   buildWorkflowFeed,
@@ -80,6 +81,7 @@ import {
   type WorkflowRunTone,
 } from "@t3tools/client-runtime/workflows";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
+import { WorkflowNodeGraph } from "./WorkflowNodeGraph";
 import { WorkflowReferenceChip } from "./WorkflowReferences";
 import { useWorkflowThreadOpen } from "./useWorkflowThreadOpen";
 
@@ -238,6 +240,7 @@ export function WorkflowRunFeed({
   const nowMs = node.run.endedAt === null ? clockMs : Date.parse(node.run.endedAt);
   const panel = useRef<HTMLElement | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"timeline" | "graph">("timeline");
   // Steps already there when the run opens are simply shown; only later ones arrive with motion.
   const [openedAtMs] = useState(() => Date.now());
   const detail = useEnvironmentQuery(
@@ -483,6 +486,26 @@ export function WorkflowRunFeed({
           )}
           <div className="flex items-center gap-2">
             <h2 className="min-w-0 flex-1 text-base font-semibold break-words">{run.title}</h2>
+            {feed !== null && feed.length > 0 ? (
+              <ToggleGroup
+                aria-label={gt("Workflow run layout")}
+                size="sm"
+                value={[viewMode]}
+                onValueChange={(next) => {
+                  const candidate = next[0];
+                  if (candidate === "timeline" || candidate === "graph") {
+                    setViewMode(candidate);
+                  }
+                }}
+              >
+                <Toggle value="timeline">
+                  {gt("List", { $context: "workflow run timeline list view" })}
+                </Toggle>
+                <Toggle value="graph">
+                  {gt("Graph", { $context: "workflow run node graph canvas view" })}
+                </Toggle>
+              </ToggleGroup>
+            ) : null}
             <WorkflowStateWord node={node} />
             {ended ? null : (
               <Button
@@ -567,27 +590,62 @@ export function WorkflowRunFeed({
             ))}
           </>
         ) : (
-          <div className="mt-4 flex flex-col gap-4 @2xl/feed:flex-row @2xl/feed:items-start">
-            <WorkflowTimeline
-              environmentId={environmentId}
-              rows={feed}
-              node={node}
-              nowMs={nowMs}
-              // Only a step someone picked is marked; what the panel follows on its own is not.
-              focus={picked !== null && keys.has(picked) ? picked : null}
-              current={shown}
-              onPick={pick}
-              loose={loose}
-              paused={pausedApart}
-              end={ended ? endWord : null}
-              question={questionOf}
-              onOpenThread={onOpenThread}
-              openedAtMs={openedAtMs}
-            />
+          <div
+            className={cn(
+              "mt-4 flex flex-col gap-4",
+              viewMode === "timeline" ? "@2xl/feed:flex-row @2xl/feed:items-start" : null,
+            )}
+          >
+            {viewMode === "graph" ? (
+              <div className="flex min-w-0 flex-col gap-3">
+                <WorkflowNodeGraph
+                  rows={feed}
+                  askingBeats={beats.filter((beat) => questionOf(beat) !== null)}
+                  selectedKey={shown}
+                  endLabel={ended ? endWord : null}
+                  endCompleted={run.status === "completed"}
+                  onPick={pick}
+                />
+                {beats
+                  .map((beat) => questionOf(beat))
+                  .filter((question): question is WorkflowQuestion => question !== null)
+                  .concat(loose)
+                  .map((question) => (
+                    <WorkflowQuestionCard
+                      key={question.name}
+                      environmentId={environmentId}
+                      question={question}
+                      onOpenThread={onOpenThread}
+                    />
+                  ))}
+              </div>
+            ) : (
+              <WorkflowTimeline
+                environmentId={environmentId}
+                rows={feed}
+                node={node}
+                nowMs={nowMs}
+                // Only a step someone picked is marked; what the panel follows on its own is not.
+                focus={picked !== null && keys.has(picked) ? picked : null}
+                current={shown}
+                onPick={pick}
+                loose={loose}
+                paused={pausedApart}
+                end={ended ? endWord : null}
+                question={questionOf}
+                onOpenThread={onOpenThread}
+                openedAtMs={openedAtMs}
+              />
+            )}
             <section
               ref={panel}
               aria-label={gt("What happened")}
-              className="min-w-0 flex-1 border-t border-border pt-4 @2xl/feed:sticky @2xl/feed:top-4 @2xl/feed:self-stretch @2xl/feed:border-t-0 @2xl/feed:border-s @2xl/feed:ps-6 @2xl/feed:pt-1"
+              className={cn(
+                "min-w-0 flex-1 border-t border-border pt-4",
+                viewMode === "timeline"
+                  ? "@2xl/feed:sticky @2xl/feed:top-4 @2xl/feed:self-stretch @2xl/feed:border-t-0 @2xl/feed:border-s @2xl/feed:ps-6 @2xl/feed:pt-1"
+                  : null,
+              )}
             >
               {shownBeat !== undefined ? (
                 // Keyed by the step: a reason typed for one question must not follow to the next.

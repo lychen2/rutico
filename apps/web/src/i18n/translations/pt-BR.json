@@ -13202,5 +13202,18 @@
   "ffedb03b620f97a9": "Rascunho não enviado",
   "fff2176c30964955": "detectado",
   "fff9316cf5e449b4": "Abrir uma issue",
-  "fffd51054a4240ab": "{status, select, inProgress {Lendo um guia de revisão} completed {Leu um guia de revisão} failed {Falha ao ler um guia de revisão} declined {Recusou-se a ler um guia de revisão} stopped {Parou de ler um guia de revisão} other {Lendo um guia de revisão}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Lendo um guia de revisão} completed {Leu um guia de revisão} failed {Falha ao ler um guia de revisão} declined {Recusou-se a ler um guia de revisão} stopped {Parou de ler um guia de revisão} other {Lendo um guia de revisão}}",
+  "ed0a558e20a3b496": "1 etapa rápida",
+  "0067160f97f6dadb": "{count} etapas rápidas",
+  "12d73dd744712de3": "Grafo de nós do fluxo",
+  "5c8772e727c04218": "Pergunta",
+  "2993e85e66867e8d": "Subexecução",
+  "c1c5b60a6324a14e": "Pausa",
+  "d81bef1f29376daf": "Espera",
+  "50191b81713e80c7": "Rápido",
+  "37f9ff436def6989": "Resultado",
+  "131e7c2a70d640ef": "Etapa",
+  "26fc27a13373b050": "Layout da execução do fluxo",
+  "aa90cd4448fcf0ac": "Lista",
+  "a126db710e768f79": "Grafo"
 }

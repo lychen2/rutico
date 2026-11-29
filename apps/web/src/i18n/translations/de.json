@@ -13202,5 +13202,18 @@
   "ffedb03b620f97a9": "Nicht gesendeter Entwurf",
   "fff2176c30964955": "erkannt",
   "fff9316cf5e449b4": "Ein Issue erstellen",
-  "fffd51054a4240ab": "{status, select, inProgress {Review-Leitfaden wird gelesen} completed {Review-Leitfaden gelesen} failed {Review-Leitfaden konnte nicht gelesen werden} declined {Lesen eines Review-Leitfadens abgelehnt} stopped {Lesen eines Review-Leitfadens abgebrochen} other {Review-Leitfaden wird gelesen}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Review-Leitfaden wird gelesen} completed {Review-Leitfaden gelesen} failed {Review-Leitfaden konnte nicht gelesen werden} declined {Lesen eines Review-Leitfadens abgelehnt} stopped {Lesen eines Review-Leitfadens abgebrochen} other {Review-Leitfaden wird gelesen}}",
+  "ed0a558e20a3b496": "1 schneller Schritt",
+  "0067160f97f6dadb": "{count} schnelle Schritte",
+  "12d73dd744712de3": "Workflow-Knotendiagramm",
+  "5c8772e727c04218": "Frage",
+  "2993e85e66867e8d": "Unterlauf",
+  "c1c5b60a6324a14e": "Pause",
+  "d81bef1f29376daf": "Warten",
+  "50191b81713e80c7": "Schnell",
+  "37f9ff436def6989": "Ergebnis",
+  "131e7c2a70d640ef": "Schritt",
+  "26fc27a13373b050": "Workflow-Ausführungsansicht",
+  "aa90cd4448fcf0ac": "Liste",
+  "a126db710e768f79": "Graph"
 }

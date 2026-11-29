@@ -1924,12 +1924,100 @@ html[data-theme-id="t3-chat"] [data-app-sidebar] {
   }
 }
 
+html[data-theme-id="rutico"] {
+  --kawaii-pink: #d45d8a;
+  --kawaii-lavender: #7d64cc;
+  --kawaii-mint: #279470;
+  --rutico-keycap-lip: color-mix(in srgb, var(--primary) 72%, black);
+  --rutico-outline-lip: color-mix(in srgb, var(--border) 94%, var(--foreground) 6%);
+  --rutico-card-shadow:
+    0 3px 10px color-mix(in srgb, var(--foreground) 5%, transparent),
+    0 1px 2px color-mix(in srgb, var(--foreground) 3.5%, transparent);
+
+  @variant dark {
+    --kawaii-pink: #e588ac;
+    --kawaii-lavender: #b49ff0;
+    --kawaii-mint: #56c9a2;
+    --rutico-keycap-lip: color-mix(in srgb, var(--primary) 54%, black);
+    --rutico-outline-lip: color-mix(in srgb, var(--background) 80%, black);
+    --rutico-card-shadow: 0 6px 16px rgba(0, 0, 0, 0.24), 0 1px 3px rgba(0, 0, 0, 0.16);
+  }
+}
+
 html[data-theme-id="rutico"] [data-app-sidebar] {
   border-color: color-mix(in srgb, var(--contrast-sidebar-border) 82%, transparent);
+  background-color: color-mix(in srgb, var(--sidebar) 86%, transparent);
+  backdrop-filter: blur(14px);
 
   @variant dark {
     border-color: color-mix(in srgb, var(--contrast-sidebar-border) 72%, transparent);
+    background-color: color-mix(in srgb, var(--sidebar) 84%, transparent);
   }
+}
+
+/* Tactile matte keycap lip for primary & outline buttons under Rutico (no gradients). */
+html[data-theme-id="rutico"]
+  [data-slot="button"][data-variant="default"]:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2px 0 var(--rutico-keycap-lip);
+}
+
+html[data-theme-id="rutico"]
+  [data-slot="button"][data-variant="default"]:not(:disabled):not([aria-disabled="true"]):is(
+    :active,
+    [data-pressed]
+  ) {
+  translate: 0 1px;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.16),
+    0 0.5px 0 var(--rutico-keycap-lip);
+}
+
+html[data-theme-id="rutico"]
+  [data-slot="button"][data-variant="outline"]:not(:disabled):not([aria-disabled="true"]) {
+  background-color: color-mix(in srgb, var(--popover) 90%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 1.5px 0 var(--rutico-outline-lip);
+
+  @variant dark {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 1.5px 0 var(--rutico-outline-lip);
+  }
+}
+
+html[data-theme-id="rutico"]
+  [data-slot="button"][data-variant="outline"]:not(:disabled):not([aria-disabled="true"]):is(
+    :active,
+    [data-pressed]
+  ) {
+  translate: 0 1px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* Frosted milk-paper elevation for rounded cards so RuticoHeroBackdrop gently breathes underneath. */
+html[data-theme-id="rutico"] [data-slot="card"] {
+  background-color: color-mix(in srgb, var(--card) 86%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--rutico-card-shadow);
+}
+
+/* Subtle dot-grid surface for the node-based workflow canvas. */
+.workflow-node-canvas {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--muted-foreground) 24%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+}
+
+html[data-theme-id="rutico"] .workflow-node-canvas {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--kawaii-lavender) 28%, transparent) 1px,
+    transparent 1px
+  );
 }
 
 /* Recompute contrast wherever a subtree owns its own semantic color palette. */
@@ -2780,6 +2868,31 @@ code {
 
 :root[data-html-preview-width="full"] {
   --html-preview-max-width: 100%;
+}
+
+:root[data-theme-id="rutico"]:not([data-diff-color-scheme="blue-orange"]) {
+  --diff-addition: var(--kawaii-mint);
+  --diff-deletion: var(--kawaii-pink);
+  --diff-addition-foreground: color-mix(in srgb, var(--kawaii-mint) 86%, var(--foreground));
+  --diff-deletion-foreground: color-mix(in srgb, var(--kawaii-pink) 86%, var(--foreground));
+  --diffs-addition-color-override: var(--diff-addition);
+  --diffs-deletion-color-override: var(--diff-deletion);
+  --trees-status-added-override: var(--diff-addition);
+  --trees-status-deleted-override: var(--diff-deletion);
+  --trees-status-untracked-override: var(--diff-addition);
+  --trees-git-added-color-override: var(--diff-addition);
+  --trees-git-deleted-color-override: var(--diff-deletion);
+  --trees-git-untracked-color-override: var(--diff-addition);
+}
+
+html[data-theme-id="rutico"] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock {
+  border-color: color-mix(in srgb, var(--kawaii-lavender) 24%, var(--contrast-border));
+  box-shadow: var(--rutico-card-shadow);
+}
+
+html[data-theme-id="rutico"] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock-header {
+  border-bottom-color: color-mix(in srgb, var(--kawaii-lavender) 18%, var(--contrast-border));
+  background-color: color-mix(in srgb, var(--card) 72%, var(--code-background));
 }
 
 :root[data-diff-color-scheme="blue-orange"] {

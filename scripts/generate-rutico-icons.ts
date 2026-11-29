@@ -12,7 +12,21 @@ type Variant = "prod" | "dev" | "nightly";
 
 const DESKTOP_WALLPAPER_ENV_PATH = process.env.RUTICO_DESKTOP_WALLPAPER_PATH?.trim() || null;
 const DESKTOP_HERO_WEBP_PATH = "apps/web/public/rutico-hero-desktop.webp";
-const PORTRAIT_CROP = { left: 1015, top: 4, width: 540, height: 540 } as const;
+const DESKTOP_HERO_SIZE = { width: 2048, height: 1152 } as const;
+
+async function extractPortraitMaster(sourcePath: string): Promise<Buffer> {
+  const meta = await sharp(sourcePath).metadata();
+  const width = meta.width ?? DESKTOP_HERO_SIZE.width;
+  const height = meta.height ?? DESKTOP_HERO_SIZE.height;
+  const cropSize = Math.round(height * 0.7052);
+  const centerX = Math.round(width * 0.742);
+  const left = Math.max(0, Math.min(width - cropSize, centerX - Math.floor(cropSize / 2)));
+  const top = Math.max(0, Math.min(height - cropSize, Math.round(height * 0.0051)));
+  return sharp(sourcePath)
+    .extract({ left, top, width: cropSize, height: cropSize })
+    .png()
+    .toBuffer();
+}
 
 const STEM_PATH =
   "M35 34C35 29.5817 38.5817 26 43 26H66.5C80.5833 26 90 34.4 90 46.5C90 57.6 82.05 65.4 69.8 66.8H51V54.2H65.2C71.7 54.2 75.6 51.3 75.6 46.5C75.6 41.7 71.7 38.8 65.2 38.8H50.2V94C50.2 98.4183 46.6183 102 42.2 102H40.5C37.4624 102 35 99.5376 35 96.5V34Z";
@@ -248,14 +262,14 @@ async function main(): Promise<void> {
   let portraitMaster: Buffer | null = null;
   const heroFullPath = NodePath.resolve(root, DESKTOP_HERO_WEBP_PATH);
   if (DESKTOP_WALLPAPER_ENV_PATH && NodeFS.existsSync(DESKTOP_WALLPAPER_ENV_PATH)) {
-    const heroWebp = await sharp(DESKTOP_WALLPAPER_ENV_PATH).webp({ quality: 88 }).toBuffer();
-    writeAsset(root, DESKTOP_HERO_WEBP_PATH, heroWebp);
-    portraitMaster = await sharp(DESKTOP_WALLPAPER_ENV_PATH)
-      .extract(PORTRAIT_CROP)
-      .png()
+    const heroWebp = await sharp(DESKTOP_WALLPAPER_ENV_PATH)
+      .resize(DESKTOP_HERO_SIZE.width, DESKTOP_HERO_SIZE.height, { fit: "cover" })
+      .webp({ quality: 90 })
       .toBuffer();
+    writeAsset(root, DESKTOP_HERO_WEBP_PATH, heroWebp);
+    portraitMaster = await extractPortraitMaster(DESKTOP_WALLPAPER_ENV_PATH);
   } else if (NodeFS.existsSync(heroFullPath)) {
-    portraitMaster = await sharp(heroFullPath).extract(PORTRAIT_CROP).png().toBuffer();
+    portraitMaster = await extractPortraitMaster(heroFullPath);
   }
 
   const variantTargets: ReadonlyArray<{

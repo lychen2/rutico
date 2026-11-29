@@ -13202,5 +13202,18 @@
   "ffedb03b620f97a9": "Brouillon non envoyé",
   "fff2176c30964955": "détecté",
   "fff9316cf5e449b4": "Ouvrir un ticket",
-  "fffd51054a4240ab": "{status, select, inProgress {Lecture d’un guide de revue} completed {Guide de revue lu} failed {Impossible de lire un guide de revue} declined {Refus de lire un guide de revue} stopped {Arrêt de la lecture d’un guide de revue} other {Lecture d’un guide de revue}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Lecture d’un guide de revue} completed {Guide de revue lu} failed {Impossible de lire un guide de revue} declined {Refus de lire un guide de revue} stopped {Arrêt de la lecture d’un guide de revue} other {Lecture d’un guide de revue}}",
+  "ed0a558e20a3b496": "1 étape rapide",
+  "0067160f97f6dadb": "{count} étapes rapides",
+  "12d73dd744712de3": "Graphe de nœuds du workflow",
+  "5c8772e727c04218": "Question",
+  "2993e85e66867e8d": "Sous-exécution",
+  "c1c5b60a6324a14e": "Veille",
+  "d81bef1f29376daf": "Attente",
+  "50191b81713e80c7": "Rapide",
+  "37f9ff436def6989": "Résultat",
+  "131e7c2a70d640ef": "Étape",
+  "26fc27a13373b050": "Disposition d’exécution du workflow",
+  "aa90cd4448fcf0ac": "Liste",
+  "a126db710e768f79": "Graphe"
 }
