@@ -1536,11 +1536,7 @@ describe("environment shell cold start", () => {
       const claimed = yield* Deferred.make<void>();
       yield* h.connect(FAMILY_CONFIG, claimed);
       yield* Deferred.await(claimed);
-      // Lets the subscription run on from its config read to its wait for the load.
-      yield* TestClock.adjust("1 millis");
-      expect(yield* Queue.size(h.subscriptions)).toBe(0);
-
-      yield* TestClock.adjust("3 seconds");
+      // Resumable held rows interrupt the pending HTTP probe and subscribe on the ready socket right away.
       const first = yield* Queue.take(h.subscriptions);
       expect(first.input).toMatchObject({
         afterSequence: CACHED_SEQUENCE,

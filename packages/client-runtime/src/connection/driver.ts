@@ -131,16 +131,43 @@ export const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")
     // An incompatible server is the same server on every route.
     if (result.failure.reason === "unsupported") return yield* result.failure;
   }
-  const late = yield* Effect.forEach(silent, ({ index }) => Fiber.join(checks[index]!), {
-    concurrency: "unbounded",
-  });
-  const answeredLate = silent.filter((_, position) => late[position] !== "silent");
-  const stillSilent = silent.filter((_, position) => late[position] === "silent");
-  for (const { route } of [...answeredLate, ...stillSilent]) {
+  const pending = [...silent];
+  const stillSilent: Array<ConnectionRoute> = [];
+  while (pending.length > 0) {
+    // Check already-completed late probes in route priority order first so simultaneous answers
+    // keep route priority without waiting on still-hanging dead LAN probes.
+    let settledPosition = pending.findIndex(
+      ({ index }) => checks[index]!.pollUnsafe() !== undefined,
+    );
+    let settledCheck: RouteCheck;
+    if (settledPosition !== -1) {
+      const candidate = pending[settledPosition]!;
+      settledCheck = yield* Fiber.join(checks[candidate.index]!);
+    } else {
+      const winner = yield* Effect.raceAll(
+        pending.map((item, position) =>
+          Fiber.join(checks[item.index]!).pipe(Effect.map((check) => ({ position, check }))),
+        ),
+      );
+      settledPosition = winner.position;
+      settledCheck = winner.check;
+    }
+    const removed = pending.splice(settledPosition, 1)[0];
+    if (!removed) continue;
+    const { route } = removed;
+    if (settledCheck === "silent") {
+      stillSilent.push(route);
+      continue;
+    }
+    const result = yield* attempt(route);
+    if (result._tag === "Success") return { ...result.success, refusedRouteIds };
+    if (result.failure.reason === "unsupported") return yield* result.failure;
+  }
+  for (const route of stillSilent) {
     // A route still silent after its whole check can hold the attempt open far
     // longer than the check did. Once another route failed in a way that
     // retries, the retry reaches it sooner than waiting here would.
-    if (transient !== undefined && stillSilent.some((entry) => entry.route === route)) break;
+    if (transient !== undefined) break;
     const result = yield* attempt(route);
     if (result._tag === "Success") return { ...result.success, refusedRouteIds };
     if (result.failure.reason === "unsupported") return yield* result.failure;

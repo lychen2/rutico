@@ -101,11 +101,6 @@ export function shellErrorText(error: string, resolve: MFunctionType = mFallback
  */
 const CACHE_RESUME_MAX_AGE_MILLIS = 12 * 60 * 60 * 1000;
 
-// How long a ready socket waits for the early HTTP answer before it resumes held rows itself.
-// The supervisor's quick probe allows a live host the same time. A proxy that drops `/api`
-// without an answer would otherwise hold each connect for the full HTTP timeout.
-const EARLY_LOAD_GRACE = "3 seconds";
-
 type ShellOriginIdentity = Omit<Persistence.ShellCacheOrigin, "snapshotAt">;
 
 interface ShellSubscription {
@@ -614,10 +609,10 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
       Option.isSome((yield* SubscriptionRef.get(state)).snapshot) &&
       canResumeFrom(yield* Ref.get(origin), identity, yield* Clock.currentTimeMillis);
     if (!resumable) return yield* Fiber.await(early.fiber);
-    const answered = yield* Fiber.await(early.fiber).pipe(Effect.timeoutOption(EARLY_LOAD_GRACE));
-    if (Option.isSome(answered)) return answered.value;
-    // Returns after an answer that is being applied has finished, so the cursor below is read
-    // from rows that no longer change under it.
+    const alreadyDone = early.fiber.pollUnsafe();
+    if (alreadyDone !== undefined) return alreadyDone;
+    // The socket is already open and local rows have a valid resumable cursor, so cancel
+    // the in-flight HTTP probe and let the socket resume immediately.
     yield* Fiber.interrupt(early.fiber);
     return yield* Fiber.await(early.fiber);
   });

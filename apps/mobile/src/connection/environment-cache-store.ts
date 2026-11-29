@@ -100,8 +100,11 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
   const encodeStoredThreadSnapshot = makeStoredThreadSnapshotEncoder({ format: "compact" });
   const threadWriteOrder = makeThreadCacheWriteOrder();
   return Persistence.EnvironmentCacheStore.of({
-    loadShell: Effect.fn("MobileEnvironmentCache.loadShell")((environmentId) =>
-      loadDecodedCache({
+    loadShell: Effect.fn("MobileEnvironmentCache.loadShell")((environmentId) => {
+      // Warm project favicon hydration in the background so cached thread lists render without
+      // waiting on full favicon SQLite parsing; favicon consumers await the same hydration promise.
+      void projectFaviconDatabaseCache.hydrate().catch(() => {});
+      return loadDecodedCache({
         database,
         environmentId,
         kind: "shell",
@@ -116,14 +119,8 @@ export const make = Effect.fn("MobileEnvironmentCacheStore.make")(function* () {
                   : { ...stored.snapshot, origin: stored.origin },
               )
             : Option.none(),
-      }).pipe(
-        Effect.zipWith(
-          Effect.promise(() => projectFaviconDatabaseCache.hydrate()),
-          (snapshot) => snapshot,
-          { concurrent: true },
-        ),
-      ),
-    ),
+      });
+    }),
     saveShell: Effect.fn("MobileEnvironmentCache.saveShell")(
       function* (environmentId, snapshot, origin) {
         const payload = yield* encodeStoredShellSnapshot({

@@ -747,13 +747,18 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         }
         if (catchUp.length === 0) return;
         if (!completes && (yield* Ref.get(awaitingCompletion))) {
-          // A warm resume keeps its "live" status until it learns it is behind.
-          yield* SubscriptionRef.updateSome(state, (current) =>
-            current.status === "live"
-              ? Option.some({ ...current, status: "synchronizing" as const })
-              : Option.none(),
-          );
-          return;
+          const currentState = yield* SubscriptionRef.get(state);
+          const hasColdSnapshot =
+            Option.isNone(currentState.data) && catchUp.some((item) => item.kind === "snapshot");
+          if (!hasColdSnapshot) {
+            // A warm resume keeps its "live" status until it learns it is behind.
+            yield* SubscriptionRef.updateSome(state, (current) =>
+              current.status === "live"
+                ? Option.some({ ...current, status: "synchronizing" as const })
+                : Option.none(),
+            );
+            return;
+          }
         }
         const items = catchUp;
         catchUp = [];

@@ -2268,7 +2268,8 @@ describe("EnvironmentSupervisor routes", () => {
       }).pipe(Effect.provide(harness.dependencies));
 
       yield* Deferred.await(checkingBoth);
-      yield* TestClock.adjust("2500 millis");
+      // Tailscale answers at 700ms and must connect immediately without waiting for LAN's 2500ms timeout.
+      yield* TestClock.adjust("700 millis");
       yield* awaitState(supervisor.state, (state) => state.phase === "connected");
       expect(
         connectionRouteId(

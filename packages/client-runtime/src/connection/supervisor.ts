@@ -880,10 +880,13 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         ]);
         if (probeEvent._tag === "SocketAlive") {
           silentSocket = undefined;
-          // A frame shows the socket still works, so its probe gets the usual resume time.
+          // A frame shows the socket still works, so its probe gets the usual resume time
+          // for this route kind (15s on remote/tailnet routes, 3s on LAN/loopback).
           if (longResume) {
-            const aliveDeadline =
-              longResumeStartedAt + Duration.toNanosUnsafe(QUICK_CONNECTION_PROBE_TIMEOUT);
+            const aliveTimeout = answersQuickly(routeKind)
+              ? QUICK_CONNECTION_PROBE_TIMEOUT
+              : CONNECTION_PROBE_TIMEOUT;
+            const aliveDeadline = longResumeStartedAt + Duration.toNanosUnsafe(aliveTimeout);
             if (aliveDeadline > deadline) deadline = aliveDeadline;
           }
           if (recheck) yield* startSilentSocketCheck;
