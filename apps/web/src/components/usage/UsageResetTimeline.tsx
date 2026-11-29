@@ -71,6 +71,8 @@ export function UsageResetTimeline({
     );
   };
   const [active, setActive] = useState<string | null>(null);
+  const [expandedLaneId, setExpandedLaneId] = useState<string | null>(null);
+  const calendarId = `${id}-calendar`;
   const [clockOffset, setClockOffset] = useState<{
     readonly propNow: number;
     readonly elapsedMs: number;
@@ -136,10 +138,44 @@ export function UsageResetTimeline({
     };
   }, [now, effectiveNow, nearestResetAt, clockOffset.propNow, clockOffset.elapsedMs]);
 
+  const expandedLane = v9
+    ? (lanes.find((lane) => limitPoolId(lane.pool) === expandedLaneId) ?? null)
+    : null;
+  const effectiveExpandedId = expandedLane ? limitPoolId(expandedLane.pool) : null;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers document click-outside and Escape listeners only while the timeline detail popover is open
+  useEffect(() => {
+    if (effectiveExpandedId === null) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const calendar = document.getElementById(calendarId);
+      if (calendar && event.target instanceof Node && !calendar.contains(event.target)) {
+        setExpandedLaneId(null);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      const opener = document
+        .getElementById(calendarId)
+        ?.querySelector<SVGGElement>(`[data-timeline-lane="${CSS.escape(effectiveExpandedId)}"]`);
+      setExpandedLaneId(null);
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [effectiveExpandedId, calendarId]);
+
   if (!lanes.length) return null;
 
   const activeId = active ?? highlighted;
   const selected = lanes.find((lane) => limitPoolId(lane.pool) === activeId);
+  const popoverId = `${id}-detail-popover`;
   const nextResetCountdown = (() => {
     if (nearestResetAt === null) return null;
     const remainingMs = Math.max(0, nearestResetAt - effectiveNow);
@@ -161,8 +197,22 @@ export function UsageResetTimeline({
     const height = Math.max(140, topY + 14 + lanes.length * rowH + 24);
     const nowX = x(effectiveNow);
 
+    const expandedGapEvent =
+      expandedLane?.events
+        .filter((e) => e.runOut !== null && e.runOut < e.at)
+        .toSorted((a, b) => b.at - b.runOut! - (a.at - a.runOut!))[0] ?? null;
+    const expandedHasGap = Boolean(
+      expandedGapEvent &&
+      expandedGapEvent.runOut !== null &&
+      expandedGapEvent.at > Math.max(effectiveNow, expandedGapEvent.runOut) + 1_800_000,
+    );
+
+    const toggleLaneDetail = (laneId: string) => {
+      setExpandedLaneId((current) => (current === laneId ? null : laneId));
+    };
+
     return (
-      <div data-reset-calendar data-lv9="gantt-wrap">
+      <div id={calendarId} data-reset-calendar data-lv9="gantt-wrap">
         <div data-lv9="card-title">
           <span>{text("Resets this week")}</span>
           <span data-lv9="sub">{text("Dots show resets. Stripes show time without quota.")}</span>
@@ -173,30 +223,12 @@ export function UsageResetTimeline({
           ) : null}
         </div>
         <div data-lv9="gantt-readout" role="status" data-usage-readout>
-          {selected ? (
-            <>
-              <b>{selected.name}</b>
-              {" · "}
-              {selected.events
-                .slice(0, 4)
-                .map((event) =>
-                  text("{percent}% remaining · {window} · resets {time}", {
-                    window: event.label,
-                    percent: Math.round(event.remaining),
-                    time: stamp(event.at),
-                  }),
-                )
-                .join("  ·  ")}
-            </>
-          ) : (
-            text("Hover for details. Select a row to find its card above.")
-          )}
+          {text("Click a row for reset details and gap alerts.")}
         </div>
         <svg
           ref={observeVisibleAnimation}
           data-lv9="gantt-svg"
           viewBox={`0 0 1040 ${height}`}
-          role="img"
           aria-label={text("Quota resets over the next seven days")}
         >
           <defs>
@@ -304,8 +336,8 @@ export function UsageResetTimeline({
             const runX = x(runAt);
             const resX = x(main.at);
             const laneCol = hasGap ? "var(--v9-red)" : "var(--v9-green)";
-            const hi = activeId === laneId || openResetPoolId === laneId;
-            const dim = activeId !== null && activeId !== laneId ? 0.35 : 1;
+            const isExpanded = effectiveExpandedId === laneId;
+            const hi = isExpanded || openResetPoolId === laneId || highlighted === laneId;
             const hasResetCredits = lane.pool.accounts.some(
               (account) => account.redeem && (account.limits.resetCredits?.availableCount ?? 0) > 0,
             );
@@ -317,48 +349,39 @@ export function UsageResetTimeline({
             return (
               <g
                 key={laneId}
-                opacity={dim}
                 style={{ cursor: "pointer" }}
                 data-timeline-lane={laneId}
+                data-expanded={isExpanded ? "true" : undefined}
                 role="button"
                 tabIndex={0}
+                aria-expanded={isExpanded}
+                aria-controls={isExpanded ? popoverId : undefined}
                 aria-label={`${lane.name} · ${lane.events.map((e) => stamp(e.at)).join(" · ")}`}
-                onMouseEnter={() => {
-                  setActive(laneId);
-                  onHighlight(laneId);
-                }}
-                onMouseLeave={() => {
-                  setActive(null);
-                  onHighlight(null);
-                }}
-                onFocus={() => {
-                  setActive(laneId);
-                  onHighlight(laneId);
-                }}
-                onBlur={() => {
-                  setActive(null);
-                  onHighlight(null);
-                }}
-                onClick={() =>
-                  document
-                    .getElementById(`usage-limit-${laneId}`)
-                    ?.scrollIntoView({ behavior: "smooth", block: "nearest" })
-                }
+                onClick={() => toggleLaneDetail(laneId)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
-                    document
-                      .getElementById(`usage-limit-${laneId}`)
-                      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    toggleLaneDetail(laneId);
                   }
                 }}
               >
+                <rect
+                  data-timeline-hit-area
+                  x={0}
+                  y={y - rowH / 2}
+                  width={1040}
+                  height={rowH}
+                  rx={12}
+                  fill={isExpanded ? "color-mix(in srgb, #ff85c0 12%, transparent)" : "transparent"}
+                  stroke={isExpanded ? "color-mix(in srgb, #ff85c0 44%, transparent)" : "none"}
+                  strokeWidth={1}
+                />
                 <text
                   x={L - 14}
                   y={y + 4}
                   textAnchor="end"
                   fontSize="12"
-                  fontWeight={hi ? 700 : 550}
+                  fontWeight={isExpanded ? 650 : 550}
                   fill="var(--fg)"
                 >
                   {laneTitle}
@@ -371,7 +394,7 @@ export function UsageResetTimeline({
                   height={14}
                   rx={7}
                   fill={laneCol}
-                  opacity={hi ? 1 : 0.86}
+                  opacity={hi ? 0.96 : 0.86}
                 />
                 {hasGap && gapEvent && gapEvent.runOut !== null ? (
                   <>
@@ -467,7 +490,7 @@ export function UsageResetTimeline({
                   data-reset-at={main.at}
                   cx={resX}
                   cy={y}
-                  r={hi ? 7.5 : 6}
+                  r={6}
                   fill="var(--surface)"
                   stroke={laneCol}
                   strokeWidth="2.5"
@@ -476,6 +499,73 @@ export function UsageResetTimeline({
             );
           })}
         </svg>
+        {expandedLane && effectiveExpandedId ? (
+          <div
+            id={popoverId}
+            role="region"
+            aria-label={expandedLane.name}
+            data-timeline-detail-popover={effectiveExpandedId}
+            data-lv9="gantt-detail-popover"
+          >
+            <div data-lv9="gantt-detail-body">
+              <div data-lv9="gantt-detail-head">
+                <span aria-hidden data-lv9="gantt-detail-star">
+                  ✦
+                </span>
+                <strong>{expandedLane.name}</strong>
+              </div>
+              <ul data-lv9="gantt-detail-events">
+                {expandedLane.events.slice(0, 4).map((event) => (
+                  <li key={event.key}>
+                    {text("{percent}% remaining · {window} · resets {time}", {
+                      window: event.label,
+                      percent: Math.round(event.remaining),
+                      time: stamp(event.at),
+                    })}
+                  </li>
+                ))}
+              </ul>
+              {expandedHasGap && expandedGapEvent?.runOut != null ? (
+                <p data-lv9="gantt-detail-gap" data-timeline-detail-gap>
+                  {gapLabel(expandedGapEvent.at - expandedGapEvent.runOut)}
+                </p>
+              ) : (
+                <p data-lv9="gantt-detail-calm">{text("Steady pace · no quota gap expected")}</p>
+              )}
+            </div>
+            <div data-lv9="gantt-detail-actions">
+              <button
+                type="button"
+                data-lv9="gantt-locate-btn"
+                data-timeline-locate-card={effectiveExpandedId}
+                onClick={() => {
+                  onHighlight(effectiveExpandedId);
+                  document
+                    .getElementById(`usage-limit-${effectiveExpandedId}`)
+                    ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }}
+              >
+                {text("Locate card above")}
+              </button>
+              <button
+                type="button"
+                data-lv9="chip-btn"
+                aria-label={text("Close details")}
+                onClick={() => {
+                  const opener = document
+                    .getElementById(calendarId)
+                    ?.querySelector<SVGGElement>(
+                      `[data-timeline-lane="${CSS.escape(effectiveExpandedId)}"]`,
+                    );
+                  setExpandedLaneId(null);
+                  if (opener?.isConnected) opener.focus({ preventScroll: true });
+                }}
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }

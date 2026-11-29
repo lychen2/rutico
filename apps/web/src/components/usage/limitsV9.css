@@ -1297,6 +1297,112 @@ html:root
 [data-lv9-root] [data-lv9~="gantt-svg"] text {
   font-family: inherit;
 }
+[data-lv9-root]
+  [data-lv9~="gantt-svg"]
+  [data-timeline-lane]:focus-visible
+  [data-timeline-hit-area] {
+  stroke: color-mix(in srgb, #a98bff 75%, var(--ac));
+  stroke-width: 1.5;
+}
+[data-lv9-root] [data-lv9~="gantt-detail-popover"] {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--surface) 92%, #ff85c0 8%),
+    color-mix(in srgb, var(--surface) 92%, #a98bff 8%)
+  );
+  border: 1px solid color-mix(in srgb, #ff85c0 34%, var(--line));
+  box-shadow: 0 8px 22px -12px rgba(169, 139, 255, 0.3);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+@keyframes lv9DetailFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-lv9-root] [data-lv9~="gantt-detail-popover"] {
+    animation: lv9DetailFadeIn 120ms ease-out;
+  }
+}
+[data-lv9-root] [data-lv9~="gantt-detail-body"] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+[data-lv9-root] [data-lv9~="gantt-detail-head"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--fg);
+}
+[data-lv9-root] [data-lv9~="gantt-detail-star"] {
+  color: #e26aa8;
+}
+[data-lv9-root] [data-lv9~="gantt-detail-events"] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 11.8px;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+[data-lv9-root] [data-lv9~="gantt-detail-gap"] {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  font-weight: 620;
+  color: var(--bad);
+}
+[data-lv9-root] [data-lv9~="gantt-detail-calm"] {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--ok);
+}
+[data-lv9-root] [data-lv9~="gantt-detail-actions"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+[data-lv9-root] [data-lv9~="gantt-locate-btn"] {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg);
+  background: color-mix(in srgb, #a98bff 18%, var(--fill));
+  border: 1px solid color-mix(in srgb, #a98bff 42%, var(--line));
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+[data-lv9-root] [data-lv9~="gantt-locate-btn"]:hover {
+  background: color-mix(in srgb, #ff85c0 22%, var(--fill-hover));
+  border-color: color-mix(in srgb, #ff85c0 55%, var(--line));
+}
 @keyframes lv9NowBeaconPulse {
   0%,
   100% {

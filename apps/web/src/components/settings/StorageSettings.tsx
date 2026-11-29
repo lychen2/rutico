@@ -399,6 +399,95 @@ const storageCleanupPermissionsAtom = environmentAtomList(
   serverEnvironment.runStorageCleanup.permissionAtom,
 );
 
+function StorageCleanupOutcomeMeter({
+  reports,
+  activeRuleCount,
+}: {
+  readonly reports: ReadonlyArray<StorageCleanupReport>;
+  readonly activeRuleCount: number;
+}) {
+  const gt = useGT();
+  const totals = reports.reduce(
+    (acc, report) => ({
+      removed: acc.removed + report.counts.removed,
+      kept: acc.kept + report.counts.kept,
+      failed: acc.failed + report.counts.failed,
+      bytesFreed: acc.bytesFreed + report.bytesFreed,
+    }),
+    { removed: 0, kept: 0, failed: 0, bytesFreed: 0 },
+  );
+  const totalItems = totals.removed + totals.kept + totals.failed;
+  const removedPct = totalItems > 0 ? (totals.removed / totalItems) * 100 : 0;
+  const keptPct = totalItems > 0 ? (totals.kept / totalItems) * 100 : 0;
+  const failedPct = totalItems > 0 ? (totals.failed / totalItems) * 100 : 0;
+
+  return (
+    <div
+      data-storage-cleanup-meter
+      className="mx-3 my-2.5 rounded-xl border border-kawaii-lavender/30 bg-linear-to-r from-kawaii-pink/8 via-kawaii-lavender/8 to-transparent p-3 sm:mx-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-foreground">
+          {reports.length > 0 ? gt("Last cleanup breakdown") : gt("Cleanup policy coverage")}
+        </span>
+        <span className="font-semibold text-kawaii-mint tabular-nums">
+          {reports.length > 0
+            ? gt("{bytes} recovered", { bytes: formatBytes(totals.bytesFreed) })
+            : gt("{count} active rules", { count: activeRuleCount })}
+        </span>
+      </div>
+      {totalItems > 0 ? (
+        <div
+          className="mt-2 flex h-3 gap-0.5 overflow-hidden rounded-full bg-muted/60 p-0.5"
+          role="img"
+          aria-label={gt("{removed} removed, {kept} kept, {failed} failed", totals)}
+        >
+          {totals.removed > 0 ? (
+            <span
+              data-meter-segment="removed"
+              className="h-full rounded-full bg-kawaii-mint transition-[width] duration-200 motion-reduce:transition-none"
+              style={{ width: `${Math.max(4, removedPct)}%` }}
+            />
+          ) : null}
+          {totals.kept > 0 ? (
+            <span
+              data-meter-segment="kept"
+              className="h-full rounded-full bg-kawaii-lavender transition-[width] duration-200 motion-reduce:transition-none"
+              style={{ width: `${Math.max(4, keptPct)}%` }}
+            />
+          ) : null}
+          {totals.failed > 0 ? (
+            <span
+              data-meter-segment="failed"
+              className="h-full rounded-full bg-kawaii-pink transition-[width] duration-200 motion-reduce:transition-none"
+              style={{ width: `${Math.max(4, failedPct)}%` }}
+            />
+          ) : null}
+        </div>
+      ) : null}
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-2xs">
+        <span className="inline-flex items-center gap-1 rounded-full bg-kawaii-mint/14 px-2 py-0.5 font-medium text-kawaii-mint tabular-nums">
+          <span>{gt("Removed")}</span>
+          <span>{totals.removed}</span>
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-kawaii-lavender/15 px-2 py-0.5 font-medium text-kawaii-lavender tabular-nums">
+          <span>{gt("Kept")}</span>
+          <span>{totals.kept}</span>
+        </span>
+        {totals.failed > 0 ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-destructive/14 px-2 py-0.5 font-medium text-destructive tabular-nums">
+            <span>{gt("Failed")}</span>
+            <span>{totals.failed}</span>
+          </span>
+        ) : null}
+        <span className="ms-auto text-muted-foreground tabular-nums">
+          {gt("{count} active rules", { count: activeRuleCount })}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function CleanupSection() {
   const messages = useMessages();
   const setting = useSearchableSetting();
@@ -505,9 +594,27 @@ function CleanupSection() {
         }),
     ).finally(() => setPending(false));
   };
+  const activeRuleCount = supported.reduce((max, environment) => {
+    const settings = environment.serverConfig?.settings;
+    if (!settings) return max;
+    const worktree = resolveWorktreeCleanup(settings, null);
+    let count = 0;
+    if (settings.storageCleanup.browserArtifactsAfterDays !== null) count++;
+    if (settings.storageCleanup.logsAfterDays !== null) count++;
+    if (worktree.worktreeAfterDays !== null) count++;
+    if (worktree.worktreeSettledAfterDays !== null) count++;
+    if (worktree.worktreeOnMerge) count++;
+    if (worktree.worktreeOnDelete) count++;
+    if (worktree.worktreeUnchanged) count++;
+    return Math.max(max, count);
+  }, 0);
+  const loadedReports = summaries
+    .map((entry) => entry.report)
+    .filter((report): report is StorageCleanupReport => report !== null);
   return (
     <SettingsSection id="storage-cleanup" title={gt("Cleanup")} variant="plain">
       <SettingsGroup>
+        <StorageCleanupOutcomeMeter reports={loadedReports} activeRuleCount={activeRuleCount} />
         <SettingsRow
           {...setting("storage-delete-now")}
           description={

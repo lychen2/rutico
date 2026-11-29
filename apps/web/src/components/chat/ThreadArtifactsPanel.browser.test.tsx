@@ -155,3 +155,63 @@ it("filters the real list counts and previews the selected artifact in a narrow 
   await userEvent.click(page.getByRole("option", { name: "Pages · 0" }));
   await expect.element(screen.getByText("No artifacts of this type.")).toBeVisible();
 });
+
+it("compares two image artifacts with a keyboard-operable A/B split slider and filter pills", async () => {
+  const threadId = ThreadId.make("artifact-thread");
+  const environmentId = EnvironmentId.make("artifact-environment");
+  const pixelA =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const pixelB =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const artifacts: ThreadArtifact[] = [
+    {
+      name: "before.png",
+      kind: "image",
+      mimeType: "image/png",
+      sizeBytes: 64,
+      modifiedAt: 1_780_000_000_000,
+      resource: { _tag: "media-file", threadId, path: "/work/before.png", hostOnly: true },
+    },
+    {
+      name: "after.png",
+      kind: "image",
+      mimeType: "image/png",
+      sizeBytes: 64,
+      modifiedAt: 1_780_000_001_000,
+      resource: { _tag: "media-file", threadId, path: "/work/after.png", hostOnly: true },
+    },
+  ];
+  list.mockReset().mockReturnValue(Atom.make(AsyncResult.success({ artifacts })));
+  previewUrl
+    .mockReset()
+    .mockImplementation((_env, resource: { path?: string } | null) =>
+      resource?.path === "/work/before.png"
+        ? { _tag: "Success", url: pixelA }
+        : { _tag: "Success", url: pixelB },
+    );
+
+  const container = document.createElement("div");
+  container.style.width = "280px";
+  await using screen = await render(
+    <ThreadArtifactsPanel
+      environmentId={environmentId}
+      threadId={threadId}
+      onAttachFiles={vi.fn()}
+    />,
+    { container },
+  );
+
+  await userEvent.click(screen.getByRole("button", { name: "Compare A/B" }));
+  const slider = screen.getByRole("slider", { name: "Comparison split position" });
+  await expect.element(slider).toBeVisible();
+  await expect.element(slider).toHaveAttribute("aria-valuenow", "50");
+
+  (slider.element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(slider).toHaveAttribute("aria-valuenow", "55");
+  await userEvent.keyboard("{Home}");
+  await expect.element(slider).toHaveAttribute("aria-valuenow", "5");
+
+  await userEvent.click(screen.getByRole("button", { name: "Close A/B comparison" }));
+  await expect.element(slider).not.toBeInTheDocument();
+});

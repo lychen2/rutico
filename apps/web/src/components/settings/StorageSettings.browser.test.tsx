@@ -359,3 +359,23 @@ it("settles mixed retention statuses independently across selected machines", as
   await advance(300);
   await expect.element(screen.getByTestId("logs-retention-status")).not.toBeInTheDocument();
 });
+
+it("renders the segmented last-run cleanup outcome meter with real report counts and recovered bytes", async () => {
+  setup();
+  state.report = {
+    trigger: "manual",
+    startedAt: "2026-11-28T10:00:00.000Z",
+    finishedAt: "2026-11-28T10:00:02.000Z",
+    bytesFreed: 5 * 1024 * 1024,
+    counts: { removed: 3, kept: 2, failed: 1 },
+    omittedCount: 0,
+    entries: [],
+  };
+  await using screen = await render(panel());
+  const meter = screen.container.querySelector<HTMLElement>("[data-storage-cleanup-meter]")!;
+  expect(meter).not.toBeNull();
+  expect(meter.querySelector('[data-meter-segment="removed"]')).not.toBeNull();
+  expect(meter.querySelector('[data-meter-segment="kept"]')).not.toBeNull();
+  expect(meter.querySelector('[data-meter-segment="failed"]')).not.toBeNull();
+  expect(meter.textContent).toContain("Last cleanup breakdown");
+});

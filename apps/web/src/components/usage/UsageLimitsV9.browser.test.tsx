@@ -387,3 +387,33 @@ it("V14 caps cards at two windows, reorders from the keyboard, remembers it and 
     localStorage.removeItem("t3code:usage-limit-card-order:v1");
   }
 });
+
+it("expands a click-to-open reset detail popover with gap warning and restores focus on Escape", async () => {
+  using _locale = testUiLocale("zh-CN");
+  using _theme = appleLightTheme();
+  await using screen = await render(
+    <UsageLimitsPooled presentations={fixturePresentations() as never} now={now} />,
+  );
+
+  const codexLane = screen.container.querySelector<SVGGElement>('[data-timeline-lane="codex"]')!;
+  expect(codexLane.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.container.querySelector("[data-timeline-detail-popover]")).toBeNull();
+
+  await userEvent.click(codexLane);
+  expect(codexLane.getAttribute("aria-expanded")).toBe("true");
+  const popover = screen.container.querySelector<HTMLElement>(
+    '[data-timeline-detail-popover="codex"]',
+  )!;
+  expect(popover).not.toBeNull();
+  expect(popover.querySelector("[data-timeline-detail-gap]")).not.toBeNull();
+  expect(popover.querySelector('[data-timeline-locate-card="codex"]')).not.toBeNull();
+  // Opening ordinary row details does not open the reset-credit tray.
+  expect(
+    screen.container.querySelector("[data-usage-reset-tray-shell]")?.hasAttribute("data-open"),
+  ).toBe(false);
+
+  await userEvent.keyboard("{Escape}");
+  expect(screen.container.querySelector("[data-timeline-detail-popover]")).toBeNull();
+  expect(codexLane.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(codexLane);
+});
