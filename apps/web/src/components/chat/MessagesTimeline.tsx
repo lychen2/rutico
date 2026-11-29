@@ -60,6 +60,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type SyntheticEvent,
 } from "react";
@@ -368,6 +369,7 @@ interface MessagesTimelineProps {
   /** Composer space to center the empty state against; held steady through collapse. */
   emptyPlaceholderInset: number;
   topFadeEnabled?: boolean;
+  bottomMaskInsetPx?: number;
   historyControls?: MessagesTimelineHistoryControls | undefined;
   findExpanded?: boolean;
   findQuery?: string;
@@ -469,6 +471,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   hideEmptyPlaceholder = false,
   emptyPlaceholderInset,
   topFadeEnabled = false,
+  bottomMaskInsetPx = 0,
   historyControls,
 }: MessagesTimelineProps) {
   const gt = useGT();
@@ -1742,6 +1745,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
             ref={attachTimelineViewportElement}
             className="relative h-full min-h-0"
             data-assistant-citation-viewport="true"
+            style={
+              bottomMaskInsetPx > 0
+                ? ({ "--timeline-bottom-mask-inset": `${bottomMaskInsetPx}px` } as CSSProperties)
+                : undefined
+            }
           >
             {onCiteAssistantText && citationThreadRef ? (
               <AssistantSelectionToolbar
@@ -1792,9 +1800,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
               // Keyboard scrolling only moves the focused element; F6 and clicks land here.
               tabIndex={-1}
               data-workspace-focus-default
+              data-top-fade={topFadeEnabled && bottomMaskInsetPx > 0 ? "true" : undefined}
               className={cn(
                 "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
-                topFadeEnabled && "topbar-scroll-fade",
+                bottomMaskInsetPx > 0
+                  ? "timeline-composer-mask"
+                  : topFadeEnabled && "topbar-scroll-fade",
               )}
               ListHeaderComponent={listHeader}
               ListFooterComponent={timelineListFooter}

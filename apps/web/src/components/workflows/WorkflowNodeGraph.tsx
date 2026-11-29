@@ -85,7 +85,7 @@ export function WorkflowNodeGraph({
     <div
       data-slot="workflow-node-graph"
       aria-label={gt("Workflow node graph")}
-      className="workflow-node-canvas relative overflow-x-auto rounded-xl border border-border/80 bg-background/55 backdrop-blur-xs"
+      className="workflow-node-canvas relative overflow-x-auto rounded-xl border border-border/80 bg-background/70"
     >
       <div
         className="relative shrink-0"
@@ -138,7 +138,7 @@ export function WorkflowNodeGraph({
                 height: `${WORKFLOW_GRAPH_NODE_HEIGHT}px`,
               }}
               className={cn(
-                "group absolute flex cursor-pointer flex-col justify-between rounded-xl border bg-card/85 px-3 py-2 text-start backdrop-blur-md outline-none transition-[transform,border-color,box-shadow,background-color] duration-150 hover:-translate-y-0.5 hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "group absolute flex cursor-pointer flex-col justify-between rounded-xl border bg-card px-3 py-2 text-start outline-none transition-[border-color,background-color] duration-150 hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 isSelected
                   ? "border-kawaii-pink shadow-sm ring-2 ring-inset ring-kawaii-pink/25"
                   : "border-border/90 shadow-xs",

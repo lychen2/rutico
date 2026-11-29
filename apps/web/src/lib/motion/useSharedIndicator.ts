@@ -129,14 +129,18 @@ function syncSharedIndicatorElement(
 ): void {
   if (!container || !indicator) return;
 
-  indicator.style.position = "absolute";
-  indicator.style.top = "0px";
-  indicator.style.left = "0px";
-  indicator.style.pointerEvents = "none";
-
+  // Read target geometry before writing indicator styles so layout stays batched.
   const target =
     config.activeKey === null ? null : measureActiveItem(container, config.activeSelector);
   state.lastActiveKey = config.activeKey;
+
+  if (indicator.style.position !== "absolute") {
+    indicator.style.position = "absolute";
+    indicator.style.top = "0px";
+    indicator.style.left = "0px";
+    indicator.style.pointerEvents = "none";
+  }
+
   if (!target) {
     state.activeMotion?.animation.cancel();
     state.activeMotion = null;

@@ -36,8 +36,8 @@ export const assetEnvironment = createAssetEnvironmentAtoms(
 export const threadArtifactsQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
   label: "environment-data:assets:list-thread-artifacts",
   tag: WS_METHODS.assetsListThreadArtifacts,
-  staleTimeMs: 0,
-  idleTtlMs: 0,
+  staleTimeMs: 30_000,
+  idleTtlMs: 60_000,
   refreshTrigger: ({ environmentId, input: { threadId } }) => {
     const threadRef = { environmentId, threadId };
     const workspaceMutation = environmentThreadDetails.workspaceMutationIdAtom(threadRef);

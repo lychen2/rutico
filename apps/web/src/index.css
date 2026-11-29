@@ -783,6 +783,63 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     var(--app-scrollbar-width) 100%;
 }
 
+/* Clips scrolled timeline rows cleanly above the floating composer & transparent telemetry bar
+   while keeping RuticoHeroBackdrop and the native scrollbar gutter unaffected. */
+@utility timeline-composer-mask {
+  --timeline-mask-top: 0px;
+  --timeline-mask-bottom-fade: 10px;
+  -webkit-mask-image:
+    linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgb(0 0 0 / 24%) calc(var(--timeline-mask-top) * 0.24),
+      rgb(0 0 0 / 68%) calc(var(--timeline-mask-top) * 0.56),
+      black var(--timeline-mask-top),
+      black
+        max(
+          var(--timeline-mask-top),
+          calc(100% - var(--timeline-bottom-mask-inset, 0px) - var(--timeline-mask-bottom-fade))
+        ),
+      transparent max(var(--timeline-mask-top), calc(100% - var(--timeline-bottom-mask-inset, 0px))),
+      transparent 100%
+    ),
+    linear-gradient(black, black);
+  -webkit-mask-position:
+    left top,
+    right top;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size:
+    100% 100%,
+    var(--app-scrollbar-width) 100%;
+  mask-image:
+    linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgb(0 0 0 / 24%) calc(var(--timeline-mask-top) * 0.24),
+      rgb(0 0 0 / 68%) calc(var(--timeline-mask-top) * 0.56),
+      black var(--timeline-mask-top),
+      black
+        max(
+          var(--timeline-mask-top),
+          calc(100% - var(--timeline-bottom-mask-inset, 0px) - var(--timeline-mask-bottom-fade))
+        ),
+      transparent max(var(--timeline-mask-top), calc(100% - var(--timeline-bottom-mask-inset, 0px))),
+      transparent 100%
+    ),
+    linear-gradient(black, black);
+  mask-position:
+    left top,
+    right top;
+  mask-repeat: no-repeat;
+  mask-size:
+    100% 100%,
+    var(--app-scrollbar-width) 100%;
+}
+
+.timeline-composer-mask[data-top-fade="true"] {
+  --timeline-mask-top: var(--workspace-titlebar-scroll-fade-height);
+}
+
 /* Virtualizers own their native scroll element, so they cannot use ScrollArea's
    viewport fade. Keep the scrollbar lane opaque while sharing the same fade
    contract across those lists. */
@@ -1946,32 +2003,19 @@ html[data-theme-id="rutico"] {
 
 html[data-theme-id="rutico"] [data-app-sidebar] {
   border-color: color-mix(in srgb, var(--contrast-sidebar-border) 82%, transparent);
-  background-color: color-mix(in srgb, var(--sidebar) 86%, transparent);
-  backdrop-filter: blur(14px);
 
   @variant dark {
     border-color: color-mix(in srgb, var(--contrast-sidebar-border) 72%, transparent);
-    background-color: color-mix(in srgb, var(--sidebar) 84%, transparent);
   }
 }
 
-/* Tactile matte keycap lip for primary & outline buttons under Rutico (no gradients). */
+/* Static matte keycap shadow for primary & outline buttons under Rutico; press motion stays on
+   button.tsx + motion-foundation.css so active clicks never repaint animated box-shadows. */
 html[data-theme-id="rutico"]
   [data-slot="button"][data-variant="default"]:not(:disabled):not([aria-disabled="true"]) {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     0 2px 0 var(--rutico-keycap-lip);
-}
-
-html[data-theme-id="rutico"]
-  [data-slot="button"][data-variant="default"]:not(:disabled):not([aria-disabled="true"]):is(
-    :active,
-    [data-pressed]
-  ) {
-  translate: 0 1px;
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.16),
-    0 0.5px 0 var(--rutico-keycap-lip);
 }
 
 html[data-theme-id="rutico"]
@@ -1986,22 +2030,6 @@ html[data-theme-id="rutico"]
       inset 0 1px 0 rgba(255, 255, 255, 0.08),
       0 1.5px 0 var(--rutico-outline-lip);
   }
-}
-
-html[data-theme-id="rutico"]
-  [data-slot="button"][data-variant="outline"]:not(:disabled):not([aria-disabled="true"]):is(
-    :active,
-    [data-pressed]
-  ) {
-  translate: 0 1px;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
-}
-
-/* Frosted milk-paper elevation for rounded cards so RuticoHeroBackdrop gently breathes underneath. */
-html[data-theme-id="rutico"] [data-slot="card"] {
-  background-color: color-mix(in srgb, var(--card) 86%, transparent);
-  backdrop-filter: blur(12px);
-  box-shadow: var(--rutico-card-shadow);
 }
 
 /* Subtle dot-grid surface for the node-based workflow canvas. */

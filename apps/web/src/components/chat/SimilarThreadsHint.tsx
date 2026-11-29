@@ -18,6 +18,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 
 const dismissedDraftKeys = new Set<string>();
 const MIN_HINT_QUERY_CHARS = 6;
+const SIMILAR_HINT_DEBOUNCE_MS = 220;
 
 function normalizeSimilarQuery(prompt: string): string {
   return prompt.trim().slice(0, THREAD_SEARCH_QUERY_MAX_LENGTH).trim();
@@ -49,6 +50,7 @@ export const SimilarThreadsHint = memo(function SimilarThreadsHint({
   const [prompt, setPrompt] = useState(() =>
     dismissedDraftKeys.has(draftKey) ? "" : (readComposerDraftPrompt(target) ?? ""),
   );
+  const [debouncedQuery, setDebouncedQuery] = useState("");
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes only this hint leaf to the draft store so ChatView and the timeline never re-render on keystrokes
   useEffect(() => {
@@ -61,7 +63,21 @@ export const SimilarThreadsHint = memo(function SimilarThreadsHint({
   }, [target, dismissed]);
 
   const normalizedQuery = dismissed ? "" : normalizeSimilarQuery(prompt);
-  const activeQuery = normalizedQuery.length >= MIN_HINT_QUERY_CHARS ? normalizedQuery : "";
+  const candidateQuery = normalizedQuery.length >= MIN_HINT_QUERY_CHARS ? normalizedQuery : "";
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- defers initial and keystroke search queries so thread switches never burst RPCs synchronously on mount
+  useEffect(() => {
+    if (candidateQuery === "") {
+      setDebouncedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(candidateQuery);
+    }, SIMILAR_HINT_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [candidateQuery]);
+
+  const activeQuery = candidateQuery === "" ? "" : debouncedQuery;
   const environmentIds = [environmentId] as const;
   const searchScope = projectId !== null ? { projectIds: [projectId] as const } : {};
   const search = useThreadSearch(environmentIds, activeQuery, searchScope);

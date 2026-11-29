@@ -3957,6 +3957,7 @@ export default function ChatView(props: ChatViewProps) {
                     hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
                     emptyPlaceholderInset={composerReservedHeight}
                     topFadeEnabled={!hasTimelineTopBanner}
+                    bottomMaskInsetPx={isDraftHeroState ? 0 : composerTimelineInset}
                     {...(threadHistoryControls === undefined
                       ? {}
                       : { historyControls: threadHistoryControls })}
