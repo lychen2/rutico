@@ -133,10 +133,10 @@ function LiveEnvironmentTelemetryChip(props: {
           style={{ fontVariant: ["tabular-nums"] }}
         >
           {latencyMs !== null
-            ? gt("{ms} ms", { ms: latencyMs })
+            ? gt`${{ ms: latencyMs }} ms`
             : props.environment.isRelayManaged
-              ? gt("Relay")
-              : gt("Online")}
+              ? gt`Relay`
+              : gt`Online`}
         </Text>
       </View>
     </View>
@@ -170,12 +170,12 @@ export function ConnectionsRouteScreen() {
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <AppBar
-        title={gt("Environments")}
+        title={gt`Environments`}
         onClose={() => navigation.goBack()}
-        closeAccessibilityLabel={gt("Close environments")}
+        closeAccessibilityLabel={gt`Close environments`}
         actions={[
           {
-            accessibilityLabel: gt("Add environment"),
+            accessibilityLabel: gt`Add environment`,
             icon: "plus",
             onPress: () => navigation.navigate("ConnectionsNew"),
           },

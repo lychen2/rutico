@@ -112,8 +112,8 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
   if (hasQuery) {
     label = props.counting ? "1/…" : formatThreadFindCount(props.activeIndex, props.matchCount);
   }
-  if (props.status === "loading") label = gt("Searching…");
-  if (props.status === "error") label = gt("Search failed");
+  if (props.status === "loading") label = gt`Searching…`;
+  if (props.status === "error") label = gt`Search failed`;
   const [storedAnnouncement, setAnnouncement] = useState<ThreadFindAnnouncement | null>(null);
   const announcement = nextThreadFindAnnouncement(storedAnnouncement, {
     navigationId: props.navigationId,
@@ -189,7 +189,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
         size="lg"
         onContextMenu={(event) => event.stopPropagation()}
         role="search"
-        aria-label={gt("Find in thread")}
+        aria-label={gt`Find in thread`}
         aria-busy={props.status === "loading" || props.counting === true}
         className="w-full"
       >
@@ -198,8 +198,8 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
           type="search"
           size="sm"
           value={props.query}
-          aria-label={gt("Find in thread")}
-          placeholder={gt("Find in thread")}
+          aria-label={gt`Find in thread`}
+          placeholder={gt`Find in thread`}
           maxLength={200}
           spellCheck={false}
           autoComplete="off"
@@ -237,7 +237,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Previous match")}
+                  aria-label={gt`Previous match`}
                   disabled={navigationDisabled}
                   onClick={props.onPrevious}
                 />
@@ -247,7 +247,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
             </TooltipTrigger>
             <TooltipPopup side="bottom">
               <span className="inline-flex items-center gap-1.5">
-                <span>{gt("Previous match")}</span>
+                <span>{gt`Previous match`}</span>
                 <KbdGroup>
                   <Kbd>Shift</Kbd>
                   <Kbd>Enter</Kbd>
@@ -261,7 +261,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Next match")}
+                  aria-label={gt`Next match`}
                   disabled={navigationDisabled}
                   onClick={props.onNext}
                 />
@@ -271,7 +271,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
             </TooltipTrigger>
             <TooltipPopup side="bottom">
               <span className="inline-flex items-center gap-1.5">
-                <span>{gt("Next match")}</span>
+                <span>{gt`Next match`}</span>
                 <Kbd>Enter</Kbd>
               </span>
             </TooltipPopup>
@@ -282,7 +282,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Close find")}
+                  aria-label={gt`Close find`}
                   onClick={props.onClose}
                 />
               }
@@ -291,7 +291,7 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
             </TooltipTrigger>
             <TooltipPopup side="bottom">
               <span className="inline-flex items-center gap-1.5">
-                <span>{gt("Close find")}</span>
+                <span>{gt`Close find`}</span>
                 <Kbd>Esc</Kbd>
               </span>
             </TooltipPopup>

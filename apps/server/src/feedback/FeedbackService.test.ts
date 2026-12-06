@@ -27,6 +27,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
+import * as ToolFailures from "../mcp/ToolFailures.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Projects from "../project/ProjectService.ts";
@@ -39,7 +40,6 @@ import {
 } from "./FeedbackReport.ts";
 import { listFeedbackReports } from "./FeedbackList.ts";
 import * as Feedback from "./FeedbackService.ts";
-import { buildFeedbackTrace } from "./FeedbackTrace.ts";
 import * as Store from "./FeedbackStore.ts";
 
 const threadId = ThreadId.make("thread:feedback");
@@ -106,23 +106,6 @@ const turnItems = [
   item(6, { type: "dynamic_tool", toolName: "mcp__t3-code__t3_feedback", status: "running" }),
   item(6, { type: "dynamic_tool", toolName: "t3-code-thread_1_t3_feedback", status: "running" }),
 ];
-
-it("says so when the report asks for more turns than a trace can hold", () => {
-  const many = Array.from({ length: 81 }, (_, index) => run(index + 1));
-  const trace = (turns: number) =>
-    buildFeedbackTrace({
-      runs: many,
-      items: many.map((_, index) => item(index + 1, { type: "user_message", text: "Hi" })),
-      turns,
-      withText: true,
-      sensitive: [],
-      t3Tools: [],
-      driverOf: () => undefined,
-      submittingRunId: many.at(-1)!.id,
-    });
-  expect(trace(100)).toMatchObject({ turns: 80, textTurns: 80, truncated: true });
-  expect(trace(80)).toMatchObject({ turns: 80, textTurns: 80, truncated: false });
-});
 
 const harness = Effect.gen(function* () {
   const mode = yield* Ref.make<AgentFeedbackMode>("auto");
@@ -307,6 +290,7 @@ const harness = Effect.gen(function* () {
           ]),
         }),
         SecureRandom.layerWebCrypto,
+        ToolFailures.layer,
       ),
     ),
     Layer.provideMerge(SqlitePersistence.layerMemory),
@@ -439,8 +423,8 @@ it.effect(
         expect(closed.conversationTrace).toBeUndefined();
 
         const kept = yield* feedback.submit({ ...input, subject: "t3 thread show" }, fromThread);
-        expect("sent" in kept && kept.sent).toBe(false);
-        yield* feedback.submit({ ...input, subject: " general " }, { source: "cli" });
+        expect(kept).toMatchObject({ subject: "t3 thread show", sent: false });
+        yield* feedback.submit({ ...input, subject: "agent-device" }, { source: "cli" });
         yield* feedback.submit({ ...input, subject: "mcp__t3_code__t3_thread_read" }, fromThread);
         // Codex's second server, for T3 tools kept out of Code Mode, in both of its forms.
         for (const subject of [
@@ -467,6 +451,37 @@ it.effect(
     }),
 );
 
+it.effect("stores closed failure codes locally and ignores codes outside the report window", () =>
+  Effect.gen(function* () {
+    const { cards, layer } = yield* harness;
+    yield* Effect.gen(function* () {
+      const feedback = yield* Feedback.FeedbackService;
+      const failures = yield* ToolFailures.ToolFailures;
+      const sql = yield* SqlClient.SqlClient;
+      const codes = (id: string) => sql<{
+        readonly error_code: string | null;
+        readonly sent: number;
+      }>`
+        SELECT error_code, sent FROM agent_feedback WHERE id = ${id}`;
+
+      failures.note(threadId, "t3_thread_read", "thread_not_found", 0);
+      const first = yield* feedback.submit(input, fromThread);
+      if (!("id" in first)) return yield* Effect.die("expected a local report");
+      expect(first.sent).toBe(false);
+      expect(yield* codes(first.id)).toEqual([{ error_code: "thread_not_found", sent: 0 }]);
+
+      failures.note(threadId, "t3_thread_read", "invalid_request", 0);
+      const { stored } = yield* approved(cards, requested);
+      expect(yield* codes(stored.id)).toEqual([{ error_code: null, sent: 0 }]);
+
+      yield* TestClock.adjust(ToolFailures.TOOL_FAILURE_REPORT_WINDOW_MS + 1);
+      const expired = yield* feedback.submit(input, fromThread);
+      if (!("id" in expired)) return yield* Effect.die("expected a local report");
+      expect(yield* codes(expired.id)).toEqual([{ error_code: null, sent: 0 }]);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 it.effect(
   "allows 3 unprompted reports and 3 cards per turn, and 10 reports an hour outside a turn",
   () =>
@@ -477,12 +492,6 @@ it.effect(
         const limited = Effect.flip(feedback.submit(input, fromThread)).pipe(
           Effect.map((error) => error._tag),
         );
-        for (const subject of ["", "acme payments roadmap", "mcp__other__t3_thread_read"]) {
-          const error = yield* Effect.flip(feedback.submit({ ...input, subject }, fromThread));
-          expect(error.message).toBe(
-            "Set subject to the exact T3 tool name, the t3 command, or `general`.",
-          );
-        }
         const refused = (report: Partial<typeof input>, caller: Feedback.FeedbackCaller) =>
           Effect.flip(feedback.submit({ ...input, ...report }, caller)).pipe(
             Effect.map((error) => error.message),

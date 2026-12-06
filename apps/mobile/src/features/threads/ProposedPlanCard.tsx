@@ -153,7 +153,7 @@ export function ProposedPlanCard(props: {
   const recentlySaved = savedAtMs !== null && !savedFeedbackEnded;
   const [lastPath, setLastPath] = useState("plan.md");
   const contents = `${props.markdown.trimEnd()}\n`;
-  const title = proposedPlanTitle(props.markdown) ?? gt("Proposed plan");
+  const title = proposedPlanTitle(props.markdown) ?? gt`Proposed plan`;
 
   const parsedSteps = useMemo(() => parsePlanChecklist(props.markdown), [props.markdown]);
   const completedStepCount = parsedSteps.reduce(
@@ -215,7 +215,7 @@ export function ProposedPlanCard(props: {
     if (!canWrite || !props.workspaceRoot || inFlight.current) return;
     if (!relativePath) {
       triggerSemanticHaptic("reject");
-      Dialog.alert(gt("Enter a workspace path"));
+      Dialog.alert(gt`Enter a workspace path`);
       return;
     }
     inFlight.current = true;
@@ -234,7 +234,7 @@ export function ProposedPlanCard(props: {
     } else if (!isAtomCommandInterrupted(result)) {
       triggerSemanticHaptic("reject");
       const error = squashAtomCommandFailure(result);
-      Dialog.alert(gt("Could not save plan"), errorDisplayMessage(error, m) ?? String(error));
+      Dialog.alert(gt`Could not save plan`, errorDisplayMessage(error, m) ?? String(error));
     }
   };
 
@@ -253,9 +253,7 @@ export function ProposedPlanCard(props: {
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: !collapsed }}
-              accessibilityLabel={
-                collapsed ? gt("Expand proposed plan") : gt("Collapse proposed plan")
-              }
+              accessibilityLabel={collapsed ? gt`Expand proposed plan` : gt`Collapse proposed plan`}
               onPress={() => toggleCollapsedFromGesture(!collapsed)}
               className="min-h-8 flex-1 flex-row items-center gap-2 active:opacity-75"
             >
@@ -278,7 +276,7 @@ export function ProposedPlanCard(props: {
                 type="monochrome"
               />
             </Pressable>
-            <CopyTextButton accessibilityLabel={gt("Copy plan")} text={contents} />
+            <CopyTextButton accessibilityLabel={gt`Copy plan`} text={contents} />
           </View>
         </View>
       </GestureDetector>
@@ -314,19 +312,17 @@ export function ProposedPlanCard(props: {
           {props.renderMarkdown(stripDisplayedPlanMarkdown(props.markdown))}
           <View className="flex-row items-center gap-3">
             <Button
-              label={saving ? gt("Saving...") : gt("Save to workspace")}
+              label={saving ? gt`Saving...` : gt`Save to workspace`}
               tone="secondary"
               loading={saving}
               disabled={!canWrite || !props.workspaceRoot || saving}
               onPress={() =>
                 Dialog.prompt({
-                  title: gt("Save plan to workspace"),
+                  title: gt`Save plan to workspace`,
                   // The write replaces an existing file, and the RPC has no create-only mode.
-                  message: gt(
-                    "Enter a path relative to the thread's workspace. A file already at that path is replaced.",
-                  ),
+                  message: gt`Enter a path relative to the thread's workspace. A file already at that path is replaced.`,
                   initialValue: lastPath,
-                  confirmText: gt("Save", { $context: "verb, confirm button" }),
+                  confirmText: gt({ context: "verb, confirm button" })`Save`,
                   onConfirm: (path) => void save(path),
                 })
               }
@@ -345,7 +341,7 @@ export function ProposedPlanCard(props: {
                   type="monochrome"
                 />
                 <Text className="font-t3-medium text-xs text-adaptive-emerald-700-300">
-                  {gt("Saved")}
+                  {gt`Saved`}
                 </Text>
               </Animated.View>
             ) : null}

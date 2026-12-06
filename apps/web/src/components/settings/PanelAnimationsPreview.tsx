@@ -28,7 +28,7 @@ export function PanelAnimationsPreview({ durationMs }: { durationMs: number }) {
           </span>
           <span className="font-mono tabular-nums">
             {effectiveDurationMs} ms
-            {slowMotion ? ` · ${gt("0.5× slow motion")}` : ""}
+            {slowMotion ? ` · ${gt`0.5× slow motion`}` : ""}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -37,7 +37,7 @@ export function PanelAnimationsPreview({ durationMs }: { durationMs: number }) {
             size="xs"
             variant={slowMotion ? "secondary" : "ghost"}
             aria-pressed={slowMotion}
-            aria-label={gt("Toggle 0.5x slow motion preview")}
+            aria-label={gt`Toggle 0.5x slow motion preview`}
             onClick={() => setSlowMotion((current) => !current)}
           >
             <span className="font-mono text-2xs tabular-nums">0.5×</span>
@@ -46,7 +46,7 @@ export function PanelAnimationsPreview({ durationMs }: { durationMs: number }) {
             type="button"
             size="xs"
             variant="outline"
-            aria-label={gt("Replay panel animation preview")}
+            aria-label={gt`Replay panel animation preview`}
             onClick={() => setPanelsOpen((open) => !open)}
           >
             <RotateCcwIcon className="size-3" />

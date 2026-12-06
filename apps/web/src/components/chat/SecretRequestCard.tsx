@@ -213,7 +213,7 @@ function PendingSecretRequestForm(props: {
         ) : (
           <MinusIcon aria-hidden="true" className="size-3 shrink-0" />
         )}
-        <span>{sealedOutcome === "saved" ? gt("Sealed") : gt("Declined")}</span>
+        <span>{sealedOutcome === "saved" ? gt`Sealed` : gt`Declined`}</span>
       </span>
     ) : (
       <Button type="submit" disabled={submitting || !canSave}>
@@ -405,7 +405,7 @@ function SecretRequestField(props: {
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Show {label}", { label: input.label })}
+            aria-label={gt`Show ${{ label: input.label }}`}
             aria-pressed={revealed}
             disabled={props.disabled}
             // Keep focus, and the caret, in the input.

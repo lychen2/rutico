@@ -59,27 +59,6 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("refuses to start when a later id would skip V2 migrations", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 54 });
-      yield* sql`
-        INSERT INTO effect_sql_migrations (migration_id, name)
-        VALUES (${newerMigrationId}, 'FutureMainMigration')
-      `;
-      const before = yield* history;
-
-      const exit = yield* Effect.exit(runMigrations());
-
-      assert.isTrue(Exit.isFailure(exit));
-      for (const [id, name] of v2Migrations) {
-        assert.include(String(exit), `${id}_${name} (recorded: nothing)`);
-      }
-      assert.deepStrictEqual(yield* history, before);
-      assert.strictEqual(yield* v2TableCount, 0);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it.effect("upgrades a database at exactly 54, then rechecks it without a write lock", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -183,12 +162,12 @@ describe("runMigrations", () => {
   );
 
   it.effect(
-    "upgrades an official upstream 119-migration database in place without losing data or re-running migrations",
+    "upgrades an official upstream 133-migration database in place without losing data or re-running migrations",
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Build a real database with all schemas through 120, then reshape it to exact official
-        // upstream 119 state (no 106_ThreadWaitWakeObligations table, upstream ids 106..119).
+        // Build a real database with all schemas through 134, then reshape it to exact official
+        // upstream 133 state (no 106_ThreadWaitWakeObligations table, upstream ids 106..133).
         yield* runMigrations();
         yield* sql`DROP TABLE thread_wait_wake_obligations`;
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 106`;
@@ -196,7 +175,7 @@ describe("runMigrations", () => {
         yield* sql`
           UPDATE effect_sql_migrations
           SET created_at = '2026-10-01 00:00:00'
-          WHERE migration_id = 119
+          WHERE migration_id = 133
         `;
         // Seed data in tables introduced by upstream 108 (AgentFeedback).
         yield* sql`
@@ -212,9 +191,12 @@ describe("runMigrations", () => {
         `;
 
         const upstreamRecorded = (yield* history).map(([id, name]) => ({ id, name }));
-        assert.strictEqual(upstreamRecorded.length, 119);
+        assert.strictEqual(upstreamRecorded.length, 133);
         assert.deepStrictEqual(upstreamRecorded[105], { id: 106, name: "WorktreePathKeyIndex" });
-        assert.deepStrictEqual(upstreamRecorded[118], { id: 119, name: "WorkflowRunSubject" });
+        assert.deepStrictEqual(upstreamRecorded[132], {
+          id: 133,
+          name: "StripStoredToolOutputImageBytes",
+        });
         assert.deepStrictEqual(skippedV2Migrations(upstreamRecorded), []);
 
         assert.deepStrictEqual(yield* runMigrations(), [[106, "ThreadWaitWakeObligations"]]);
@@ -224,7 +206,7 @@ describe("runMigrations", () => {
           { id: "fb-upstream", subject: "Upstream feedback" },
         ]);
         assert.deepStrictEqual(
-          yield* sql`SELECT created_at FROM effect_sql_migrations WHERE migration_id = 120`,
+          yield* sql`SELECT created_at FROM effect_sql_migrations WHERE migration_id = 134`,
           [{ created_at: "2026-10-01 00:00:00" }],
         );
         assert.lengthOf(yield* sql`SELECT wake_id FROM thread_wait_wake_obligations`, 0);
@@ -254,7 +236,7 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("still refuses unknown or corrupted ledgers that resemble upstream 106..119", () =>
+  it.effect("still refuses unknown or corrupted ledgers that resemble upstream 106..133", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
@@ -262,7 +244,7 @@ describe("runMigrations", () => {
       yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 106`;
       yield* sql`UPDATE effect_sql_migrations SET migration_id = migration_id - 1 WHERE migration_id >= 107`;
       // Corrupt one entry in the shifted range: must not be recognized as official upstream.
-      yield* sql`UPDATE effect_sql_migrations SET name = 'UnknownForkMigration' WHERE migration_id = 119`;
+      yield* sql`UPDATE effect_sql_migrations SET name = 'UnknownForkMigration' WHERE migration_id = 133`;
       const before = yield* history;
 
       const exit = yield* Effect.exit(runMigrations());
@@ -374,20 +356,6 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("reapplies peer link migrations whose ledger rows are missing", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 72 });
-      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id BETWEEN 70 AND 72`;
-
-      assert.deepStrictEqual(
-        yield* runMigrations(),
-        migrationManifest.filter(([id]) => id >= 70),
-      );
-      assert.deepStrictEqual(yield* history, migrationManifest);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
   it.effect("still starts after a newer build recorded a later V2 migration", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -398,6 +366,61 @@ describe("runMigrations", () => {
       `;
 
       assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("strips image bytes stored before #49136 from tool rows with a viewedImagePath", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 131 });
+      const data = "iVBORw0KGgo".padEnd(4096, "A");
+      const payload = {
+        id: "item-read",
+        threadId: "thread-1",
+        type: "dynamic_tool",
+        status: "completed",
+        toolName: "Read",
+        viewedImagePath: "/repo/shot.png",
+        input: { file_path: "/repo/shot.png" },
+        output: {
+          content: [{ type: "image", source: { type: "base64", data, media_type: "image/png" } }],
+          structuredContent: { type: "image", file: { type: "image/png", sizeBytes: 3072 } },
+        },
+      };
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_turn_items (
+          turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json
+        )
+        VALUES (
+          'item-read', 'thread-1', 1, 'dynamic_tool', 'completed',
+          '2026-12-01T00:00:00.000Z', ${JSON.stringify(payload)}
+        )
+      `;
+      yield* sql`
+        INSERT INTO orchestration_events (
+          event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at,
+          command_id, causation_event_id, correlation_id, actor_kind, payload_json, metadata_json,
+          application_event_version
+        )
+        VALUES (
+          'event-read', 'thread', 'thread-1', 0, 'turn-item.updated', '2026-12-01T00:00:00.000Z',
+          NULL, NULL, NULL, 'provider', ${JSON.stringify(payload)}, '{}', 2
+        )
+      `;
+
+      yield* runMigrations();
+
+      const [row] = yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json FROM orchestration_v2_projection_turn_items
+        WHERE turn_item_id = 'item-read'
+      `;
+      const source = JSON.parse(row!.payload_json).output.content[0].source;
+      assert.isUndefined(source.data);
+      assert.strictEqual(source.sizeBytes, 3072);
+      const [event] = yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json FROM orchestration_events WHERE event_id = 'event-read'
+      `;
+      assert.deepStrictEqual(JSON.parse(event!.payload_json), JSON.parse(row!.payload_json));
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 });

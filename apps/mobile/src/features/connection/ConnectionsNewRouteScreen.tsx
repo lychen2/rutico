@@ -44,7 +44,10 @@ import { Button } from "../../components/ui/Button";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import type { FrostedCutoutLockRect } from "../../components/ui/FrostedCutout.types";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
-import { useRemoteConnections } from "../../state/use-remote-environment-registry";
+import {
+  type PairingOutcome,
+  useRemoteConnections,
+} from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
@@ -234,11 +237,11 @@ function PairingForm({
     }
     if (permission.canAskAgain) return;
     Dialog.alert(
-      gt("Camera access needed"),
-      gt("Camera access was denied for this app. Open Settings to enable it."),
+      gt`Camera access needed`,
+      gt`Camera access was denied for this app. Open Settings to enable it.`,
       [
-        { text: gt("Cancel"), style: "cancel" },
-        { text: gt("Open Settings"), onPress: () => void Linking.openSettings() },
+        { text: gt`Cancel`, style: "cancel" },
+        { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
       ],
     );
   };
@@ -267,10 +270,10 @@ function PairingForm({
     } catch (error) {
       triggerSemanticHaptic("reject");
       Dialog.alert(
-        gt("Invalid QR code"),
+        gt`Invalid QR code`,
         error instanceof Error
           ? (errorDisplayMessage(error, m) ?? error.message)
-          : gt("Scanned QR code was not recognized."),
+          : gt`Scanned QR code was not recognized.`,
       );
       setTimeout(() => {
         if (mountedRef.current) {
@@ -291,7 +294,7 @@ function PairingForm({
     setSubmitError(null);
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    let outcome: Awaited<ReturnType<typeof onConnectPress>>;
+    let outcome: PairingOutcome;
     try {
       outcome = await onConnectPress(pairingUrl, routeFor);
     } finally {
@@ -306,6 +309,7 @@ function PairingForm({
       return;
     }
     setSubmitError(outcome.error);
+    if (!navigation.isFocused()) return;
     triggerSemanticHaptic(outcome.ok ? "confirm" : "reject");
     if (outcome.ok) {
       // Replacing with Home would nest it inside any sheet below; return to the opener.
@@ -320,16 +324,12 @@ function PairingForm({
 
   return (
     <SettingsScreen
-      title={
-        linked
-          ? gt("Connect to {environment}", { environment: linked.label })
-          : gt("Add environment")
-      }
+      title={linked ? gt`Connect to ${{ environment: linked.label }}` : gt`Add environment`}
       actions={[
         {
           accessibilityLabel: connecting
-            ? gt("Connecting", { $context: "connection status" })
-            : gt("Add environment"),
+            ? gt({ context: "connection status" })`Connecting`
+            : gt`Add environment`,
           loading: connecting,
           icon: "checkmark",
           tintColor: headerIconColor,
@@ -343,6 +343,7 @@ function PairingForm({
       <ScrollView
         nestedScrollEnabled
         contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         className="flex-1"
@@ -395,7 +396,7 @@ function PairingForm({
               )}
             >
               <PairingInputRow
-                label={gt("Address")}
+                label={gt`Address`}
                 editable={!connecting}
                 keyboardType="url"
                 placeholder="192.168.1.100:3773"
@@ -408,9 +409,9 @@ function PairingForm({
               <View className="ml-4 border-t border-border-subtle" />
               <PairingInputRow
                 inputRef={codeInputRef}
-                label={gt("Code", { $context: "pairing code field" })}
+                label={gt({ context: "pairing code field" })`Code`}
                 editable={!connecting}
-                placeholder={gt("Pairing code")}
+                placeholder={gt`Pairing code`}
                 returnKeyType="go"
                 value={codeInput}
                 onChangeText={handleCodeChange}
@@ -428,19 +429,12 @@ function PairingForm({
             >
               {pairingConnectionError ??
                 (linked
-                  ? gt(
-                      "Create a pairing code on {environment}, in its Settings → Sharing & access or with `t3 auth pairing create`, and enter it here.",
-                      { environment: linked.label },
-                    )
-                  : gt(
-                      "For machines on your local network or tailnet. The machine keeps its own provider credentials.",
-                    ))}
+                  ? gt`Create a pairing code on ${{ environment: linked.label }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
+                  : gt`For machines on your local network or tailnet. The machine keeps its own provider credentials.`)}
             </Text>
             <View className="pt-2">
               <Button
-                label={
-                  connecting ? gt("Connecting", { $context: "connection status" }) : gt("Connect")
-                }
+                label={connecting ? gt({ context: "connection status" })`Connecting` : gt`Connect`}
                 tone="primary"
                 fullWidth
                 loading={connecting}
@@ -597,10 +591,10 @@ function PairingHandshakeCard(props: {
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-sm font-t3-bold text-foreground">
             {props.connecting
-              ? gt("Handshaking with host")
+              ? gt`Handshaking with host`
               : props.error
-                ? gt("Handshake failed")
-                : gt("Ready to pair")}
+                ? gt`Handshake failed`
+                : gt`Ready to pair`}
           </Text>
           <Text className="font-mono text-xs text-foreground-muted" numberOfLines={1}>
             {props.host}
@@ -610,15 +604,15 @@ function PairingHandshakeCard(props: {
 
       {/* 3-step live handshake progress pills */}
       <View className="flex-row items-center gap-2">
-        <HandshakeStepPill label={gt("Scanned")} status="done" />
+        <HandshakeStepPill label={gt`Scanned`} status="done" />
         <View className="h-[1px] flex-1 bg-border-subtle" />
         <HandshakeStepPill
-          label={gt("Confirm")}
+          label={gt`Confirm`}
           status={activeStep === "handshake" ? "done" : activeStep === "error" ? "error" : "active"}
         />
         <View className="h-[1px] flex-1 bg-border-subtle" />
         <HandshakeStepPill
-          label={gt("Connect")}
+          label={gt`Connect`}
           status={activeStep === "handshake" ? "active" : activeStep === "error" ? "error" : "idle"}
         />
       </View>
@@ -633,15 +627,15 @@ function PairingHandshakeCard(props: {
       ) : (
         <Text className="text-xs leading-normal text-foreground-muted">
           {props.connecting
-            ? gt("Verifying one-time pairing credential with {host}…", { host: props.host })
-            : gt("Confirm this host address before connecting.")}
+            ? gt`Verifying one-time pairing credential with ${{ host: props.host }}…`
+            : gt`Confirm this host address before connecting.`}
         </Text>
       )}
 
       <View className="flex-row gap-2.5">
         <View className="flex-1">
           <Button
-            label={gt("Scan again")}
+            label={gt`Scan again`}
             tone="secondary"
             fullWidth
             disabled={props.connecting}
@@ -652,10 +646,10 @@ function PairingHandshakeCard(props: {
           <Button
             label={
               props.connecting
-                ? gt("Connecting", { $context: "connection status" })
+                ? gt({ context: "connection status" })`Connecting`
                 : props.error
-                  ? gt("Retry handshake")
-                  : gt("Confirm & connect")
+                  ? gt`Retry handshake`
+                  : gt`Confirm & connect`
             }
             tone="primary"
             fullWidth
@@ -722,7 +716,7 @@ function PairingScanCard(props: {
   return (
     <Pressable
       accessibilityRole={pressDisabled ? undefined : "button"}
-      accessibilityLabel={pressDisabled ? undefined : gt("Scan QR code")}
+      accessibilityLabel={pressDisabled ? undefined : gt`Scan QR code`}
       disabled={pressDisabled}
       onPress={props.onScanPress}
       className={cn(
@@ -829,10 +823,8 @@ function PairingScanCard(props: {
           )}
         >
           {props.scanComplete && !props.cameraActive
-            ? gt("QR locked. Confirm below to connect.")
-            : gt("Scan the code from {command} or desktop Connections settings", {
-                command: "t3 pair",
-              })}
+            ? gt`QR locked. Confirm below to connect.`
+            : gt`Scan the code from ${{ command: "t3 pair" }} or desktop Connections settings`}
         </Text>
       </View>
     </Pressable>
@@ -864,8 +856,8 @@ function T3ConnectSection() {
         />
       ) : (
         <ListRow
-          label={gt("Sign in to {product}", { product: "T3 Connect" })}
-          description={gt("Reach your machines from anywhere, no network setup.")}
+          label={gt`Sign in to ${{ product: "T3 Connect" }}`}
+          description={gt`Reach your machines from anywhere, no network setup.`}
           disabled={!isLoaded}
           onPress={() => navigation.navigate("SettingsAuth")}
         />
@@ -897,6 +889,7 @@ function PairingInputRow({
         accessibilityLabel={label}
         autoCapitalize="none"
         autoCorrect={false}
+        lineBreakModeIOS="middle"
         textAlignVertical="center"
         className="min-h-[48px] flex-1 self-stretch rounded-none border-0 bg-transparent p-0 text-base leading-[23px]"
       />

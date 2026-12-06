@@ -13,7 +13,7 @@ import {
   PUSH_HOOKS_APPROVAL_QUESTION,
   pushHooksApprovalRows,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { T, useGT, useMessages } from "gt-react-native";
+import { T, useGT, useMessages, plural, part as gtPart } from "gt-react-native";
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -34,7 +34,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ThreadDisclosureChevron } from "../../components/ui/ThreadDisclosureChevron";
 import { triggerSemanticHaptic } from "../../lib/hapticChoreography";
 import { SPRING_SPATIAL_SNAPPY } from "../../lib/mobileMotion";
-import type { PendingApproval } from "../../lib/threadActivity";
+import type { PendingApproval } from "@t3tools/client-runtime/work-log/thread-feed";
 
 const COLLAPSE_DRAG_DISTANCE = 44;
 const COLLAPSE_VELOCITY_THRESHOLD = 520;
@@ -114,11 +114,11 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const gt = useGT();
   const m = useMessages();
   const options: ReadonlyArray<ProviderApprovalOption> = props.approval.options ?? [
-    { decision: "accept", label: gt("Allow once") },
-    { decision: "acceptForSession", label: gt("Allow session") },
+    { decision: "accept", label: gt`Allow once` },
+    { decision: "acceptForSession", label: gt`Allow session` },
     {
       decision: "decline",
-      label: gt("Decline", { $context: "verb, rejects the approval request" }),
+      label: gt({ context: "verb, rejects the approval request" })`Decline`,
     },
   ];
   const warning = options.find((option) => option.warning)?.warning;
@@ -282,7 +282,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Expand approval request: {title}", { title })}
+            accessibilityLabel={gt`Expand approval request: ${{ title }}`}
             onPress={expandCard}
             className="min-h-10 flex-row items-center gap-2 active:opacity-70"
           >
@@ -318,27 +318,25 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const inFlightDecision = isInFlight ? (currentSubmission?.decision ?? null) : null;
   const submittingLabel =
     inFlightDecision === "cancel"
-      ? gt("Cancelling request…")
+      ? gt`Cancelling request…`
       : inFlightDecision === "decline"
-        ? gt("Submitting decline…")
+        ? gt`Submitting decline…`
         : inFlightDecision !== null
-          ? gt("Submitting approval…")
-          : gt("Submitting response…");
+          ? gt`Submitting approval…`
+          : gt`Submitting response…`;
   const confirmedLabel =
     confirmedKind === "declined"
-      ? gt("Declined")
+      ? gt`Declined`
       : confirmedKind === "cancelled"
-        ? gt("Cancelled")
+        ? gt`Cancelled`
         : confirmedDecision === "acceptForSession"
-          ? gt("Approved for session")
+          ? gt`Approved for session`
           : confirmedDecision === "acceptAlways"
-            ? gt("Approved always")
-            : gt("Approved");
+            ? gt`Approved always`
+            : gt`Approved`;
   const failedLabel = currentSubmission?.errorMessage
-    ? gt("Couldn't submit response: {reason} Try again.", {
-        reason: currentSubmission.errorMessage,
-      })
-    : gt("Couldn't submit response. Try again.");
+    ? gt`Couldn't submit response: ${{ reason: currentSubmission.errorMessage }} Try again.`
+    : gt`Couldn't submit response. Try again.`;
 
   return (
     <Animated.View
@@ -349,7 +347,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       <GestureDetector gesture={expandedPanGesture}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Collapse approval request")}
+          accessibilityLabel={gt`Collapse approval request`}
           onPress={collapseCard}
           className="-mx-2 -mt-2 gap-2 px-2 pb-1 pt-1 active:opacity-75"
         >
@@ -399,10 +397,13 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
             <>
               <ApprovalTextScroll parts={detail.parts} />
               <Text className="font-sans text-xs leading-normal text-warning-foreground">
-                {gt(
-                  "{count, plural, one {… {hidden} character in the middle is not shown.} other {… {hidden} characters in the middle are not shown.}} The text ends with:",
-                  { count: detail.hiddenLength, hidden: detail.hiddenLength.toLocaleString() },
-                )}
+                {gt`${plural(
+                  { count: detail.hiddenLength },
+                  {
+                    one: gtPart`… ${{ hidden: detail.hiddenLength.toLocaleString() }} character in the middle is not shown.`,
+                    other: gtPart`… ${{ hidden: detail.hiddenLength.toLocaleString() }} characters in the middle are not shown.`,
+                  },
+                )} The text ends with:`}
               </Text>
               <ApprovalTextScroll parts={detail.tail} fromEnd />
             </>

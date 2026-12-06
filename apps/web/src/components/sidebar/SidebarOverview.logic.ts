@@ -16,7 +16,8 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { hasUnseenCompletion, resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
+import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 
 type RequestStatus = "approval" | "input";
 export type OverviewStatus =

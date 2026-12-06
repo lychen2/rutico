@@ -15,11 +15,11 @@ const MAX_FONT_BYTES = 10 * 1024 * 1024;
 
 async function readFont(src: string, signal: AbortSignal) {
   const response = await fetch(src, { signal });
-  if (!response.ok) throw new Error(m(msg("The font could not be loaded.")));
+  if (!response.ok) throw new Error(m(msg`The font could not be loaded.`));
   if (Number(response.headers.get("content-length")) > MAX_FONT_BYTES)
-    throw new Error(m(msg("Font previews are limited to 10 MB.")));
+    throw new Error(m(msg`Font previews are limited to 10 MB.`));
   const reader = response.body?.getReader();
-  if (!reader) throw new Error(m(msg("The font is unavailable.")));
+  if (!reader) throw new Error(m(msg`The font is unavailable.`));
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let length = 0;
   try {
@@ -27,7 +27,7 @@ async function readFont(src: string, signal: AbortSignal) {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.length;
-      if (length > MAX_FONT_BYTES) throw new Error(m(msg("Font previews are limited to 10 MB.")));
+      if (length > MAX_FONT_BYTES) throw new Error(m(msg`Font previews are limited to 10 MB.`));
       chunks.push(value);
     }
   } finally {
@@ -40,16 +40,26 @@ async function readFont(src: string, signal: AbortSignal) {
     reader.addEventListener("load", () => resolve(String(reader.result)), { once: true });
     reader.addEventListener(
       "error",
-      () => reject(new Error(m(msg("The font could not be decoded.")))),
+      () => reject(new Error(m(msg`The font could not be decoded.`))),
       { once: true },
     );
     reader.readAsDataURL(blob);
   });
 }
 
+const fontColors = (style = getComputedStyle(document.documentElement)) =>
+  [style.getPropertyValue("--background"), style.getPropertyValue("--foreground")] as const;
+
 export default function FontViewer(props: { readonly src: string; readonly name: string }) {
   const gt = useGT();
-  const { resolvedTheme } = useTheme();
+  const { theme, resolvedTheme, themeHalves } = useTheme();
+  const [[background, foreground], setColors] = useState(fontColors);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the host DOM's applied theme tokens so the sandboxed font preview receives the current palette.
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Read tokens after useTheme applies the selected palette.
+    setColors(fontColors());
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Theme values invalidate the palette read from the host DOM.
+  }, [theme, resolvedTheme, themeHalves]);
   const [data, setData] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [backdrop, setBackdrop] = useState<FontBackdrop>("default");
@@ -57,7 +67,7 @@ export default function FontViewer(props: { readonly src: string; readonly name:
   useEffect(() => {
     const controller = new AbortController();
     const timeout = setTimeout(() => {
-      setError(m(msg("The font took too long to load.")));
+      setError(m(msg`The font took too long to load.`));
       controller.abort();
     }, 30_000);
     void readFont(props.src, controller.signal)
@@ -66,7 +76,7 @@ export default function FontViewer(props: { readonly src: string; readonly name:
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted)
-          setError(thrownErrorMessage(cause, m) ?? m(msg("The font is damaged or unsupported.")));
+          setError(thrownErrorMessage(cause, m) ?? m(msg`The font is damaged or unsupported.`));
       })
       .finally(() => clearTimeout(timeout));
     return () => {
@@ -84,49 +94,46 @@ export default function FontViewer(props: { readonly src: string; readonly name:
           <T>No preview for this file</T>
         </p>
         <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
-          {gt("{error} Save it to open in another app.", { error })}
+          {gt`${{ error }} Save it to open in another app.`}
         </p>
       </div>
     );
   if (!data) return <FileSurfaceLoading />;
-  const tokens = getComputedStyle(document.documentElement);
-  const themeBackground = tokens.getPropertyValue("--background");
-  const themeForeground = tokens.getPropertyValue("--foreground");
   const stageScheme = backdrop === "dark" ? "dark" : backdrop === "light" ? "light" : resolvedTheme;
-  const background =
-    backdrop === "dark" ? "#111317" : backdrop === "light" ? "#f6f7f9" : themeBackground;
-  const foreground =
-    backdrop === "dark" ? "#f2f4f8" : backdrop === "light" ? "#111317" : themeForeground;
+  const stageBackground =
+    backdrop === "dark" ? "#111317" : backdrop === "light" ? "#f6f7f9" : background;
+  const stageForeground =
+    backdrop === "dark" ? "#f2f4f8" : backdrop === "light" ? "#111317" : foreground;
   const checkerboardCss =
     backdrop === "checkerboard"
       ? `background-image:conic-gradient(${resolvedTheme === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.045)"} 90deg,transparent 90deg 180deg,${resolvedTheme === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.045)"} 180deg 270deg,transparent 270deg);background-size:16px 16px;`
       : "";
   const escapeHtml = (text: string) =>
     text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const heading = escapeHtml(gt("Font preview"));
-  const sample = escapeHtml(gt("The quick brown fox jumps over the lazy dog."));
-  const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>@font-face{font-family:preview;src:url('${data}')}html{color-scheme:${stageScheme};background:${background};color:${foreground};${checkerboardCss}}body{margin:0;padding:32px;font-family:preview;overflow-wrap:anywhere}h1{font-size:40px;font-weight:normal}p{line-height:1.4}small{font:12px monospace;display:block;opacity:.6;margin-bottom:8px}</style></head><body><h1>${heading}</h1><p style="font-size:24px">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 !?&amp;@#%(){}[]</p>${[12, 16, 24, 40, 64].map((size) => `<p style="font-size:${size}px"><small>${size} px</small>${sample}</p>`).join("")}</body></html>`;
+  const heading = escapeHtml(gt`Font preview`);
+  const sample = escapeHtml(gt`The quick brown fox jumps over the lazy dog.`);
+  const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>@font-face{font-family:preview;src:url('${data}')}html{color-scheme:${stageScheme};background:${stageBackground};color:${stageForeground};${checkerboardCss}}body{margin:0;padding:32px;font-family:preview;overflow-wrap:anywhere}h1{font-size:40px;font-weight:normal}p{line-height:1.4}small{font:12px monospace;display:block;opacity:.6;margin-bottom:8px}</style></head><body><h1>${heading}</h1><p style="font-size:24px">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 !?&amp;@#%(){}[]</p>${[12, 16, 24, 40, 64].map((size) => `<p style="font-size:${size}px"><small>${size} px</small>${sample}</p>`).join("")}</body></html>`;
   const toggleBackdrop = (next: Exclude<FontBackdrop, "default">) =>
     setBackdrop((current) => (current === next ? "default" : next));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-9 shrink-0 items-center justify-end gap-1 border-b border-border/60 px-3 py-1 text-xs text-muted-foreground">
         <FileSurfaceAction
-          label={gt("Checkerboard backdrop")}
+          label={gt`Checkerboard backdrop`}
           pressed={backdrop === "checkerboard"}
           onPress={() => toggleBackdrop("checkerboard")}
         >
           <Grid2x2Icon className="size-3.5" />
         </FileSurfaceAction>
         <FileSurfaceAction
-          label={gt("Dark backdrop")}
+          label={gt`Dark backdrop`}
           pressed={backdrop === "dark"}
           onPress={() => toggleBackdrop("dark")}
         >
           <MoonIcon className="size-3.5" />
         </FileSurfaceAction>
         <FileSurfaceAction
-          label={gt("Light backdrop")}
+          label={gt`Light backdrop`}
           pressed={backdrop === "light"}
           onPress={() => toggleBackdrop("light")}
         >

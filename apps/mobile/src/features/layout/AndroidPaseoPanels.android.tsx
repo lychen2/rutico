@@ -170,14 +170,14 @@ function WorkbenchTabsBar(props: {
           const label =
             pane.label ??
             (pane.key === "git"
-              ? gt("Changes")
+              ? gt`Changes`
               : pane.key === "files"
-                ? gt("Files")
+                ? gt`Files`
                 : pane.key === "terminal"
-                  ? gt("Terminal")
+                  ? gt`Terminal`
                   : pane.key === "preview"
-                    ? gt("Preview")
-                    : gt("Inspector"));
+                    ? gt`Preview`
+                    : gt`Inspector`);
           return (
             <Pressable
               key={pane.key}
@@ -727,10 +727,10 @@ export function AndroidPaseoPanels(props: AndroidPaseoPanelsProps) {
             >
               <View className="flex-row items-center justify-between">
                 <Text className="text-xs font-t3-bold tracking-[0.6px] uppercase text-foreground-muted">
-                  {gt("Active / Needs You")}
+                  {gt`Active / Needs You`}
                 </Text>
                 <IconButton
-                  accessibilityLabel={gt("New agent")}
+                  accessibilityLabel={gt`New agent`}
                   icon="plus"
                   onPress={() => {
                     closePanels();
@@ -786,7 +786,7 @@ export function AndroidPaseoPanels(props: AndroidPaseoPanelsProps) {
                 </ScrollView>
               ) : (
                 <Text className="pt-0.5 text-xs text-foreground-muted">
-                  {gt("All agents settled")}
+                  {gt`All agents settled`}
                 </Text>
               )}
             </View>
@@ -809,7 +809,7 @@ export function AndroidPaseoPanels(props: AndroidPaseoPanelsProps) {
               style={[{ backgroundColor: "rgba(14, 10, 24, 1)" }, scrimStyle]}
             >
               <Pressable
-                accessibilityLabel={gt("Return to chat")}
+                accessibilityLabel={gt`Return to chat`}
                 className="flex-1"
                 onPress={() => closePanels()}
               />
@@ -868,7 +868,7 @@ export function AndroidPaseoPanels(props: AndroidPaseoPanelsProps) {
                   onSelectPane={inspectorContent?.onSelectPane}
                 />
                 <IconButton
-                  accessibilityLabel={gt("Close workbench")}
+                  accessibilityLabel={gt`Close workbench`}
                   icon="xmark"
                   onPress={() => closePanels()}
                 />

@@ -28,7 +28,7 @@ const BUILT_IN_CATEGORY_LABELS = {
   "douyin-ai": msg("Douyin · Yigen AI"),
   "douyin-other": msg("Douyin · Other"),
   xiaohongshu: msg("Xiaohongshu"),
-  x: msg("X", { $context: "social media platform, formerly Twitter" }),
+  x: msg({ context: "social media platform, formerly Twitter" })`X`,
   xiaodao: msg("Xiaodao Economics"),
   video: msg("Video · Animation · Music"),
   "content-other": msg("Other content"),
@@ -99,10 +99,10 @@ const FOLDER_DOT_CLASS_NAME = {
 };
 
 const FOLDER_DOT_LABEL = {
-  attention: msg(", needs you", { $context: "project folder status, read after its name" }),
-  failed: msg(", failed", { $context: "project folder status, read after its name" }),
-  unread: msg(", done", { $context: "project folder status, read after its name" }),
-  working: msg(", working", { $context: "project folder status, read after its name" }),
+  attention: msg({ context: "project folder status, read after its name" })`, needs you`,
+  failed: msg({ context: "project folder status, read after its name" })`, failed`,
+  unread: msg({ context: "project folder status, read after its name" })`, done`,
+  working: msg({ context: "project folder status, read after its name" })`, working`,
 };
 
 export const sidebarCategoryRowId = (id: string) => `category:${id}`;
@@ -213,7 +213,7 @@ export function SidebarCategoryDialog({
     >
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>{creating ? gt("New category") : gt("Move to category")}</DialogTitle>
+          <DialogTitle>{creating ? gt`New category` : gt`Move to category`}</DialogTitle>
         </DialogHeader>
         {creating ? (
           <form
@@ -224,52 +224,50 @@ export function SidebarCategoryDialog({
           >
             <div className="px-6 pb-4">
               <Input
-                aria-label={gt("Category name")}
+                aria-label={gt`Category name`}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
             </div>
             <DialogFooter>
-              <DialogClose render={<Button variant="outline" />}>{gt("Cancel")}</DialogClose>
+              <DialogClose render={<Button variant="outline" />}>{gt`Cancel`}</DialogClose>
               <Button type="submit" disabled={!normalizedName}>
-                {gt("Create category")}
+                {gt`Create category`}
               </Button>
             </DialogFooter>
           </form>
         ) : action?.kind === "move" ? (
           <div className="flex max-h-[50vh] flex-wrap gap-2 overflow-y-auto px-6 pb-6">
-            {[...categories, { id: UNCATEGORIZED, name: gt("Uncategorized") }].map(
-              ({ id, name }) => {
-                const selected = action.keys.every(
-                  (key) => (categoryByThreadKey.get(key) ?? UNCATEGORIZED) === id,
-                );
-                return (
-                  <Button
-                    key={id}
-                    variant={selected ? "default" : "outline"}
-                    size="sm"
-                    aria-pressed={selected}
-                    onClick={() => save(() => onMove(action.keys, id))}
-                  >
-                    {name}
-                  </Button>
-                );
-              },
-            )}
+            {[...categories, { id: UNCATEGORIZED, name: gt`Uncategorized` }].map(({ id, name }) => {
+              const selected = action.keys.every(
+                (key) => (categoryByThreadKey.get(key) ?? UNCATEGORIZED) === id,
+              );
+              return (
+                <Button
+                  key={id}
+                  variant={selected ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={selected}
+                  onClick={() => save(() => onMove(action.keys, id))}
+                >
+                  {name}
+                </Button>
+              );
+            })}
             {action.keys.some((key) => assignments[key] !== undefined) ? (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => save(() => onMove(action.keys, null))}
               >
-                {gt("Restore automatic categorization")}
+                {gt`Restore automatic categorization`}
               </Button>
             ) : null}
           </div>
         ) : null}
         {failed ? (
           <p role="alert" className="px-6 pb-4 text-sm text-error">
-            {gt("Could not save sidebar categories")}
+            {gt`Could not save sidebar categories`}
           </p>
         ) : null}
       </DialogPopup>

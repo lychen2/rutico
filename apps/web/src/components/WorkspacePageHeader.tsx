@@ -33,7 +33,7 @@ function LinuxWindowControls() {
     >
       <button
         type="button"
-        aria-label={gt("Minimize window")}
+        aria-label={gt`Minimize window`}
         onClick={() => invoke("minimize")}
         className="linux-window-control-btn"
       >
@@ -41,7 +41,7 @@ function LinuxWindowControls() {
       </button>
       <button
         type="button"
-        aria-label={state.maximized ? gt("Restore window") : gt("Maximize window")}
+        aria-label={state.maximized ? gt`Restore window` : gt`Maximize window`}
         onClick={() => invoke("maximize-toggle")}
         className="linux-window-control-btn"
       >
@@ -49,7 +49,7 @@ function LinuxWindowControls() {
       </button>
       <button
         type="button"
-        aria-label={gt("Close window")}
+        aria-label={gt`Close window`}
         onClick={() => invoke("close")}
         data-window-control="close"
         className="linux-window-control-btn"

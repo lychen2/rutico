@@ -180,12 +180,12 @@ export function ThreadOmpTodo({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
   const activeRailRef = useRef<HTMLSpanElement>(null);
-  const label = gt("To-do list");
+  const label = gt`To-do list`;
   const statusLabels = {
-    completed: gt("Completed"),
-    running: gt("In progress"),
-    blocked: gt("Blocked"),
-    pending: gt("Pending"),
+    completed: gt`Completed`,
+    running: gt`In progress`,
+    blocked: gt`Blocked`,
+    pending: gt`Pending`,
   };
   const status = current ? statusLabels[current.status] : statusLabels.completed;
   const title = current?.title ?? statusLabels.completed;
@@ -254,7 +254,7 @@ export function ThreadOmpTodo({
                       triggerRef.current?.focus();
                     }}
                   >
-                    {gt("Collapse")}
+                    {gt`Collapse`}
                   </Button>
                 </div>
                 <div ref={listContainerRef} data-omp-todo-list-wrap>

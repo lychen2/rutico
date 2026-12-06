@@ -79,7 +79,7 @@ export function PullRequestResolveThreadButton({
         ) : (
           <CircleCheckIcon aria-hidden="true" className="size-3" />
         )}
-        {thread.isResolved ? gt("Unresolve") : gt("Resolve")}
+        {thread.isResolved ? gt`Unresolve` : gt`Resolve`}
       </span>
     </Button>
   );

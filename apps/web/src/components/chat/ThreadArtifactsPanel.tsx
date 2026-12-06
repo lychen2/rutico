@@ -83,14 +83,14 @@ export function ThreadArtifactsPanel({
   if (!query.canReadFiles && !query.isPending) {
     return (
       <p className="px-3 py-4 text-sm text-muted-foreground">
-        {gt("This connection cannot read host files.")}
+        {gt`This connection cannot read host files.`}
       </p>
     );
   }
   if (query.isUnsupported && artifacts === undefined) {
     return (
       <p className="px-3 py-4 text-sm text-muted-foreground" role="alert">
-        {gt("This server does not support thread artifacts. Update the environment and reconnect.")}
+        {gt`This server does not support thread artifacts. Update the environment and reconnect.`}
       </p>
     );
   }
@@ -98,10 +98,10 @@ export function ThreadArtifactsPanel({
     return (
       <div className="space-y-2 px-3 py-4">
         <p className="text-sm text-muted-foreground" role="alert">
-          {gt("Could not load thread artifacts.")}
+          {gt`Could not load thread artifacts.`}
         </p>
         <Button variant="outline" size="sm" onClick={query.refresh}>
-          {gt("Retry")}
+          {gt`Retry`}
         </Button>
       </div>
     );
@@ -109,14 +109,14 @@ export function ThreadArtifactsPanel({
   if (artifacts === undefined) {
     return (
       <p className="px-3 py-4 text-sm text-muted-foreground" role="status">
-        {gt("Loading artifacts…")}
+        {gt`Loading artifacts…`}
       </p>
     );
   }
   if (artifacts.length === 0) {
     return (
       <p className="px-3 py-4 text-sm text-muted-foreground">
-        {gt("No artifacts in this thread yet.")}
+        {gt`No artifacts in this thread yet.`}
       </p>
     );
   }
@@ -165,11 +165,11 @@ function ThreadArtifactCollection({
       ? ([activeCompareRows[0]!, activeCompareRows[1]!] as const)
       : null;
   const labels = {
-    all: gt("All"),
-    image: gt("Images"),
-    video: gt("Videos"),
-    page: gt("Pages"),
-    document: gt("Documents"),
+    all: gt`All`,
+    image: gt`Images`,
+    video: gt`Videos`,
+    page: gt`Pages`,
+    document: gt`Documents`,
   };
   const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
 
@@ -197,7 +197,7 @@ function ThreadArtifactCollection({
   };
 
   return (
-    <section className="min-w-0 space-y-3 px-3 pt-3 pb-2" aria-label={gt("Artifacts")}>
+    <section className="min-w-0 space-y-3 px-3 pt-3 pb-2" aria-label={gt`Artifacts`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Select
           value={filter}
@@ -208,7 +208,7 @@ function ThreadArtifactCollection({
             }
           }}
         >
-          <SelectTrigger size="compact" variant="ghost" aria-label={gt("Artifact type")}>
+          <SelectTrigger size="compact" variant="ghost" aria-label={gt`Artifact type`}>
             <SelectValue>{`${labels[filter]} · ${counts[filter]}`}</SelectValue>
           </SelectTrigger>
           <SelectPopup alignItemWithTrigger={false} matchTriggerWidth={false}>
@@ -233,14 +233,14 @@ function ThreadArtifactCollection({
             onClick={toggleQuickCompare}
           >
             <Columns2Icon className="size-3" aria-hidden />
-            {comparePair ? gt("Exit A/B") : gt("Compare A/B")}
+            {comparePair ? gt`Exit A/B` : gt`Compare A/B`}
           </button>
         ) : null}
       </div>
       <div
         className="flex flex-wrap items-center gap-1.5"
         role="group"
-        aria-label={gt("Filter artifacts")}
+        aria-label={gt`Filter artifacts`}
       >
         {(["all", ...groupOrder] as const)
           .filter((kind) => kind === "all" || counts[kind] > 0)
@@ -285,7 +285,7 @@ function ThreadArtifactCollection({
               onAttachFiles={onAttachFiles}
             />
           ) : null}
-          <ScrollArea scrollFade className="max-h-64 min-h-0" aria-label={gt("Thread artifacts")}>
+          <ScrollArea scrollFade className="max-h-64 min-h-0" aria-label={gt`Thread artifacts`}>
             <ul className="space-y-0.5 pe-1">
               {filtered.map(({ artifact, key }) => {
                 const Icon = groupIcons[artifact.kind];
@@ -318,8 +318,8 @@ function ThreadArtifactCollection({
                         aria-pressed={inCompare}
                         aria-label={
                           inCompare
-                            ? gt("Remove {name} from A/B comparison", { name: artifact.name })
-                            : gt("Pick {name} for A/B comparison", { name: artifact.name })
+                            ? gt`Remove ${{ name: artifact.name }} from A/B comparison`
+                            : gt`Pick ${{ name: artifact.name }} for A/B comparison`
                         }
                         className={cn(
                           "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-3xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -339,7 +339,7 @@ function ThreadArtifactCollection({
           </ScrollArea>
         </>
       ) : (
-        <p className="py-2 text-sm text-muted-foreground">{gt("No artifacts of this type.")}</p>
+        <p className="py-2 text-sm text-muted-foreground">{gt`No artifacts of this type.`}</p>
       )}
     </section>
   );
@@ -442,10 +442,7 @@ function ArtifactImageCompare({
     <article
       data-artifact-compare-card
       className="overflow-hidden rounded-xl border border-kawaii-lavender/40 bg-card shadow-sm"
-      aria-label={gt("Compare {first} and {second}", {
-        first: artifactA.name,
-        second: artifactB.name,
-      })}
+      aria-label={gt`Compare ${{ first: artifactA.name }} and ${{ second: artifactB.name }}`}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-linear-to-r from-kawaii-pink/10 via-kawaii-lavender/10 to-transparent px-2.5 py-1.5 text-2xs">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -461,7 +458,7 @@ function ArtifactImageCompare({
         </div>
         <button
           type="button"
-          aria-label={gt("Close A/B comparison")}
+          aria-label={gt`Close A/B comparison`}
           className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           onClick={onClose}
         >
@@ -485,9 +482,7 @@ function ArtifactImageCompare({
             />
           ) : (
             <span className="text-xs text-muted-foreground" role="status">
-              {previewA._tag === "Loading"
-                ? gt("Loading file preview…")
-                : gt("Preview unavailable")}
+              {previewA._tag === "Loading" ? gt`Loading file preview…` : gt`Preview unavailable`}
             </span>
           )}
         </div>
@@ -507,9 +502,7 @@ function ArtifactImageCompare({
             />
           ) : (
             <span className="text-xs text-muted-foreground" role="status">
-              {previewB._tag === "Loading"
-                ? gt("Loading file preview…")
-                : gt("Preview unavailable")}
+              {previewB._tag === "Loading" ? gt`Loading file preview…` : gt`Preview unavailable`}
             </span>
           )}
         </div>
@@ -517,7 +510,7 @@ function ArtifactImageCompare({
           role="slider"
           tabIndex={0}
           data-artifact-compare-slider
-          aria-label={gt("Comparison split position")}
+          aria-label={gt`Comparison split position`}
           aria-valuemin={5}
           aria-valuemax={95}
           aria-valuenow={Math.round(split)}
@@ -576,7 +569,7 @@ function SelectedThreadArtifact({
       ? { environmentId, resource: fileResource }
       : undefined;
   const Icon = groupIcons[artifact.kind];
-  const previewLabel = gt("Preview {name}", { name: artifact.name });
+  const previewLabel = gt`Preview ${{ name: artifact.name }}`;
   const date = new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
@@ -598,7 +591,7 @@ function SelectedThreadArtifact({
                 href={preview.url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={gt("Open image")}
+                aria-label={gt`Open image`}
               >
                 <img
                   src={preview.url}
@@ -623,7 +616,7 @@ function SelectedThreadArtifact({
             <span
               role="status"
               aria-label={
-                preview._tag === "Loading" ? gt("Loading file preview…") : gt("Preview unavailable")
+                preview._tag === "Loading" ? gt`Loading file preview…` : gt`Preview unavailable`
               }
             >
               <Icon className="size-5 text-muted-foreground" aria-hidden />
@@ -667,7 +660,7 @@ function SelectedThreadArtifact({
               }
             >
               <FolderOpenIcon aria-hidden />
-              {gt("Open file location")}
+              {gt`Open file location`}
             </Button>
           ) : null}
         </div>
@@ -714,7 +707,7 @@ function AttachArtifactButton({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- never append a download after its thread or panel has unmounted
   useLayoutEffect(() => () => controllerRef.current?.abort(), []);
 
-  const attachLabel = gt("Attach {name} to draft", { name: artifact.name });
+  const attachLabel = gt`Attach ${{ name: artifact.name }} to draft`;
   async function attach() {
     if (controllerRef.current !== null) return;
     const controller = new AbortController();
@@ -741,17 +734,17 @@ function AttachArtifactButton({
         size="xs"
         variant="default"
         aria-label={attachLabel}
-        title={status === "error" ? gt("Could not attach this artifact.") : attachLabel}
+        title={status === "error" ? gt`Could not attach this artifact.` : attachLabel}
         aria-busy={status === "loading"}
         disabled={status === "loading"}
         onClick={() => void attach()}
       >
         <PaperclipIcon aria-hidden />
-        {gt("Attach")}
+        {gt`Attach`}
       </Button>
       {status === "error" ? (
         <span role="alert" className="sr-only">
-          {gt("Could not attach this artifact.")}
+          {gt`Could not attach this artifact.`}
         </span>
       ) : null}
     </div>

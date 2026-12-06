@@ -81,7 +81,8 @@ export const SimilarThreadsHint = memo(function SimilarThreadsHint({
 
   const activeQuery = candidateQuery === "" ? "" : debouncedQuery;
   const environmentIds = [environmentId] as const;
-  const searchScope = projectId !== null ? { projectIds: [projectId] as const } : {};
+  const searchScope =
+    projectId === null ? {} : { projectIdsByEnvironment: { [environmentId]: [projectId] } };
   const search = useThreadSearch(environmentIds, activeQuery, searchScope);
 
   if (dismissed || activeQuery === "" || search.failed || search.query !== activeQuery) {
@@ -109,14 +110,14 @@ export const SimilarThreadsHint = memo(function SimilarThreadsHint({
     <div
       data-similar-threads-hint
       role="region"
-      aria-label={gt("Similar past threads")}
+      aria-label={gt`Similar past threads`}
       className="mx-auto mb-1.5 flex w-full max-w-3xl items-center justify-between gap-2 rounded-xl border border-dashed border-kawaii-lavender/45 bg-linear-to-r from-kawaii-lavender/12 via-kawaii-pink/10 to-transparent px-3 py-1.5 text-xs transition-[opacity,transform] duration-180 ease-(--spring-snappy) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none"
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <KubaiIcon motion="history">
           <HistoryIcon className="size-3.5 shrink-0 text-kawaii-pink" aria-hidden />
         </KubaiIcon>
-        <span className="shrink-0 text-muted-foreground">{gt("Similar thread:")}</span>
+        <span className="shrink-0 text-muted-foreground">{gt`Similar thread:`}</span>
         <span
           key={topHit.threadId}
           data-similar-thread-title="true"
@@ -137,11 +138,11 @@ export const SimilarThreadsHint = memo(function SimilarThreadsHint({
             });
           }}
         >
-          {gt("Open")}
+          {gt`Open`}
         </button>
         <button
           type="button"
-          aria-label={gt("Dismiss similar thread suggestion")}
+          aria-label={gt`Dismiss similar thread suggestion`}
           className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           onClick={() => {
             dismissedDraftKeys.add(draftKey);

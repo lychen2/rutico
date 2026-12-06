@@ -122,11 +122,7 @@ export function TerminalZoomHud(props: {
       className="absolute top-3 self-center rounded-full border border-border bg-card px-3.5 py-1.5"
     >
       <Text className="font-mono text-xs font-t3-semibold tabular-nums text-foreground">
-        {gt("{size} sp · {cols}×{rows}", {
-          size: Math.round(props.hud.fontSize),
-          cols: props.hud.cols,
-          rows: props.hud.rows,
-        })}
+        {gt`${{ size: Math.round(props.hud.fontSize) }} sp · ${{ cols: props.hud.cols }}×${{ rows: props.hud.rows }}`}
       </Text>
     </Animated.View>
   );
@@ -182,8 +178,8 @@ export function TerminalTrackpadScrubber(props: {
       onResponderRelease={handleEnd}
       onResponderTerminate={handleEnd}
       accessibilityRole="adjustable"
-      accessibilityLabel={gt("Cursor trackpad")}
-      accessibilityHint={gt("Swipe left or right to move the terminal cursor")}
+      accessibilityLabel={gt`Cursor trackpad`}
+      accessibilityHint={gt`Swipe left or right to move the terminal cursor`}
       className={cn(
         "items-center justify-center rounded-lg border px-2.5",
         props.compact ? "min-h-[36px] min-w-[56px]" : "min-h-[40px] min-w-[62px]",

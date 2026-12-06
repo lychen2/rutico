@@ -129,7 +129,7 @@ export function DiffCommentAnnotation({
             <Button
               variant="ghost-muted"
               size="icon-xs"
-              aria-label={gt("Delete comment")}
+              aria-label={gt`Delete comment`}
               onClick={onDelete}
             >
               <Trash2 className="size-3" />
@@ -160,6 +160,20 @@ export function DiffCommentAnnotation({
       className="diff-comment-draft-bloom mx-2 my-1 rounded-lg border border-border/75 bg-card p-2.5 font-sans text-foreground shadow-sm caret-foreground selection:bg-primary selection:text-primary-foreground"
       contentEditable={false}
       onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          !(event.target instanceof Node) ||
+          !event.currentTarget.contains(event.target)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (speech && speech.state.phase !== "idle") speech.cancel();
+        else onCancel();
+      }}
     >
       {compactRangePill ? (
         <div className="mb-1.5 flex items-center gap-1.5">
@@ -176,10 +190,8 @@ export function DiffCommentAnnotation({
         size="sm"
         value={displayedText}
         dir={textDirection(displayedText)}
-        placeholder={placeholder ?? gt("Add a comment…")}
-        aria-label={gt("Comment on lines {rangeLabel}", {
-          rangeLabel: reviewCommentRangeText(rangeLabel, messages),
-        })}
+        placeholder={placeholder ?? gt`Add a comment…`}
+        aria-label={gt`Comment on lines ${{ rangeLabel: reviewCommentRangeText(rangeLabel, messages) }}`}
         onValueChange={onTextChange ?? setLocalDraftText}
         onFocus={(event) => {
           const end = event.currentTarget.value.length;
@@ -190,12 +202,6 @@ export function DiffCommentAnnotation({
           if (event.nativeEvent.isComposing || event.keyCode === 229) {
             event.stopPropagation();
             return;
-          }
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            if (speech && speech.state.phase !== "idle") speech.cancel();
-            else onCancel();
           }
           if (isCommentSubmitShortcut(event, trimmedText, pending, speech?.blocksSubmission)) {
             event.preventDefault();
@@ -237,7 +243,7 @@ export function DiffCommentAnnotation({
           disabled={speech?.preparing || pending || (!speech?.blocksSubmission && !trimmedText)}
           onClick={() => submit(speech, onComment)}
         >
-          {submitLabel ?? gt("Comment", { $context: "verb, submit button" })}
+          {submitLabel ?? gt({ context: "verb, submit button" })`Comment`}
         </Button>
       </div>
     </div>

@@ -58,10 +58,8 @@ import {
   CHATGPT_USAGE_URL,
   collectHttpQuotaSources,
   collectLimitAccounts,
-  collectExternalUsageLinks,
   collectLimitPools,
   limitPoolId,
-  cursorUsageWindowDetails,
   displayLimitWindows,
   type LimitAccount,
   type LimitPool,
@@ -71,7 +69,13 @@ import {
   remainingPercent,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
-import { collectLimitNotices, formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
+import { useGT, useMessages, plural, part } from "gt-react";
+import {
+  collectExternalUsageLinks,
+  collectLimitNotices,
+  cursorUsageWindowDetails,
+  formatResetsIn,
+} from "@t3tools/shared/usageLimitsCopy";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
@@ -118,12 +122,12 @@ function accountHue(email: string): number {
   return Math.abs(hash) % 360;
 }
 function AccountChip({ email }: { readonly email: string }) {
-  const uiText = useUiText();
+  const gt = useGT();
   const hue = accountHue(email);
   return (
     <span
       role="img"
-      aria-label={uiText("Account {0}", { "0": accountInitials(email) })}
+      aria-label={gt`Account ${{ initials: accountInitials(email) }}`}
       className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-3xs leading-none font-semibold"
       style={{ backgroundColor: `oklch(0.85 0.08 ${hue})`, color: `oklch(0.35 0.1 ${hue})` }}
     >
@@ -204,11 +208,12 @@ function SegmentPopover({
   readonly redeem: ReturnType<typeof useResetCredit> | null;
   readonly onRedeem: (choice: ResetCreditChoice) => void;
 }) {
-  const uiText = useUiText();
+  const gt = useGT();
+  const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
-  const resetsIn = formatResetsIn(window, now);
+  const resetsIn = formatResetsIn(window, now, m);
   const where =
     account.environments.length > 0
       ? account.environments.map((environment) => environment.label).join(", ")
@@ -229,37 +234,43 @@ function SegmentPopover({
         {account.email ? (
           <RedactedSensitiveText
             value={account.email}
-            ariaLabel="Toggle account email visibility"
-            revealTooltip="Click to reveal email"
-            hideTooltip="Click to hide email"
+            ariaLabel={gt`Toggle account email visibility`}
+            revealTooltip={gt`Click to reveal email`}
+            hideTooltip={gt`Click to hide email`}
             className="w-fit"
           />
         ) : null}
       </div>
       <div className="flex flex-col gap-1 border-t border-border/60 pt-2.5">
-        {account.plan ? <Row label="Plan">{account.plan}</Row> : null}
+        {account.plan ? (
+          <Row label={gt({ context: "subscription plan" })`Plan`}>{account.plan}</Row>
+        ) : null}
         {where ? (
-          <Row label={account.environments.length > 0 ? "Signed in" : "Via"}>{where}</Row>
+          <Row
+            label={
+              account.environments.length > 0
+                ? gt`Signed in`
+                : gt({ context: "signed in through a source" })`Via`
+            }
+          >
+            {where}
+          </Row>
         ) : null}
       </div>
       <div className="flex flex-col gap-1 border-t border-border/60 pt-2.5">
-        <Row label="Left">{remaining}%</Row>
+        <Row label={gt({ context: "remaining usage" })`Left`}>{remaining}%</Row>
         {window.resetsAt ? (
-          <Row label="Resets">
-            {formatUpcomingTimestamp(window.resetsAt, timestampFormat, now)}
-            {resetsIn ? ` · ${resetsIn.replace("resets in ", "in ")}` : ""}
+          <Row label={gt({ context: "when the usage window resets" })`Resets`}>
+            {formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)}
+            {resetsIn ? ` · ${resetsIn}` : ""}
           </Row>
         ) : null}
         {timeLeft !== null ? (
-          <Row label="Even pace">
-            {timeLeft}
-            {uiText("% left by now")}
-          </Row>
+          <Row label={gt`Even pace`}>{gt`${{ timeLeft }}% left by now`}</Row>
         ) : null}
         {reset && reset.restoresPercent > 0 ? (
-          <Row label="Restores">
-            +{reset.restoresPercent}
-            {uiText("% of pool")}
+          <Row label={gt({ context: "a reset credit restores part of the pool" })`Restores`}>
+            {gt`+${{ percent: reset.restoresPercent }}% of pool`}
           </Row>
         ) : null}
       </div>
@@ -276,7 +287,7 @@ function SegmentPopover({
                   className="ms-auto"
                   onClick={() => onRedeem(choice)}
                 >
-                  {redeem.busy ? uiText("Using…") : choice.actionLabel}
+                  {redeem.busy ? gt`Using…` : choice.actionLabel}
                 </Button>
               ) : null}
             </span>
@@ -421,8 +432,26 @@ function SegmentTriggers({
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
   const [segmentRef] = usePaceMark(timeLeft);
-  const resetsIn = formatResetsIn(window, now);
+  const m = useMessages();
+  const resetsIn = formatResetsIn(window, now, m);
   const credits = account.limits.resetCredits?.availableCount ?? 0;
+  const gt = useGT();
+  const segmentLabel = [
+    gt`${{ name: account.displayName ?? (account.email ? accountInitials(account.email) : account.driver) }}: ${{ remaining }}% left`,
+    resetsIn,
+    timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
+    credits
+      ? gt`${plural(
+          { count: credits },
+          {
+            one: part`${{ count: credits }} reset credit banked`,
+            other: part`${{ count: credits }} reset credits banked`,
+          },
+        )}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <>
       <PopoverTrigger
@@ -434,7 +463,7 @@ function SegmentTriggers({
             ref={segmentRef}
             type="button"
             style={{ gridColumn: index, gridRow: 1 }}
-            aria-label={`${account.displayName ?? (account.email ? accountInitials(account.email) : account.driver)}: ${remaining}% left${resetsIn ? `, ${resetsIn}` : ""}${timeLeft === null ? "" : `, ${timeLeft}% of the window left`}${credits ? `, ${credits} reset ${credits === 1 ? "credit" : "credits"} banked` : ""}`}
+            aria-label={segmentLabel}
             className="relative h-5 min-w-0 cursor-pointer rounded-md bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border @2xl/pool:h-8"
           />
         }
@@ -515,7 +544,9 @@ function LegendRow({
   const popover = use(SegmentPopoverContext) ?? undefined;
   const { account, window } = payload;
   const remaining = remainingPercent(window);
-  const resetsIn = formatResetsIn(window, now);
+  const gt = useGT();
+  const m = useMessages();
+  const resetsIn = formatResetsIn(window, now, m);
   const credits = account.limits.resetCredits?.availableCount ?? 0;
   return (
     <PopoverTrigger
@@ -531,7 +562,7 @@ function LegendRow({
           className="absolute inset-0 rounded-sm opacity-35"
           style={{ backgroundColor: color }}
         />
-        <span className="sr-only">{uiText("Segment")}</span>
+        <span className="sr-only">{`${gt`Segment`} `}</span>
         <span className="relative">{index}</span>
       </span>
       <AccountName account={account} className="min-w-0 truncate font-medium text-foreground" />
@@ -552,10 +583,13 @@ function LegendRow({
               {credits}
             </span>
             <span className="sr-only">
-              {credits}
-              {uiText("reset")}
-              {credits === 1 ? uiText("credit") : uiText("credits")}
-              {uiText("banked")}
+              {gt`${plural(
+                { count: credits },
+                {
+                  one: part`${{ count: credits }} reset credit banked`,
+                  other: part`${{ count: credits }} reset credits banked`,
+                },
+              )}`}
             </span>
           </>
         ) : null}
@@ -572,7 +606,7 @@ function PoolBar({
   readonly color: string;
   readonly now: number;
 }) {
-  const uiText = useUiText();
+  const gt = useGT();
   const restores = new Map(pool.resets.map((reset) => [reset.member.account.key, reset]));
   return (
     <div className="@container/pool min-w-0">
@@ -603,7 +637,7 @@ function PoolBar({
                 account={member.account}
                 className="hidden min-w-0 truncate @2xl/pool:inline-flex"
               />
-              {uiText("$0 cap")}
+              {gt`$0 cap`}
             </div>
           ) : null,
         )}
@@ -1495,8 +1529,9 @@ export function UsageLimitsPooled({
   const staleAccount = pools
     .flatMap((p) => p.accounts)
     .find((a) => quotaReadingStale(a.limits, now));
-  const notices = collectLimitNotices(presentations);
-  const externalLinks = collectExternalUsageLinks(presentations);
+  const m = useMessages();
+  const notices = collectLimitNotices(presentations, m);
+  const externalLinks = collectExternalUsageLinks(presentations, m);
   const quotaSources = collectHttpQuotaSources(presentations);
   const headline = limitsHeadline(pools, titles, now);
   const healthSummary = summarizeHealth(health);
@@ -1736,7 +1771,7 @@ export function UsageLimitsPooled({
                 <div key={account.id} className="space-y-1">
                   <h3 className="text-sm font-medium">{account.label}</h3>
                   {account.windows.map((window) => {
-                    const reset = formatResetsIn(window, now);
+                    const reset = formatResetsIn(window, now, m);
                     return (
                       <div
                         key={window.id}
@@ -1957,7 +1992,7 @@ export function UsageLimitsPooled({
               <div key={account.id} className="space-y-1">
                 <h3 className="text-sm font-medium">{account.label}</h3>
                 {account.windows.map((window) => {
-                  const reset = formatResetsIn(window, now);
+                  const reset = formatResetsIn(window, now, m);
                   return (
                     <div
                       key={window.id}

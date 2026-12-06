@@ -107,8 +107,8 @@ export function DeviceAndroidFoldControls(props: {
         setAngle(foldAngle(fold));
         setError(
           controller.signal.aborted
-            ? gt("Fold command timed out.")
-            : (thrownErrorMessage(cause, m) ?? gt("Could not change fold posture.")),
+            ? gt`Fold command timed out.`
+            : (thrownErrorMessage(cause, m) ?? gt`Could not change fold posture.`),
         );
       })
       .finally(() => {
@@ -119,7 +119,7 @@ export function DeviceAndroidFoldControls(props: {
   };
 
   return (
-    <div aria-label={gt("Android fold controls")} className="flex flex-col items-center gap-1.5">
+    <div aria-label={gt`Android fold controls`} className="flex flex-col items-center gap-1.5">
       <div
         ref={observeVisibleAnimation}
         data-fold-pending={pending ? "true" : undefined}
@@ -132,7 +132,7 @@ export function DeviceAndroidFoldControls(props: {
       >
         <span
           aria-live="polite"
-          aria-label={gt("Hinge angle {angle}", { angle: formatAndroidFoldAngle(displayAngle) })}
+          aria-label={gt`Hinge angle ${{ angle: formatAndroidFoldAngle(displayAngle) }}`}
           data-slot="android-fold-angle-telemetry"
           className={cn(
             "select-none px-1 pt-0.5 font-mono text-3xs font-medium tabular-nums transition-colors duration-150",
@@ -146,7 +146,7 @@ export function DeviceAndroidFoldControls(props: {
             <Button
               size="icon"
               variant={fold.posture === "closed" && !isTabletopPreview ? "secondary" : "ghost"}
-              aria-label={gt("Fold device")}
+              aria-label={gt`Fold device`}
               aria-pressed={fold.posture === "closed" && !isTabletopPreview}
               disabled={pending || !props.enabled}
               onClick={() => change("closed")}
@@ -166,7 +166,7 @@ export function DeviceAndroidFoldControls(props: {
             <Button
               size="icon"
               variant={isTabletopPreview ? "secondary" : "ghost"}
-              aria-label={gt("Preview 90° tabletop posture")}
+              aria-label={gt`Preview 90° tabletop posture`}
               aria-pressed={isTabletopPreview}
               disabled={pending || !props.enabled}
               onClick={toggleTabletopPreview}
@@ -186,7 +186,7 @@ export function DeviceAndroidFoldControls(props: {
             <Button
               size="icon"
               variant={fold.posture === "opened" && !isTabletopPreview ? "secondary" : "ghost"}
-              aria-label={gt("Unfold device")}
+              aria-label={gt`Unfold device`}
               aria-pressed={fold.posture === "opened" && !isTabletopPreview}
               disabled={pending || !props.enabled}
               onClick={() => change("opened")}
@@ -208,7 +208,7 @@ export function DeviceAndroidFoldControls(props: {
             <button
               type="button"
               role="alert"
-              aria-label={gt("{error} Click to retry.", { error })}
+              aria-label={gt`${{ error }} Click to retry.`}
               onClick={() => change(lastPosture)}
               className="surface-optical-chrome pointer-events-auto inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-destructive/50 px-1.5 py-0.5 text-3xs font-medium text-destructive transition-colors hover:bg-destructive/10"
             >
@@ -216,7 +216,7 @@ export function DeviceAndroidFoldControls(props: {
               <RotateCw className="size-2.5 shrink-0" />
             </button>
           }
-          label={gt("{error} Click to retry.", { error })}
+          label={gt`${{ error }} Click to retry.`}
           side="left"
         />
       ) : null}

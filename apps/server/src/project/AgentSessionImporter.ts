@@ -18,10 +18,8 @@ import {
   type AgentSessionImportResult,
   type AgentSessionImportSource,
   type OrchestrationV2AppThread,
-  type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderThread,
-  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -34,6 +32,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
+import * as ImportedHistory from "../orchestration-v2/importedHistory.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -106,9 +105,51 @@ function dateTime(value: string): DateTime.Utc {
   return DateTime.makeUnsafe(value);
 }
 
-type HistoryMessage = Omit<AgentSessionScanner.AgentSessionThreadMessage, "role"> & {
-  readonly role: AgentSessionScanner.AgentSessionThreadMessage["role"] | "reasoning";
-};
+function messageEvents(input: {
+  readonly threadId: ThreadId;
+  readonly index: number;
+  readonly message: ImportedHistory.ImportedHistoryMessage;
+  readonly idVersion?: string;
+}) {
+  const events = ImportedHistory.importedMessageEvents({ prefix: IMPORT_EVENT_PREFIX, ...input });
+  if (input.idVersion === undefined) return events;
+
+  // Keep the fork's persisted message, turn-item, and event identity for appended slots.
+  const suffix = `${input.idVersion}-${String(input.index).padStart(6, "0")}`;
+  const messageId = MessageId.make(`${input.threadId}:${suffix}`);
+  const turnItemId = TurnItemId.make(
+    `${IMPORT_EVENT_PREFIX}:turn-item:${input.threadId}:${suffix}`,
+  );
+  return events.map((event) => {
+    if (event.type === "message.updated") {
+      return {
+        ...event,
+        id: EventId.make(`${IMPORT_EVENT_PREFIX}:message:${input.threadId}:${suffix}`),
+        payload: { ...event.payload, id: messageId },
+      };
+    }
+    if (event.type !== "turn-item.updated") return event;
+    const item = event.payload;
+    return {
+      ...event,
+      id: EventId.make(turnItemId),
+      payload:
+        item.type === "user_message" || item.type === "assistant_message"
+          ? { ...item, id: turnItemId, messageId }
+          : { ...item, id: turnItemId },
+    };
+  });
+}
+
+function importSourceVersion(source: AgentSessionImportSource) {
+  return [
+    source.size,
+    source.mtimeMs ?? "null",
+    source.device,
+    String(source.inode ?? "null"),
+    source.birthtimeMs ?? "null",
+  ].join("-");
+}
 
 type ComparedImportMessage = {
   readonly role: string;
@@ -131,120 +172,65 @@ function isStrictHistoryPrefix(
 function findImportAppendStart(
   stored: ReadonlyArray<ComparedImportMessage>,
   incoming: ReadonlyArray<ComparedImportMessage>,
-): number | null {
+  omittedMessageCount: number,
+) {
   if (isStrictHistoryPrefix(stored, incoming)) return stored.length;
-  if (stored.length === 0 || incoming.length < 2) return null;
-  for (let overlap = Math.min(stored.length, incoming.length - 1); overlap > 0; overlap--) {
-    const tail = stored.slice(stored.length - overlap);
-    const head = incoming.slice(1, 1 + overlap);
-    if (
-      tail.every(
-        (message, index) =>
-          message.role === head[index]?.role && message.text === head[index]?.text,
-      )
+  // Only a truncated transcript can match a retained suffix behind the first user message.
+  if (omittedMessageCount <= 0 || incoming.length < 2) return null;
+  const firstUserIndex = stored.findIndex((message) => message.role === "user");
+  if (
+    firstUserIndex === -1 ||
+    incoming[0]?.role !== "user" ||
+    stored[firstUserIndex]?.text !== incoming[0].text
+  ) {
+    return null;
+  }
+  const maxOverlap = Math.min(stored.length - firstUserIndex - 1, incoming.length - 1);
+  for (let overlap = maxOverlap; overlap > 0; overlap--) {
+    const start = stored.length - overlap;
+    let matched = 0;
+    while (
+      matched < overlap &&
+      stored[start + matched]?.role === incoming[matched + 1]?.role &&
+      stored[start + matched]?.text === incoming[matched + 1]?.text
     ) {
-      return overlap + 1;
+      matched += 1;
     }
+    if (matched === overlap) return overlap + 1;
   }
   return null;
 }
 
-function importSourceVersion(source: AgentSessionImportSource): string {
-  return [
-    source.size,
-    source.mtimeMs ?? "null",
-    source.device,
-    String(source.inode ?? "null"),
-    source.birthtimeMs ?? "null",
-  ].join("-");
-}
-
-function messageEvents(input: {
+function historyTruncatedEvent(input: {
   readonly threadId: ThreadId;
-  readonly index: number;
-  readonly message: HistoryMessage;
-  readonly idVersion?: string;
-}): ReadonlyArray<OrchestrationV2DomainEvent> {
-  const ordinal = input.index + 1;
-  const suffix = `${input.idVersion === undefined ? "" : `${input.idVersion}-`}${String(
-    input.index,
-  ).padStart(6, "0")}`;
-  const messageId = MessageId.make(`${input.threadId}:${suffix}`);
-  const turnItemId = TurnItemId.make(
-    `${IMPORT_EVENT_PREFIX}:turn-item:${input.threadId}:${suffix}`,
-  );
-  const at = dateTime(input.message.createdAt);
-  const common = {
-    id: turnItemId,
-    threadId: input.threadId,
-    runId: null,
-    nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
-    nativeItemRef: null,
-    parentItemId: null,
-    ordinal,
-    status: "completed" as const,
-    title: null,
-    startedAt: at,
-    completedAt: at,
-    updatedAt: at,
-  };
-  const turnItemEvent = (payload: OrchestrationV2TurnItem): OrchestrationV2DomainEvent => ({
-    id: EventId.make(turnItemId),
+  readonly at: DateTime.Utc;
+  readonly omittedMessageCount: number;
+}): OrchestrationV2DomainEvent {
+  const { threadId, at, omittedMessageCount } = input;
+  return {
+    id: EventId.make(`${IMPORT_EVENT_PREFIX}:history-truncated:${threadId}`),
     type: "turn-item.updated",
-    threadId: input.threadId,
+    threadId,
     occurredAt: at,
-    payload,
-  });
-  if (input.message.role === "reasoning") {
-    return [
-      turnItemEvent({ ...common, type: "reasoning", text: input.message.text, streaming: false }),
-    ];
-  }
-  const message: OrchestrationV2ConversationMessage = {
-    createdBy: input.message.role === "user" ? "user" : "agent",
-    creationSource: "server",
-    id: messageId,
-    threadId: input.threadId,
-    runId: null,
-    nodeId: null,
-    role: input.message.role,
-    text: input.message.text,
-    attachments: [],
-    streaming: false,
-    createdAt: at,
-    updatedAt: at,
-  };
-  const turnItem: OrchestrationV2TurnItem =
-    input.message.role === "user"
-      ? {
-          ...common,
-          createdBy: "user",
-          creationSource: "server",
-          type: "user_message",
-          messageId,
-          inputIntent: "turn_start",
-          text: input.message.text,
-          attachments: [],
-        }
-      : {
-          ...common,
-          type: "assistant_message",
-          messageId,
-          text: input.message.text,
-          streaming: false,
-        };
-  return [
-    {
-      id: EventId.make(`${IMPORT_EVENT_PREFIX}:message:${input.threadId}:${suffix}`),
-      type: "message.updated",
-      threadId: input.threadId,
-      occurredAt: at,
-      payload: message,
+    payload: {
+      id: TurnItemId.make(`${IMPORT_EVENT_PREFIX}:history-truncated:${threadId}`),
+      threadId,
+      runId: null,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 0,
+      status: "completed",
+      title: null,
+      startedAt: at,
+      completedAt: at,
+      updatedAt: at,
+      type: "system_notice",
+      message: `${omittedMessageCount} earlier ${omittedMessageCount === 1 ? "message was" : "messages were"} not imported. This thread keeps the first user message and the most recent history. The original session transcript is unchanged.`,
     },
-    turnItemEvent(turnItem),
-  ];
+  };
 }
 
 const make = Effect.gen(function* () {
@@ -301,6 +287,8 @@ const make = Effect.gen(function* () {
         ),
       );
     // The thread's project owns its transcripts: a linked worktree import records the worktree as cwd.
+    // The scan can reuse already-accounted transcript versions, including deleted imports.
+    // A changed version is checked against current history under the thread lock.
     const completedSources = (yield* Effect.forEach(runtimeRows, (runtime) => {
       const imported = AgentSessionScanner.decodeImportedTranscriptPayload(
         runtime.runtimePayload,
@@ -338,7 +326,15 @@ const make = Effect.gen(function* () {
         }
         if (outcome._tag === "Duplicate") {
           if (importedThreadIds.has(threadId)) {
-            yield* runtimes.recordImportedTranscript({ threadId, source }).pipe(Effect.ignore);
+            yield* threadCommands.withLock(
+              threadId,
+              Effect.gen(function* () {
+                const { thread } = yield* orchestrator.getThreadRecords(threadId, []);
+                if (thread.deletedAt === null && thread.projectId === input.projectId) {
+                  yield* runtimes.recordImportedTranscript({ threadId, source });
+                }
+              }).pipe(Effect.ignore),
+            );
           }
           return;
         }
@@ -375,80 +371,51 @@ const make = Effect.gen(function* () {
             },
             { onConflict: "ignore" },
           );
-          const existing = yield* Effect.option(
-            orchestrator.getThreadRecords(threadId, ["messages", "runs"]),
-          );
-          if (Option.isSome(existing)) {
-            const checkExisting = Effect.fn("checkExistingV1Import")(function* (
-              records: typeof existing.value,
-            ) {
-              if (records.thread.projectId !== input.projectId) {
-                return yield* new AgentSessionThreadProjectConflictError({
-                  threadId,
-                  expectedProjectId: input.projectId,
-                  actualProjectId: records.thread.projectId,
-                });
-              }
-              if (records.thread.historyOrigin !== "v1_import") {
-                return yield* new AgentSessionThreadModifiedError({ threadId });
-              }
-              if (records.thread.deletedAt !== null) {
-                return { _tag: "deleted" } as const;
-              }
-              if (records.runs.length > 0) {
-                return { _tag: "conflict" } as const;
-              }
-              const appendStart = findImportAppendStart(records.messages, thread.messages);
-              if (appendStart === null) {
-                return { _tag: "conflict" } as const;
-              }
-              return appendStart === thread.messages.length
-                ? ({ _tag: "unchanged" } as const)
-                : ({ _tag: "append", appendStart } as const);
-            });
-            const currentAttempt = yield* checkExisting(existing.value);
-            if (currentAttempt._tag === "conflict" || currentAttempt._tag === "deleted") {
-              return currentAttempt;
-            }
-            if (currentAttempt._tag === "unchanged") {
-              yield* persistRuntime;
-              yield* runtimes.recordImportedTranscript({ threadId, source });
-              importedThreadIds.add(threadId);
-              return currentAttempt;
-            }
-            return yield* threadCommands.withLock(
-              threadId,
-              Effect.gen(function* () {
-                const locked = yield* Effect.option(
-                  orchestrator.getThreadRecords(threadId, ["messages", "runs"]),
-                );
-                if (Option.isNone(locked)) return { _tag: "conflict" } as const;
-                const attempt = yield* checkExisting(locked.value);
-                if (attempt._tag === "conflict" || attempt._tag === "deleted") return attempt;
-                if (attempt._tag === "unchanged") {
-                  yield* persistRuntime;
-                  yield* runtimes.recordImportedTranscript({ threadId, source });
-                  importedThreadIds.add(threadId);
-                  return attempt;
-                }
-                const storedLength = locked.value.messages.length;
-                const idVersion = importSourceVersion(source);
-                yield* eventSink.write({
-                  events: thread.messages.slice(attempt.appendStart).flatMap((message, offset) =>
-                    messageEvents({
-                      threadId,
-                      index: storedLength + offset,
-                      message,
-                      idVersion,
-                    }),
-                  ),
-                });
-                yield* persistRuntime;
-                yield* runtimes.recordImportedTranscript({ threadId, source });
-                importedThreadIds.add(threadId);
-                return { _tag: "updated" } as const;
-              }),
+          const existing = yield* orchestrator
+            .getThreadRecords(threadId, ["messages", "runs"])
+            .pipe(
+              Effect.asSome,
+              Effect.catchIf(
+                (cause) => isProjectionStoreThreadNotFoundError(cause.cause),
+                () => Effect.succeedNone,
+              ),
             );
+          if (Option.isSome(existing)) {
+            if (existing.value.thread.projectId !== input.projectId) {
+              return yield* new AgentSessionThreadProjectConflictError({
+                threadId,
+                expectedProjectId: input.projectId,
+                actualProjectId: existing.value.thread.projectId,
+              });
+            }
+            if (existing.value.thread.historyOrigin !== "v1_import") {
+              return yield* new AgentSessionThreadModifiedError({ threadId });
+            }
+            if (existing.value.thread.deletedAt !== null) return { _tag: "unchanged" } as const;
+            if (existing.value.runs.length > 0) return { _tag: "conflict" } as const;
+
+            const stored = existing.value.messages;
+            const appendStart = findImportAppendStart(
+              stored,
+              thread.messages,
+              thread.omittedMessageCount,
+            );
+            if (appendStart === null) return { _tag: "conflict" } as const;
+            const updated = appendStart < thread.messages.length;
+            if (updated) {
+              const idVersion = importSourceVersion(source);
+              yield* eventSink.write({
+                events: thread.messages
+                  .slice(appendStart)
+                  .flatMap((message, offset) =>
+                    messageEvents({ threadId, index: stored.length + offset, message, idVersion }),
+                  ),
+              });
+            }
+            yield* persistRuntime;
+            yield* runtimes.recordImportedTranscript({ threadId, source });
+            importedThreadIds.add(threadId);
+            return updated ? ({ _tag: "updated" } as const) : ({ _tag: "unchanged" } as const);
           }
 
           const model = thread.model ?? DEFAULT_MODEL_BY_PROVIDER[driver] ?? DEFAULT_MODEL;
@@ -518,64 +485,48 @@ const make = Effect.gen(function* () {
             updatedAt,
           };
 
+          const events: ReadonlyArray<OrchestrationV2DomainEvent> = [
+            {
+              id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${threadId}:created`),
+              type: "thread.created",
+              threadId,
+              providerInstanceId: thread.providerInstanceId,
+              occurredAt: createdAt,
+              payload: appThread,
+            },
+            ...(thread.omittedMessageCount > 0
+              ? [
+                  historyTruncatedEvent({
+                    threadId,
+                    at: createdAt,
+                    omittedMessageCount: thread.omittedMessageCount,
+                  }),
+                ]
+              : []),
+            ...thread.messages.flatMap((message, index) =>
+              messageEvents({ threadId, index, message }),
+            ),
+            {
+              id: EventId.make(`${IMPORT_EVENT_PREFIX}:provider-thread:${providerThreadId}`),
+              type: "provider-thread.updated",
+              threadId,
+              driver,
+              providerInstanceId: thread.providerInstanceId,
+              occurredAt: updatedAt,
+              payload: providerThread,
+            },
+          ];
           const committed = yield* eventSink.write({
             unlessNativeThreadOwned: providerThread,
-            events: [
-              {
-                id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${threadId}:created`),
-                type: "thread.created",
-                threadId,
-                providerInstanceId: thread.providerInstanceId,
-                occurredAt: createdAt,
-                payload: appThread,
-              },
-              ...(thread.omittedMessageCount > 0
-                ? [
-                    {
-                      id: EventId.make(`${IMPORT_EVENT_PREFIX}:history-truncated:${threadId}`),
-                      type: "turn-item.updated" as const,
-                      threadId,
-                      occurredAt: createdAt,
-                      payload: {
-                        id: TurnItemId.make(`${IMPORT_EVENT_PREFIX}:history-truncated:${threadId}`),
-                        threadId,
-                        runId: null,
-                        nodeId: null,
-                        providerThreadId: null,
-                        providerTurnId: null,
-                        nativeItemRef: null,
-                        parentItemId: null,
-                        ordinal: 0,
-                        status: "completed" as const,
-                        title: null,
-                        startedAt: createdAt,
-                        completedAt: createdAt,
-                        updatedAt: createdAt,
-                        type: "system_notice" as const,
-                        message: `${thread.omittedMessageCount} earlier ${thread.omittedMessageCount === 1 ? "message was" : "messages were"} not imported. This thread keeps the first user message and the most recent history. The original session transcript is unchanged.`,
-                      },
-                    },
-                  ]
-                : []),
-              ...thread.messages.flatMap((message, index) =>
-                messageEvents({ threadId, index, message }),
-              ),
-              {
-                id: EventId.make(`${IMPORT_EVENT_PREFIX}:provider-thread:${providerThreadId}`),
-                type: "provider-thread.updated",
-                threadId,
-                driver,
-                providerInstanceId: thread.providerInstanceId,
-                occurredAt: updatedAt,
-                payload: providerThread,
-              },
-            ],
+            events,
           });
           if (committed.length === 0) return { _tag: "unchanged" } as const;
           yield* persistRuntime;
           yield* runtimes.recordImportedTranscript({ threadId, source });
           return { _tag: "imported" } as const;
         }).pipe(
+          // The same RPC imports and syncs; it never clears a user-deleted thread's tombstone.
+          (effect) => threadCommands.withLock(threadId, effect),
           Effect.catch((cause) =>
             Effect.logWarning("Could not import an agent session", {
               provider: outcome.thread.source,
@@ -618,6 +569,7 @@ const make = Effect.gen(function* () {
     const pendingThread = Effect.map(
       orchestrator.getThreadRecords(input.threadId, ["providerThreads", "runs"]),
       (records) =>
+        records.thread.deletedAt === null &&
         isNativeHistoryPending({
           historyOrigin: records.thread.historyOrigin,
           hasRun: records.runs.length > 0,
@@ -627,7 +579,7 @@ const make = Effect.gen(function* () {
     );
     // Thread commands write whole thread rows, so hold their lock from the
     // re-read through the write to keep both this marker and their changes.
-    const commit = (messages: ReadonlyArray<HistoryMessage>) =>
+    const commit = (messages: ReadonlyArray<ImportedHistory.ImportedHistoryMessage>) =>
       threadCommands.withLock(
         input.threadId,
         Effect.gen(function* () {

@@ -139,19 +139,6 @@ vi.mock("react-native-reanimated", () => ({
   },
 }));
 
-vi.mock("gt-react-native", () => ({
-  msg: (text: string) => text,
-  useGT: () => (text: string, vars?: Record<string, unknown>) => {
-    if (!vars) return text;
-    if (text.includes("Squash and merge stack") && typeof vars.count === "number") {
-      return `Squash and merge stack (${vars.count})`;
-    }
-    return text.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ""));
-  },
-  useMessages: () => (message: unknown) =>
-    typeof message === "string" ? message : String(message),
-}));
-
 vi.mock("../../i18n/messages", () => ({
   m: (message: unknown) => (typeof message === "string" ? message : String(message)),
 }));

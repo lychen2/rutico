@@ -63,10 +63,7 @@ function NavigationStyleMiniPreview(props: { readonly style: "one-ui" | "materia
   const floating = props.style === "one-ui";
 
   return (
-    <View
-      className="px-4 pb-3 pt-4"
-      accessibilityLabel={gt("Interactive navigation style preview")}
-    >
+    <View className="px-4 pb-3 pt-4" accessibilityLabel={gt`Interactive navigation style preview`}>
       <View className="overflow-hidden rounded-[20px] border border-border bg-screen px-3 pb-3 pt-4">
         <View className="mb-3 gap-1.5 px-1">
           <View className="h-2 w-24 rounded-full bg-subtle-strong" />
@@ -154,7 +151,7 @@ function NavigationStyleMiniPreview(props: { readonly style: "one-ui" | "materia
         )}
       </View>
       <Text className="mt-2 px-1 text-xs text-foreground-muted">
-        {gt("Tap tabs above to preview the sliding indicator")}
+        {gt`Tap tabs above to preview the sliding indicator`}
       </Text>
     </View>
   );
@@ -164,12 +161,12 @@ export function AndroidNavigationAppearanceSection() {
   const gt = useGT();
   const { isReady, androidNavigationStyle, setAndroidNavigationStyle } = useAppearancePreferences();
   return (
-    <SettingsSection title={gt("Navigation", { $context: "navigation bar style" })}>
+    <SettingsSection title={gt({ context: "navigation bar style" })`Navigation`}>
       <NavigationStyleMiniPreview style={androidNavigationStyle} />
       <View accessibilityRole="radiogroup">
         <SettingsChoiceRow
           label="One UI"
-          description={gt("Floating navigation with a separate compose button.")}
+          description={gt`Floating navigation with a separate compose button.`}
           disabled={!isReady}
           selected={androidNavigationStyle === "one-ui"}
           onPress={() => {
@@ -179,7 +176,7 @@ export function AndroidNavigationAppearanceSection() {
         />
         <SettingsChoiceRow
           label="Material"
-          description={gt("Standard Android navigation bar and side rail.")}
+          description={gt`Standard Android navigation bar and side rail.`}
           disabled={!isReady}
           selected={androidNavigationStyle === "material"}
           onPress={() => {

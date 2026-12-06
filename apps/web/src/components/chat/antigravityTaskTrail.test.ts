@@ -2,14 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { PlanId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { getGT } from "gt-react/testing";
 
 import { antigravityTaskTrail } from "./antigravityTaskTrail";
 import { capsuleMode, deriveMilestones } from "./taskMilestones";
-
-const gt = ((text: string, vars?: Record<string, string | number>) => {
-  if (!vars) return text;
-  return text.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ""));
-}) as Parameters<typeof antigravityTaskTrail>[2];
 
 function makeProjection(input: {
   readonly runs: ThreadStructure["runs"];
@@ -28,7 +24,8 @@ function makeProjection(input: {
 }
 
 describe("antigravityTaskTrail (OMP task card regressions)", () => {
-  it("does not attach a new run's running tools to a previous run's completed OMP plan", () => {
+  it("does not attach a new run's running tools to a previous run's completed OMP plan", async () => {
+    const gt = await getGT();
     const threadId = ThreadId.make("thread-omp-1");
     const run1 = RunId.make("run-1");
     const run2 = RunId.make("run-2");
@@ -78,7 +75,8 @@ describe("antigravityTaskTrail (OMP task card regressions)", () => {
     expect(trail?.steps[0]?.status).toBe("running");
   });
 
-  it("preserves every external [blocked] step reason and never reports Needs confirmation without a pending approval", () => {
+  it("preserves every external [blocked] step reason and never reports Needs confirmation without a pending approval", async () => {
+    const gt = await getGT();
     const threadId = ThreadId.make("thread-omp-1");
     const run1 = RunId.make("run-1");
     const t1 = DateTime.makeUnsafe("2026-11-26T10:00:00.000Z");

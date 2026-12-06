@@ -1,16 +1,17 @@
 import { useGT } from "gt-react-native";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
   Animated as RNAnimated,
   Easing as RNEasing,
   Platform,
+  Pressable,
   StyleSheet,
   useAnimatedValue,
   useWindowDimensions,
   View,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -18,6 +19,7 @@ import Animated, {
   ReduceMotion,
   runOnJS,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withSpring,
@@ -42,7 +44,7 @@ export type ToastProps = {
   readonly message: string;
   readonly description?: string;
   readonly singleLine?: boolean;
-  readonly tone?: "default" | "success" | "danger";
+  readonly tone?: "default" | "success" | "warning" | "danger";
   readonly busy?: boolean;
   readonly action?: { readonly label: string; readonly onPress: () => void };
   /** Optional linear countdown bar duration (ms), paused automatically while held/dragged. */
@@ -50,6 +52,12 @@ export type ToastProps = {
   /** External pause override for the countdown bar. */
   readonly countdownPaused?: boolean;
   readonly onHoldChange?: (held: boolean) => void;
+  /** Details a chevron beside the message reveals below it while `expanded`. */
+  readonly children?: ReactNode;
+  readonly expanded?: boolean;
+  readonly onExpandedChange?: (expanded: boolean) => void;
+  /** The toast's height without its details, which stays put while they animate open. */
+  readonly onCollapsedHeightChange?: (height: number) => void;
 } & (
   | { readonly dismissMode: "swipe"; readonly onDismiss: () => void }
   | { readonly dismissMode?: "button"; readonly onDismiss?: () => void }
@@ -145,6 +153,7 @@ function ToastContent(
   const { colorScheme } = useControlTheme();
   const isDark = colorScheme === "dark";
   const borderRadius = Platform.OS === "ios" ? 28 : MOBILE_SHAPE.toast;
+  const { onCollapsedHeightChange } = props;
   // Explicit single-line notices reserve the action's width and truncate the text.
   const inlineAction = props.singleLine || (!props.description && fontScale < 1.5);
   const message =
@@ -191,12 +200,22 @@ function ToastContent(
           : null),
       }}
     >
-      <View className={Platform.OS === "ios" ? undefined : "p-3"}>
+      <View
+        className={Platform.OS === "ios" ? undefined : "p-3"}
+        onLayout={
+          onCollapsedHeightChange &&
+          ((event) => {
+            const { y, height } = event.nativeEvent.layout;
+            onCollapsedHeightChange(height + y * 2);
+          })
+        }
+      >
         <View
           className={cn(
             "flex-row items-center gap-3",
             // Match the leading inset to the action label's, which sits inside the button's padding.
             Platform.OS === "ios" && inlineAction && action && "pl-5",
+            Platform.OS === "ios" && props.onExpandedChange && "pl-3",
           )}
         >
           {props.busy ? (
@@ -204,7 +223,7 @@ function ToastContent(
           ) : (
             <SymbolView
               name={
-                props.tone === "danger"
+                props.tone === "danger" || props.tone === "warning"
                   ? "exclamationmark.triangle"
                   : props.tone === "success"
                     ? "checkmark.circle"
@@ -216,7 +235,9 @@ function ToastContent(
                   ? "accent-danger-foreground"
                   : props.tone === "success"
                     ? "accent-adaptive-emerald-600-400"
-                    : "accent-icon"
+                    : props.tone === "warning"
+                      ? "accent-warning-foreground"
+                      : "accent-icon"
               }
             />
           )}
@@ -236,9 +257,15 @@ function ToastContent(
             ) : null}
           </View>
           {inlineAction && action ? <View className="self-center">{action}</View> : null}
+          {props.onExpandedChange ? (
+            <Disclosure
+              expanded={props.expanded === true}
+              onExpandedChange={props.onExpandedChange}
+            />
+          ) : null}
           {props.onDismiss && props.dismissMode !== "swipe" ? (
             <IconButton
-              accessibilityLabel={gt("Dismiss message")}
+              accessibilityLabel={gt`Dismiss message`}
               icon="xmark"
               onPress={props.onDismiss}
             />
@@ -246,6 +273,9 @@ function ToastContent(
         </View>
         {action && !inlineAction ? <View className="mt-2 self-end">{action}</View> : null}
       </View>
+      {props.children ? (
+        <ToastExpansion expanded={props.expanded === true}>{props.children}</ToastExpansion>
+      ) : null}
       {props.countdownMs !== undefined && props.countdownMs > 0 ? (
         <ToastCountdownHairline
           durationMs={props.countdownMs}
@@ -284,6 +314,37 @@ function ToastContent(
   );
 }
 
+function Disclosure(props: {
+  readonly expanded: boolean;
+  readonly onExpandedChange: (expanded: boolean) => void;
+}) {
+  const gt = useGT();
+  const { expanded } = props;
+  const turn = useDerivedValue(() =>
+    withTiming(expanded ? 1 : 0, expanded ? ENTER_TIMING : COLLAPSE_TIMING),
+  );
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${turn.value * 180}deg` }],
+  }));
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt`Details`}
+      accessibilityState={{ expanded }}
+      hitSlop={4}
+      onPress={() => props.onExpandedChange(!expanded)}
+      className={cn(
+        "items-center justify-center rounded-full bg-secondary active:opacity-70",
+        Platform.OS === "ios" ? "size-10" : "size-12",
+      )}
+    >
+      <Animated.View style={chevronStyle}>
+        <SymbolView name="chevron.up" size={16} tintColorClassName="accent-secondary-foreground" />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 const ENTER_TIMING = {
   duration: MOBILE_MOTION.enter,
   easing: Easing.out(Easing.cubic),
@@ -296,6 +357,46 @@ function triggerToastDismissHaptic() {
   triggerSemanticHaptic("gestureEnd");
 }
 
+const COLLAPSE_TIMING = {
+  duration: MOBILE_MOTION.exit,
+  easing: Easing.out(Easing.cubic),
+  reduceMotion: ReduceMotion.System,
+};
+
+/**
+ * Animates the clip's height every frame so the glass grows with it; a layout transition on the
+ * content alone left the glass jumping to its final size. Content stays mounted until collapsed.
+ */
+function ToastExpansion(props: { readonly expanded: boolean; readonly children: ReactNode }) {
+  const { expanded } = props;
+  const [mounted, setMounted] = useState(expanded);
+  if (expanded && !mounted) setMounted(true);
+  const contentHeight = useSharedValue(0);
+  const progress = useDerivedValue(() =>
+    withTiming(expanded ? 1 : 0, expanded ? ENTER_TIMING : COLLAPSE_TIMING, (finished) => {
+      if (finished && !expanded) runOnJS(setMounted)(false);
+    }),
+  );
+  const clipStyle = useAnimatedStyle(() => ({
+    height: contentHeight.value * progress.value,
+    opacity: progress.value,
+  }));
+  if (!mounted) return null;
+  return (
+    <Animated.View style={[{ overflow: "hidden" }, clipStyle]}>
+      {/* Absolute, so it lays out at its natural height inside the shorter clip. */}
+      <View
+        className={cn(
+          "absolute inset-x-0 top-0",
+          Platform.OS === "ios" ? "px-3 pt-1 pb-2" : "px-3 pb-3",
+        )}
+        onLayout={(event) => contentHeight.set(event.nativeEvent.layout.height)}
+      >
+        {props.children}
+      </View>
+    </Animated.View>
+  );
+}
 function SwipeableToast(props: ToastProps & { readonly onDismiss: () => void }) {
   const gt = useGT();
   const [glassReady, setGlassReady] = useState(Platform.OS !== "ios");
@@ -337,104 +438,105 @@ function SwipeableToast(props: ToastProps & { readonly onDismiss: () => void }) 
     [translationX, translationY],
   );
 
-  const gesture = useMemo(
-    () =>
-      // oxlint-disable-next-line react/capitalized-calls -- Gesture.Pan is a gesture factory, not a React component.
-      Gesture.Pan()
-        .minDistance(4)
-        .onBegin(() => {
-          cancelAnimation(translationX);
-          cancelAnimation(translationY);
-          runOnJS(updateHeld)(true);
-        })
-        .onUpdate((event) => {
-          translationX.set(event.translationX);
-          translationY.set(event.translationY * 0.85);
-        })
-        .onEnd((event) => {
-          const currentWidth = Math.max(width.get(), 240);
-          const currentHeight = Math.max(height.get(), 56);
-          const tx = translationX.get();
-          const ty = translationY.get();
-          const absVx = Math.abs(event.velocityX);
-          const absVy = Math.abs(event.velocityY);
+  const gesture = usePanGesture({
+    minDistance: 4,
+    onBegin: () => {
+      cancelAnimation(translationX);
+      cancelAnimation(translationY);
+      runOnJS(updateHeld)(true);
+    },
+    onUpdate: (event) => {
+      translationX.set(event.translationX);
+      translationY.set(event.translationY * 0.85);
+    },
+    onDeactivate: (event) => {
+      if (event.canceled) {
+        translationX.set(withSpring(0, SPRING_DETENT_SNAP));
+        translationY.set(withSpring(0, SPRING_DETENT_SNAP));
+        return;
+      }
+      const currentWidth = Math.max(width.get(), 240);
+      const currentHeight = Math.max(height.get(), 56);
+      const tx = translationX.get();
+      const ty = translationY.get();
+      const absVx = Math.abs(event.velocityX);
+      const absVy = Math.abs(event.velocityY);
 
-          const dismissHorizontal =
-            Math.abs(tx) > currentWidth * 0.25 ||
-            (absVx > TOAST_FLING_VELOCITY && tx * event.velocityX >= 0 && absVx >= absVy);
-          const dismissVertical =
-            Math.abs(ty) > Math.max(44, currentHeight * 0.72) ||
-            (absVy > TOAST_FLING_VELOCITY && ty * event.velocityY >= 0 && absVy > absVx);
+      const dismissHorizontal =
+        Math.abs(tx) > currentWidth * 0.25 ||
+        (absVx > TOAST_FLING_VELOCITY && tx * event.velocityX >= 0 && absVx >= absVy);
+      const dismissVertical =
+        Math.abs(ty) > Math.max(44, currentHeight * 0.72) ||
+        (absVy > TOAST_FLING_VELOCITY && ty * event.velocityY >= 0 && absVy > absVx);
 
-          if (dismissHorizontal) {
-            const direction = Math.sign(tx || event.velocityX || 1);
-            const duration = Math.max(
-              90,
-              Math.min(180, Math.round((currentWidth / Math.max(absVx, 900)) * 220)),
-            );
-            runOnJS(triggerToastDismissHaptic)();
-            translationX.set(
-              withTiming(
-                direction * (currentWidth + 32),
-                {
-                  duration,
-                  easing: Easing.out(Easing.cubic),
-                  reduceMotion: ReduceMotion.System,
-                },
-                (finished) => {
-                  if (finished) runOnJS(onDismiss)();
-                },
-              ),
-            );
-            translationY.set(
-              withTiming(ty + event.velocityY * 0.08, {
-                duration,
-                easing: Easing.out(Easing.cubic),
-                reduceMotion: ReduceMotion.System,
-              }),
-            );
-            return;
-          }
+      if (dismissHorizontal) {
+        const direction = Math.sign(tx || event.velocityX || 1);
+        const duration = Math.max(
+          90,
+          Math.min(180, Math.round((currentWidth / Math.max(absVx, 900)) * 220)),
+        );
+        runOnJS(triggerToastDismissHaptic)();
+        translationX.set(
+          withTiming(
+            direction * (currentWidth + 32),
+            {
+              duration,
+              easing: Easing.out(Easing.cubic),
+              reduceMotion: ReduceMotion.System,
+            },
+            (finished) => {
+              if (finished) runOnJS(onDismiss)();
+            },
+          ),
+        );
+        translationY.set(
+          withTiming(ty + event.velocityY * 0.08, {
+            duration,
+            easing: Easing.out(Easing.cubic),
+            reduceMotion: ReduceMotion.System,
+          }),
+        );
+        return;
+      }
 
-          if (dismissVertical) {
-            const direction = Math.sign(ty || event.velocityY || 1);
-            const targetY = direction * (currentHeight + 84);
-            const duration = Math.max(
-              90,
-              Math.min(180, Math.round((140 / Math.max(absVy, 900)) * 240)),
-            );
-            runOnJS(triggerToastDismissHaptic)();
-            translationY.set(
-              withTiming(
-                targetY,
-                {
-                  duration,
-                  easing: Easing.out(Easing.cubic),
-                  reduceMotion: ReduceMotion.System,
-                },
-                (finished) => {
-                  if (finished) runOnJS(onDismiss)();
-                },
-              ),
-            );
-            translationX.set(
-              withTiming(tx + event.velocityX * 0.06, {
-                duration,
-                easing: Easing.out(Easing.cubic),
-                reduceMotion: ReduceMotion.System,
-              }),
-            );
-            return;
-          }
+      if (dismissVertical) {
+        const direction = Math.sign(ty || event.velocityY || 1);
+        const targetY = direction * (currentHeight + 84);
+        const duration = Math.max(
+          90,
+          Math.min(180, Math.round((140 / Math.max(absVy, 900)) * 240)),
+        );
+        runOnJS(triggerToastDismissHaptic)();
+        translationY.set(
+          withTiming(
+            targetY,
+            {
+              duration,
+              easing: Easing.out(Easing.cubic),
+              reduceMotion: ReduceMotion.System,
+            },
+            (finished) => {
+              if (finished) runOnJS(onDismiss)();
+            },
+          ),
+        );
+        translationX.set(
+          withTiming(tx + event.velocityX * 0.06, {
+            duration,
+            easing: Easing.out(Easing.cubic),
+            reduceMotion: ReduceMotion.System,
+          }),
+        );
+        return;
+      }
 
-          translationX.set(withSpring(0, SPRING_DETENT_SNAP));
-          translationY.set(withSpring(0, SPRING_DETENT_SNAP));
-        })
-        .onFinalize(() => {
-          runOnJS(updateHeld)(false);
-        }),
-    [height, onDismiss, translationX, translationY, updateHeld, width],
-  );
+      translationX.set(withSpring(0, SPRING_DETENT_SNAP));
+      translationY.set(withSpring(0, SPRING_DETENT_SNAP));
+    },
+    onFinalize: () => {
+      runOnJS(updateHeld)(false);
+    },
+  });
 
   const animatedStyle = useAnimatedStyle(() => {
     const tx = translationX.get();
@@ -474,7 +576,7 @@ function SwipeableToast(props: ToastProps & { readonly onDismiss: () => void }) 
               accessibilityRole="alert"
               accessibilityLiveRegion="assertive"
               accessibilityLabel={props.message}
-              accessibilityActions={[{ name: "dismiss", label: gt("Dismiss message") }]}
+              accessibilityActions={[{ name: "dismiss", label: gt`Dismiss message` }]}
               onAccessibilityAction={({ nativeEvent }) => {
                 if (nativeEvent.actionName === "dismiss") onDismiss();
               }}

@@ -226,23 +226,21 @@ export function AssistantSelectionToolbar({
           size="xs"
           variant="ghost"
           disabled={tooLong}
-          aria-label={
-            tooLong ? gt("Selection is too long to cite") : gt("Cite selection in composer")
-          }
+          aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
           onPointerDown={(event) => event.preventDefault()}
           onClick={cite}
         >
           <QuoteIcon aria-hidden="true" className="size-3.5" />
           {tooLong
-            ? gt("Shorten selection")
-            : gt("Cite", { $context: "verb, button that quotes the selected text" })}
+            ? gt`Shorten selection`
+            : gt({ context: "verb, button that quotes the selected text" })`Cite`}
         </Button>
         <span aria-hidden="true" className="h-3.5 w-px bg-border/70" />
         <Button
           type="button"
           size="xs"
           variant="ghost"
-          aria-label={isCopied ? gt("Copied selection") : gt("Copy selection")}
+          aria-label={isCopied ? gt`Copied selection` : gt`Copy selection`}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => copyToClipboard(selection.citation.text)}
         >
@@ -251,7 +249,7 @@ export function AssistantSelectionToolbar({
           ) : (
             <CopyIcon aria-hidden="true" className="size-3.5" />
           )}
-          {isCopied ? gt("Copied") : gt("Copy")}
+          {isCopied ? gt`Copied` : gt`Copy`}
         </Button>
       </div>
     </div>,

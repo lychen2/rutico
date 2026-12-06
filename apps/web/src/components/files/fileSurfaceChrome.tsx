@@ -1,6 +1,13 @@
-import type { ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
+import { readFilePreviewSize } from "@t3tools/client-runtime/file-preview";
+import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { CircleAlertIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
 import {
   Empty,
@@ -9,11 +16,12 @@ import {
   EmptyHeader,
   EmptyMedia,
 } from "~/components/ui/empty";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { Spinner } from "~/components/ui/spinner";
 import { Button } from "~/components/ui/button";
 import { Toggle } from "~/components/ui/toggle";
 import { DIFF_SURFACE_THEME_UNSAFE_CSS } from "~/lib/diffRendering";
-import { cn } from "~/lib/utils";
+import { cn, isMacPlatform } from "~/lib/utils";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
 export const FILE_SURFACE_SUBHEADER_CLASS =
@@ -71,10 +79,14 @@ export function FileSurfaceAction(props: {
   readonly label: string;
   readonly pressed?: boolean;
   readonly disabled?: boolean;
+  /** Keeps a disabled button focusable, so pressing it does not drop keyboard focus. */
+  readonly focusableWhenDisabled?: boolean;
   readonly onPress: () => void;
   readonly children: ReactNode;
 }) {
   const pressed = props.pressed;
+  const disabled = props.disabled ?? false;
+  const focusable = disabled && props.focusableWhenDisabled === true;
   return (
     <SharedTooltipTrigger
       render={
@@ -82,8 +94,9 @@ export function FileSurfaceAction(props: {
           <Button
             type="button"
             className="shrink-0"
-            disabled={props.disabled ?? false}
-            onClick={props.onPress}
+            disabled={disabled && !focusable}
+            aria-disabled={focusable || undefined}
+            onClick={focusable ? undefined : props.onPress}
             aria-label={props.label}
             variant="ghost"
             size="icon-sm"
@@ -126,7 +139,7 @@ export function FileSurfaceLoading(props: { readonly className?: string }) {
   return (
     <div
       role="status"
-      aria-label={gt("Loading file")}
+      aria-label={gt`Loading file`}
       className={cn(
         "flex min-h-0 flex-1 items-center justify-center text-muted-foreground",
         props.className,
@@ -137,10 +150,40 @@ export function FileSurfaceLoading(props: { readonly className?: string }) {
   );
 }
 
+interface FileDownloadSize {
+  readonly src?: string | undefined;
+  readonly sizeBytes?: number | undefined;
+}
+
+function FilePreviewDownloadSize({ src, sizeBytes }: FileDownloadSize) {
+  const messages = useMessages();
+  const locale = useFormattingLocale();
+  const [headerSize, setHeaderSize] = useState<number>();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read missing file metadata without downloading the body.
+  useEffect(() => {
+    if ((sizeBytes ?? 0) > 0 || !src) return;
+    const controller = new AbortController();
+    void readFilePreviewSize(src, controller.signal).then((size) => {
+      if (!controller.signal.aborted) setHeaderSize(size);
+    });
+    return () => controller.abort();
+  }, [src, sizeBytes]);
+  const size = (sizeBytes || headerSize) ?? 0;
+  return size > 0 ? (
+    <p className="text-muted-foreground tabular-nums">
+      {formatAttachmentSize(size, messages, locale)}
+    </p>
+  ) : null;
+}
+
 export function FileSurfaceFailure(props: {
   readonly message: string;
-  readonly onRetry?: () => void;
+  readonly onRetry?: (() => void) | undefined;
+  readonly onLoadAnyway?: (() => void) | undefined;
+  readonly downloadSize?: FileDownloadSize | undefined;
+  readonly actions?: ReactNode;
 }) {
+  const action = props.onLoadAnyway ?? props.onRetry;
   return (
     <Empty size="compact" role="alert" className="min-h-0">
       <EmptyMedia variant="icon">
@@ -150,15 +193,58 @@ export function FileSurfaceFailure(props: {
         <EmptyDescription>
           <span className="text-destructive">{props.message}</span>
         </EmptyDescription>
+        {props.onLoadAnyway && props.downloadSize ? (
+          <FilePreviewDownloadSize key={props.downloadSize.src} {...props.downloadSize} />
+        ) : null}
       </EmptyHeader>
-      {props.onRetry ? (
+      {action || props.actions ? (
         <EmptyContent>
-          <Button size="xs" variant="outline" onClick={props.onRetry}>
-            <RotateCwIcon />
-            <T>Try again</T>
-          </Button>
+          <div className="flex flex-wrap justify-center gap-1">
+            {action ? (
+              <Button type="button" size="xs" variant="outline" onClick={action}>
+                {props.onLoadAnyway ? (
+                  <T>Load anyway</T>
+                ) : (
+                  <>
+                    <RotateCwIcon />
+                    <T>Try again</T>
+                  </>
+                )}
+              </Button>
+            ) : null}
+            {props.actions}
+          </div>
         </EmptyContent>
       ) : null}
     </Empty>
   );
+}
+
+export function isScopedSelectAllEvent(event: ReactKeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented || event.nativeEvent.isComposing) return false;
+  const mac = isMacPlatform(navigator.platform);
+  // React bubbles keys from portaled children (the image dialog) through this surface.
+  return (
+    event.key.toLowerCase() === "a" &&
+    (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.target instanceof Node &&
+    event.currentTarget.contains(event.target)
+  );
+}
+
+/** Cmd/Ctrl+A inside a preview selects only that preview, not the whole app. */
+export function selectRenderedContentOnSelectAll(event: ReactKeyboardEvent<HTMLElement>) {
+  // composedPath()[0] sees inputs inside shadow roots, such as a code cell's Find bar.
+  const origin = event.nativeEvent.composedPath()[0];
+  if (
+    !isScopedSelectAllEvent(event) ||
+    origin instanceof HTMLInputElement ||
+    origin instanceof HTMLTextAreaElement
+  ) {
+    return;
+  }
+  event.preventDefault();
+  window.getSelection()?.selectAllChildren(event.currentTarget);
 }

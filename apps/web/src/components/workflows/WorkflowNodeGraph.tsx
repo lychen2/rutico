@@ -31,23 +31,23 @@ const PORT_TONE: Record<WorkflowGraphNodeTone, string> = {
 function kindLabel(kind: WorkflowGraphNodeItem["kind"], gt: ReturnType<typeof useGT>): string {
   switch (kind) {
     case "agent":
-      return gt("Agent");
+      return gt`Agent`;
     case "ask":
-      return gt("Question");
+      return gt`Question`;
     case "run":
-      return gt("Sub-run");
+      return gt`Sub-run`;
     case "sleep":
-      return gt("Sleep");
+      return gt`Sleep`;
     case "wait":
-      return gt("Wait");
+      return gt`Wait`;
     case "queue":
-      return gt("Queue");
+      return gt`Queue`;
     case "quick":
-      return gt("Quick");
+      return gt`Quick`;
     case "end":
-      return gt("Result");
+      return gt`Result`;
     default:
-      return gt("Step");
+      return gt`Step`;
   }
 }
 
@@ -74,8 +74,7 @@ export function WorkflowNodeGraph({
     endLabel,
     endCompleted,
     activeKey: selectedKey,
-    quickLabel: (count) =>
-      count === 1 ? gt("1 quick step") : gt("{count} quick steps", { count }),
+    quickLabel: (count) => (count === 1 ? gt`1 quick step` : gt`${{ count }} quick steps`),
   });
 
   if (layout.nodes.length === 0) {
@@ -98,7 +97,7 @@ export function WorkflowNodeGraph({
     <div
       data-slot="workflow-node-graph"
       data-has-selection={selectedKey !== null ? "true" : "false"}
-      aria-label={gt("Workflow node graph")}
+      aria-label={gt`Workflow node graph`}
       className="workflow-node-canvas relative overflow-x-auto rounded-xl border border-border/80 bg-background/70"
     >
       <div

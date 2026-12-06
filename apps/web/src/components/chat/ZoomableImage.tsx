@@ -17,7 +17,6 @@ import {
   windowControlsOverlayHeight,
 } from "../../lib/windowControlsOverlay";
 
-import { cn } from "~/lib/utils";
 import { AttachmentImage } from "../media/AttachmentImage";
 
 const MAX_ZOOM = 8;
@@ -123,7 +122,12 @@ export function ZoomableImage({
   } | null>(null);
   const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
-  const maxHeight = Math.max(1, Math.min(viewerSize.height * 0.86, viewerSize.height - 160));
+  // In short windows, move the image down to make room for the toolbar without shrinking it as much.
+  const toolbarSpace = overlay && viewerSize.width < 768 ? 128 : 0;
+  const availableHeight = viewerSize.height - 160 - toolbarSpace;
+  const toolbarOffset = Math.min(toolbarSpace, Math.max(0, 100 - availableHeight));
+  const fittedHeight = Math.min(viewerSize.height * 0.86, availableHeight + toolbarOffset);
+  const maxHeight = Math.max(1, fittedHeight);
   // A vector scales without loss, and an SVG without width and height reports a tiny default size.
   const fit = Math.min(
     mimeType === "image/svg+xml" ? Infinity : 1,
@@ -239,14 +243,12 @@ export function ZoomableImage({
   };
 
   return (
-    <div className={cn("relative min-w-0")}>
+    <div className="relative min-w-0" style={{ marginTop: toolbarOffset }}>
       <div
         ref={attachViewport}
         role="region"
-        aria-label={gt("{name}, zoomable image", { name })}
-        aria-description={gt(
-          "Click to zoom in or return to fit. Pinch or Ctrl+scroll to zoom, scroll or drag to pan. Use Enter to toggle zoom, plus or minus to zoom, and 0 to fit.",
-        )}
+        aria-label={gt`${{ name }}, zoomable image`}
+        aria-description={gt`Click to zoom in or return to fit. Pinch or Ctrl+scroll to zoom, scroll or drag to pan. Use Enter to toggle zoom, plus or minus to zoom, and 0 to fit.`}
         tabIndex={0}
         className="max-w-[var(--media-width)] overflow-auto overscroll-contain rounded-lg bg-background shadow-2xl ring-1 ring-border/70 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
         style={{
@@ -437,7 +439,7 @@ export function ZoomableImage({
         {Math.round(zoom * 100)}%
       </div>
       <span className="sr-only" aria-live="polite">
-        {gt("{percent}% zoom", { percent: Math.round(zoom * 100) })}
+        {gt`${{ percent: Math.round(zoom * 100) }}% zoom`}
       </span>
       {overlay && naturalSize.width ? (
         <ZoomableImageNaturalSize value={naturalSize}>{overlay}</ZoomableImageNaturalSize>

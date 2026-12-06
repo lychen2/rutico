@@ -180,6 +180,7 @@ export function ComposerSurface(props: {
   readonly children: ReactNode;
   readonly style: ViewStyle;
   readonly animateLayout?: boolean;
+  readonly tone?: "warning";
 }) {
   const colors = useUniwindTheme();
   const targetBorderRadius =
@@ -232,6 +233,7 @@ export function ComposerSurface(props: {
       </AnimatedGlassSurface>
       <Animated.View
         collapsable={false}
+        className={props.tone === "warning" ? "bg-warning" : undefined}
         layout={contentLayoutTransition}
         style={[props.style, animatedShapeStyle]}
       >

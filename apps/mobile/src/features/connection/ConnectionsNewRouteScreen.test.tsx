@@ -15,6 +15,14 @@ const { Children, harness } = vi.hoisted(() => ({
     lastFrostedCutoutProps: null as Record<string, unknown> | null,
     performAndroidHapticsAsync: vi.fn(async () => {}),
     notificationAsync: vi.fn(async () => {}),
+    isFocused: true,
+    navigation: {
+      canGoBack: () => true,
+      goBack: vi.fn(),
+      dispatch: vi.fn(),
+      isFocused: () => harness.isFocused,
+    },
+    leaveSettingsPage: vi.fn(),
   },
 }));
 
@@ -99,8 +107,8 @@ vi.mock("react-native-svg", () => ({
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("@react-navigation/native", () => ({
   StackActions: { replace: vi.fn() },
-  useIsFocused: () => true,
-  useNavigation: () => ({ canGoBack: () => true, goBack: vi.fn(), dispatch: vi.fn() }),
+  useIsFocused: () => harness.isFocused,
+  useNavigation: () => harness.navigation,
   useRoute: () => ({ name: "ConnectionsNew" }),
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
@@ -172,9 +180,26 @@ vi.mock("../../lib/useUniwindTheme", () => ({ useUniwindTheme: () => ({}) }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeAppearance: "dark" }),
 }));
-vi.mock("../settings/components/SettingsScreen", () => ({ SettingsScreen: Children }));
+vi.mock("../settings/components/SettingsScreen", () => ({
+  SettingsScreen: ({
+    children,
+    actions,
+  }: {
+    children?: ReactNode;
+    actions?: ReadonlyArray<{ disabled?: boolean; onPress?: () => void }>;
+  }) => (
+    <>
+      <button
+        aria-label="submit"
+        disabled={actions?.[0]?.disabled}
+        onClick={actions?.[0]?.onPress}
+      />
+      {children}
+    </>
+  ),
+}));
 vi.mock("../settings/settings-navigation", () => ({
-  leaveSettingsPage: vi.fn(),
+  leaveSettingsPage: harness.leaveSettingsPage,
   openSettings: vi.fn(),
 }));
 vi.mock("../layout/workspace/workspace-selection-store", () => ({
@@ -396,13 +421,11 @@ it("keeps PairingScanCard, Scan again, scan callbacks, and form inputs locked wh
   harness.requestCameraPermission.mockClear();
   harness.connectPress.mockReset();
 
-  let resolveHostA!: (value: { ok: boolean; error: string | null }) => void;
-  harness.connectPress.mockImplementationOnce(
-    () =>
-      new Promise<{ ok: boolean; error: string | null }>((resolve) => {
-        resolveHostA = resolve;
-      }),
-  );
+  const { promise, resolve: resolveHostA } = Promise.withResolvers<{
+    ok: boolean;
+    error: string | null;
+  }>();
+  harness.connectPress.mockReturnValueOnce(promise);
 
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -491,13 +514,11 @@ it("ignores stale submission resolution after unmount so no late navigation or h
   harness.pendingConnectionError = null;
   harness.connectPress.mockReset();
 
-  let resolveSubmit!: (value: { ok: boolean; error: string | null }) => void;
-  harness.connectPress.mockImplementationOnce(
-    () =>
-      new Promise<{ ok: boolean; error: string | null }>((resolve) => {
-        resolveSubmit = resolve;
-      }),
-  );
+  const { promise, resolve: resolveSubmit } = Promise.withResolvers<{
+    ok: boolean;
+    error: string | null;
+  }>();
+  harness.connectPress.mockReturnValueOnce(promise);
 
   const hapticSpy = vi.spyOn(hapticChoreography, "triggerSemanticHaptic");
   const container = document.createElement("div");
@@ -533,5 +554,45 @@ it("ignores stale submission resolution after unmount so no late navigation or h
     expect(hapticSpy).not.toHaveBeenCalled();
   } finally {
     hapticSpy.mockRestore();
+  }
+});
+
+it("does not navigate or play a haptic when pairing finishes after the form loses focus", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("__DEV__", false);
+  harness.cameraPermissionGranted = false;
+  harness.isFocused = true;
+  harness.connectPress.mockReset();
+  harness.leaveSettingsPage.mockClear();
+  harness.navigation.dispatch.mockClear();
+  harness.performAndroidHapticsAsync.mockClear();
+  const { promise, resolve } = Promise.withResolvers<{ ok: boolean; error: string | null }>();
+  harness.connectPress.mockReturnValueOnce(promise);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  try {
+    act(() =>
+      root.render(
+        <ConnectionsNewRouteScreen
+          route={{ params: { pairingUrl: "https://desktop.tailnet.ts.net/pair#token=confirm-me" } }}
+        />,
+      ),
+    );
+    const submit = container.querySelector<HTMLButtonElement>('button[aria-label="submit"]')!;
+    act(() => submit.click());
+    expect(harness.connectPress).toHaveBeenCalledOnce();
+    expect(submit.disabled).toBe(true);
+
+    harness.isFocused = false;
+    await act(async () => resolve({ ok: true, error: null }));
+
+    expect(submit.disabled).toBe(false);
+    expect(harness.leaveSettingsPage).not.toHaveBeenCalled();
+    expect(harness.navigation.dispatch).not.toHaveBeenCalled();
+    expect(harness.performAndroidHapticsAsync).not.toHaveBeenCalled();
+  } finally {
+    harness.isFocused = true;
+    act(() => root.unmount());
   }
 });

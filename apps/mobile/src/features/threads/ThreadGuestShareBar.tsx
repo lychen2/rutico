@@ -156,9 +156,9 @@ export function ThreadGuestShareBar(props: {
   const disabled = busy || !props.canOperateThread;
   const stopSharing = () =>
     Dialog.confirm({
-      title: gt("Stop sharing?"),
-      message: gt("The guest loses access and the link stops working."),
-      confirmText: gt("Stop sharing"),
+      title: gt`Stop sharing?`,
+      message: gt`The guest loses access and the link stops working.`,
+      confirmText: gt`Stop sharing`,
       destructive: true,
       onConfirm: () => {
         if (disabled) return;
@@ -171,7 +171,7 @@ export function ThreadGuestShareBar(props: {
           if (result._tag === "Success") {
             triggerSemanticHaptic("toggleOff");
           }
-          alertOnFailure(gt("Could not stop sharing"), result);
+          alertOnFailure(gt`Could not stop sharing`, result);
         });
       },
     });
@@ -189,10 +189,10 @@ export function ThreadGuestShareBar(props: {
         numberOfLines={1}
       >
         {isExpired
-          ? gt("Guest link expired")
+          ? gt`Guest link expired`
           : share.guestName === null
-            ? gt("Guest link active")
-            : gt("{guestName} is a guest", { guestName: share.guestName })}
+            ? gt`Guest link active`
+            : gt`${{ guestName: share.guestName }} is a guest`}
       </Text>
       {pendingCount > 0 && !isExpired ? (
         <View className="rounded-full border border-warning-foreground/35 bg-warning-foreground/12 px-2 py-0.5">
@@ -200,11 +200,11 @@ export function ThreadGuestShareBar(props: {
             className="font-mono text-2xs font-t3-bold text-warning-foreground"
             style={{ fontVariant: ["tabular-nums"] }}
           >
-            {gt("{count} waiting", { count: pendingCount })}
+            {gt`${{ count: pendingCount }} waiting`}
           </Text>
         </View>
       ) : null}
-      <Button label={gt("Stop sharing")} tone="text" disabled={disabled} onPress={stopSharing} />
+      <Button label={gt`Stop sharing`} tone="text" disabled={disabled} onPress={stopSharing} />
     </Reanimated.View>
   );
 }
@@ -248,9 +248,7 @@ export function ThreadGuestPendingMessage(props: {
       triggerSemanticHaptic(decision === "send" ? "confirm" : "reject");
     }
     alertOnFailure(
-      decision === "send"
-        ? gt("Could not send guest message")
-        : gt("Could not dismiss guest message"),
+      decision === "send" ? gt`Could not send guest message` : gt`Could not dismiss guest message`,
       result,
     );
   };
@@ -275,16 +273,16 @@ export function ThreadGuestPendingMessage(props: {
       {canOperate ? (
         <View className="mt-1.5 flex-row gap-2">
           <Button
-            label={gt("Dismiss")}
+            label={gt`Dismiss`}
             tone="secondary"
-            accessibilityLabel={gt("Dismiss message from {guestName}", { guestName })}
+            accessibilityLabel={gt`Dismiss message from ${{ guestName }}`}
             disabled={busy}
             onPress={() => void resolve("dismiss")}
           />
           <Button
-            label={gt("Send", { $context: "verb, button" })}
+            label={gt({ context: "verb, button" })`Send`}
             tone="primary"
-            accessibilityLabel={gt("Send message from {guestName}", { guestName })}
+            accessibilityLabel={gt`Send message from ${{ guestName }}`}
             disabled={busy}
             onPress={() => void resolve("send")}
           />

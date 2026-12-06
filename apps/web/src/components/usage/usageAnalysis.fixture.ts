@@ -40,6 +40,7 @@ export function analysisFixture(): readonly EnvironmentUsageStatus[] {
       canReadDiagnostics: true,
       isConnected: true,
       error: null,
+      accessRequests: [],
       summary: {
         contractVersion: USAGE_CONTRACT_VERSION,
         readAt: "2026-11-16T16:00:00Z",

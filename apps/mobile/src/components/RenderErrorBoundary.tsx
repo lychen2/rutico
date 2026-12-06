@@ -98,7 +98,7 @@ export function RenderFailureView(
   },
 ) {
   const gt = useGT();
-  const title = props.title ?? gt("This screen couldn't be displayed");
+  const title = props.title ?? gt`This screen couldn't be displayed`;
   const [copiedAtMs, setCopiedAtMs] = useState<number | null>(null);
   const copyFeedbackEnded = useDeadlinePassed(
     copiedAtMs === null ? null : copiedAtMs + COPIED_FEEDBACK_DURATION_MS,
@@ -135,10 +135,10 @@ export function RenderFailureView(
         </Text>
       </View>
       <View className="w-full max-w-xs gap-2">
-        <Button label={gt("Try again")} onPress={props.retry} tone="primary" fullWidth />
+        <Button label={gt`Try again`} onPress={props.retry} tone="primary" fullWidth />
         <Button
           icon={copied ? "checkmark" : "doc.on.doc"}
-          label={copied ? gt("Copied") : gt("Copy details")}
+          label={copied ? gt`Copied` : gt`Copy details`}
           onPress={() => {
             void tryCopyTextWithHaptic(props.details, { target: "error details" }).then((ok) => {
               if (ok) setCopiedAtMs(Date.now());

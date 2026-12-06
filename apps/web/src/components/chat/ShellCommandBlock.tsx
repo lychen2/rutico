@@ -111,7 +111,7 @@ export function ShellCommandBlock({
               data-exit-running-dot="true"
               className="size-1.5 rounded-full bg-info"
             />
-            <span>{gt("Running")}</span>
+            <span>{gt`Running`}</span>
           </span>
         ) : showExitOk ? (
           <span
@@ -146,7 +146,7 @@ export function ShellCommandBlock({
             render={
               <button
                 type="button"
-                aria-label={isCopied ? gt("Copied command") : gt("Copy command")}
+                aria-label={isCopied ? gt`Copied command` : gt`Copy command`}
                 onClick={() => copyToClipboard(trimmed, undefined)}
                 className="inline-flex size-5 cursor-pointer items-center justify-center rounded-md text-muted-foreground/75 transition-[background-color,color,transform] duration-150 ease-out hover:bg-accent/70 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:scale-95 motion-reduce:transition-none"
               />
@@ -162,7 +162,7 @@ export function ShellCommandBlock({
               <CopyIcon aria-hidden="true" className="size-3" />
             )}
           </TooltipTrigger>
-          <TooltipPopup side="top">{isCopied ? gt("Copied") : gt("Copy command")}</TooltipPopup>
+          <TooltipPopup side="top">{isCopied ? gt`Copied` : gt`Copy command`}</TooltipPopup>
         </Tooltip>
       </div>
     </div>

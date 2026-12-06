@@ -1,3 +1,4 @@
+import { mFallback } from "gt-react";
 import { describe, it, expect } from "vite-plus/test";
 import { displayCostRows, cacheInputRate } from "./usagePresentation";
 import { PROVIDER_PRESENTATION, providersWithUsage, usageSeries } from "./usageProviders";
@@ -21,7 +22,7 @@ describe("usage presentation invariants", () => {
       ],
     );
     expect(rows.reduce((sum, r) => sum + r.value, 0)).toBe(77);
-    expect(rows.find((r) => r.label.includes("Grok"))).toMatchObject({ value: 8 });
+    expect(rows.find((r) => mFallback(r.label).includes("Grok"))).toMatchObject({ value: 8 });
     expect(rows.filter((r) => r.note).map((r) => r.value)).toEqual([8, 3, 1]);
     expect(
       displayCostRows({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, unsplit: 2 }, [

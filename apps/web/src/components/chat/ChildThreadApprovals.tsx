@@ -38,7 +38,7 @@ function ChildApproval({
   const { approval } = entry;
   return (
     <section
-      aria-label={gt("Approval from {title}", { title: entry.title })}
+      aria-label={gt`Approval from ${{ title: entry.title }}`}
       data-approval-decision-card="true"
       data-approval-stack-index={stackIndex}
       className="rounded-xl border border-warning/30 bg-card p-3.5 text-xs shadow-xs"
@@ -106,7 +106,7 @@ function ChildApproval({
               setError(
                 failure instanceof Error
                   ? failure.message
-                  : gt("Failed to submit approval decision."),
+                  : gt`Failed to submit approval decision.`,
               );
             }
             setResponding(false);

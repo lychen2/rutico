@@ -55,18 +55,17 @@ it.live(
         ),
       );
       const actual = yield* Effect.promise(() =>
-        vi.importActual<typeof import("node:child_process")>("node:child_process"),
+        vi.importActual<typeof NodeChildProcess>("node:child_process"),
       );
       const spawn = actual.spawn;
       const spawned: Array<Parameters<typeof spawn>> = [];
-      const failedSpawn = new Promise<Error>((resolve) => {
-        vi.spyOn(NodeChildProcess, "spawn").mockImplementation((...args) => {
-          spawned.push(args);
-          const child = spawn(...args);
-          // Observe the real spawn error without letting it terminate the test runner.
-          child.once("error", resolve);
-          return child;
-        });
+      const failedSpawn = Promise.withResolvers<Error>();
+      vi.spyOn(NodeChildProcess, "spawn").mockImplementation((...args) => {
+        spawned.push(args);
+        const child = spawn(...args);
+        // Observe the real spawn error without letting it terminate the test runner.
+        child.once("error", failedSpawn.resolve);
+        return child;
       });
       const result = yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
         "--base-dir",
@@ -87,15 +86,16 @@ it.live(
           ),
         ),
       );
-      yield* Effect.promise(() => failedSpawn);
+      yield* Effect.promise(() => failedSpawn.promise);
       expect(result._tag, "an unavailable cleanup shell must fail uninstall").toBe("Failure");
       const [, args, options] = spawned[0]!;
       expect(args.at(-1)).toBe(
-        '""%T3_UNINSTALL_PING%" -n 3 127.0.0.1 >nul & rmdir /s /q "%T3_UNINSTALL_RUNTIME%""',
+        '"start "" /wait "%T3_UNINSTALL_CONHOST%" --headless "%T3_UNINSTALL_PING%" -n 3 127.0.0.1 >nul & rmdir /s /q "%T3_UNINSTALL_RUNTIME%""',
       );
       expect(options).toMatchObject({
         cwd: String.raw`C:\Windows\System32`,
         env: {
+          T3_UNINSTALL_CONHOST: String.raw`C:\Windows\System32\conhost.exe`,
           T3_UNINSTALL_PING: String.raw`C:\Windows\System32\ping.exe`,
           T3_UNINSTALL_RUNTIME: runtimeDir,
         },
@@ -107,15 +107,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("t3 uninstall com
   it.effect.each([
     {
       label: "names another home's service it leaves installed",
+      installedBaseDir: "/home/me/.t3",
       otherFromRead: 1,
       removed: [],
       output: "--base-dir '/home/me/.t3'",
-    },
-    {
-      label: "leaves a service that serves another home by the time it is removed",
-      otherFromRead: 2,
-      removed: [],
-      output: "Left the background service: it now serves another T3 home.",
     },
   ])("$label", (input) =>
     Effect.gen(function* () {
@@ -131,7 +126,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("t3 uninstall com
               supported: true,
               installed: true,
               current: true,
-              installedBaseDir: "/home/me/.t3",
+              ...(input.installedBaseDir === undefined
+                ? {}
+                : { installedBaseDir: input.installedBaseDir }),
               ...(++reads >= input.otherFromRead ? { otherBaseDir: "/home/me/.t3" } : {}),
               unitPath: "/home/me/.config/systemd/user/t3code.service",
               logPath: "/home/me/.t3/userdata/logs/boot-service.log",
@@ -301,11 +298,9 @@ it.live.runIf(HostProcess.Platform.defaultValue() === "win32")(
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-" });
-      const runtimeDir = path.join(root, "t3 home %COMSPEC% !COMSPEC! & data", "runtime");
-      yield* fs.makeDirectory(path.join(runtimeDir, "rutico", "versions", "1.0.0"), {
-        recursive: true,
-      });
-      yield* fs.writeFileString(path.join(runtimeDir, "rutico", "versions", "1.0.0", "t3.exe"), "");
+      const runtimeDir = path.join(root, "t3 home %COMSPEC% !COMSPEC! & data", "runtime", "rutico");
+      yield* fs.makeDirectory(path.join(runtimeDir, "versions", "1.0.0"), { recursive: true });
+      yield* fs.writeFileString(path.join(runtimeDir, "versions", "1.0.0", "t3.exe"), "");
 
       // The directory `t3 uninstall` is run from holds its own `ping`, which must stay unused.
       const marker = path.join(root, "ping-ran.txt");

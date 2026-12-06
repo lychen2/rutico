@@ -115,7 +115,7 @@ function AlertDialogFooter({
   return (
     <div
       className={cn(
-        "flex flex-col-reverse gap-2 px-6 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]",
+        "flex flex-col-reverse gap-2 px-6 sm:flex-row sm:flex-wrap sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]",
         variant === "default" &&
           "border-t border-border/60 bg-muted/40 py-4 dark:border-foreground/[0.07] dark:bg-foreground/[0.03]",
         variant === "bare" && "pb-6",

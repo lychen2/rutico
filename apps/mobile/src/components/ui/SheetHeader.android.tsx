@@ -41,9 +41,7 @@ export function SheetCloseButton(props: SheetCloseButtonProps) {
     <TactileHeaderAction>
       <IconButton
         icon="xmark"
-        accessibilityLabel={
-          props.accessibilityLabel ?? (props.onCancel ? gt("Cancel") : gt("Close"))
-        }
+        accessibilityLabel={props.accessibilityLabel ?? (props.onCancel ? gt`Cancel` : gt`Close`)}
         disabled={props.disabled}
         tintColorClassName="accent-header-foreground"
         onPress={() => {

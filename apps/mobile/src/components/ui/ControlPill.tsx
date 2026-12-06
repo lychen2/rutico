@@ -116,8 +116,8 @@ export function ControlPill(props: {
     props.onPress &&
     !props.icon &&
     !props.iconNode &&
-    !props.className &&
     !props.activateOnPressIn &&
+    !props.className &&
     (!props.accessibilityLabel || props.accessibilityLabel === props.label)
   ) {
     return (
@@ -136,8 +136,8 @@ export function ControlPill(props: {
     props.icon &&
     !props.iconNode &&
     !props.label &&
-    !props.className &&
-    !props.activateOnPressIn
+    !props.activateOnPressIn &&
+    !props.className
   ) {
     return (
       <IconButton

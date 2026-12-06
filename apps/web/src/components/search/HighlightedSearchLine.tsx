@@ -2,7 +2,7 @@ import { getFiletypeFromFileName } from "@pierre/diffs";
 import type { ProjectContentMatch } from "@t3tools/contracts";
 import { memo, Suspense, use, type CSSProperties } from "react";
 
-import { resolveDiffThemeName } from "~/lib/diffRendering";
+import { useDiffThemeName, type DiffThemeName } from "~/lib/diffRendering";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { cn } from "~/lib/utils";
 
@@ -130,11 +130,10 @@ function firstLineTokens(
   highlighter: Awaited<ReturnType<typeof getSyntaxHighlighterPromise>>,
   line: string,
   language: string,
-  theme: "light" | "dark",
+  theme: DiffThemeName,
 ) {
   try {
-    return highlighter.codeToTokens(line, { lang: language, theme: resolveDiffThemeName(theme) })
-      .tokens[0];
+    return highlighter.codeToTokens(line, { lang: language, theme }).tokens[0];
   } catch {
     return undefined;
   }
@@ -146,8 +145,9 @@ function SyntaxHighlightedTokens(props: {
   readonly ranges: ReadonlyArray<Range>;
   readonly theme: "light" | "dark";
 }) {
+  const theme = useDiffThemeName(props.theme);
   const highlighter = use(getSyntaxHighlighterPromise(props.language));
-  const tokens = firstLineTokens(highlighter, props.line, props.language, props.theme);
+  const tokens = firstLineTokens(highlighter, props.line, props.language, theme);
 
   return tokens ? (
     <HighlightedTokens line={props.line} ranges={props.ranges} tokens={tokens} />
@@ -198,12 +198,12 @@ function multiLineTokens(
   highlighter: Awaited<ReturnType<typeof getSyntaxHighlighterPromise>>,
   lines: ReadonlyArray<SearchContextLine>,
   language: string,
-  theme: "light" | "dark",
+  theme: DiffThemeName,
 ): ReadonlyArray<ReadonlyArray<CodeToken>> | undefined {
   try {
     const tokenizedLines = highlighter.codeToTokens(lines.map((line) => line.content).join("\n"), {
       lang: language,
-      theme: resolveDiffThemeName(theme),
+      theme,
     }).tokens;
     let lineStartOffset = 0;
     return lines.map((line, index) => {
@@ -279,7 +279,8 @@ function SyntaxHighlightedContextLines(props: {
   readonly theme: "light" | "dark";
 }) {
   const highlighter = use(getSyntaxHighlighterPromise(props.language));
-  const tokenizedLines = multiLineTokens(highlighter, props.lines, props.language, props.theme);
+  const theme = useDiffThemeName(props.theme);
+  const tokenizedLines = multiLineTokens(highlighter, props.lines, props.language, theme);
   return (
     <ContextLinesList
       lines={props.lines}

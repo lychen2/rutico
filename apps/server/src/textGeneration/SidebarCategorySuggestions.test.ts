@@ -5,6 +5,7 @@ import type { ServerProvider, SidebarCategorySuggestionInput } from "@t3tools/co
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import { expect, vi } from "vite-plus/test";
 import { ServerSettingsService } from "../serverSettings.ts";
@@ -102,9 +103,8 @@ it.effect(
           usagePriceOverrides: {
             expensive: { inputCostPerMillionTokens: 4, outputCostPerMillionTokens: 4 },
           },
-        }),
+        }).pipe(Layer.provideMerge(NodeServices.layer)),
       ),
-      Effect.provide(NodeServices.layer),
     ),
 );
 

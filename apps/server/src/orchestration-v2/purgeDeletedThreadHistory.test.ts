@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -42,7 +43,10 @@ const layerDatabase = SqlitePersistence.layerMemory;
 const layerStores = Layer.mergeAll(
   layerDatabase,
   EventStore.layer.pipe(Layer.provideMerge(layerDatabase)),
-  ProjectionStore.layer.pipe(Layer.provideMerge(layerDatabase)),
+  ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provideMerge(layerDatabase),
+  ),
   ProjectStore.layer.pipe(Layer.provideMerge(layerDatabase)),
   OrchestrationEventStore.layer.pipe(Layer.provideMerge(layerDatabase)),
   ThreadViewers.layer,

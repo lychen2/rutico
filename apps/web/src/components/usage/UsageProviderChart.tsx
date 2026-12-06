@@ -2,6 +2,7 @@ import { uiText as copy } from "~/i18n";
 import { usageHourTicks } from "./usageAxis";
 import { useUsageDateFormat } from "./useUsageDateFormat";
 import { useUiText } from "~/i18n/useUiText";
+import { T, useGT, useLocale } from "gt-react";
 
 import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts";
 import { useRef, useState } from "react";
@@ -85,7 +86,7 @@ function valueFor(
   return value;
 }
 
-export function buildPeriodColumns(
+function buildPeriodColumns(
   periods: readonly string[],
   byPeriod: ReadonlyMap<string, DailyTotals | HourlyTotals>,
   metric: UsageChartMetric,
@@ -181,13 +182,20 @@ function areaPath(line: string) {
   return line === "" ? "" : `${line} L${VIEW_WIDTH},${VIEW_HEIGHT} L0,${VIEW_HEIGHT} Z`;
 }
 
-function niceScale(peak: number, count: number): { max: number; ticks: readonly number[] } {
+function niceScale(
+  peak: number,
+  count: number,
+  minStep: number,
+): { max: number; ticks: readonly number[] } {
   if (peak <= 0) return { max: 0, ticks: [0] };
 
   const rawStep = peak / count;
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
   const normalized = rawStep / magnitude;
-  const step = (normalized > 5 ? 10 : normalized > 2 ? 5 : normalized > 1 ? 2 : 1) * magnitude;
+  const step = Math.max(
+    (normalized > 5 ? 10 : normalized > 2 ? 5 : normalized > 1 ? 2 : 1) * magnitude,
+    minStep,
+  );
 
   const max = Math.ceil(peak / step) * step;
   const ticks: number[] = [];
@@ -200,6 +208,7 @@ const PLACEHOLDER_TICKS = Array.from({ length: TICK_COUNT + 1 }, (_, index) => i
 function chartScale(
   columns: readonly DayColumn[],
   loadingProviders: ReadonlySet<UsageProviderKind>,
+  minStep: number,
   previousPeak = 0,
   totalOnly = false,
 ) {
@@ -213,7 +222,7 @@ function chartScale(
   );
   return peak === 0 && loadingProviders.size > 0
     ? { max: TICK_COUNT, ticks: PLACEHOLDER_TICKS, labeled: false }
-    : { ...niceScale(peak, TICK_COUNT), labeled: true };
+    : { ...niceScale(peak, TICK_COUNT, minStep), labeled: true };
 }
 
 function valueToY(value: number, max: number) {
@@ -230,7 +239,14 @@ function buildChart(
   totalOnly = false,
 ) {
   const columns = buildPeriodColumns(periods, byPeriod, metric);
-  const scale = chartScale(columns, loadingProviders, previousPeak, totalOnly);
+  // Labels show whole tokens or cents, so finer steps would repeat a label.
+  const scale = chartScale(
+    columns,
+    loadingProviders,
+    metric === "tokens" ? 1 : 0.01,
+    previousPeak,
+    totalOnly,
+  );
   const stepX = periods.length < 2 ? 0 : VIEW_WIDTH / (periods.length - 1);
   const paths = providers.map((provider) => {
     const slot = PROVIDER_ORDER.indexOf(provider);
@@ -337,6 +353,7 @@ function UsageChartPlot({
   stepX,
   providers,
   loadingProviders,
+  metric,
   resolution,
   format,
   formatTooltipPeriod,
@@ -349,12 +366,17 @@ function UsageChartPlot({
   readonly stepX: number;
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
+  readonly metric: UsageChartMetric;
   readonly resolution: "day" | "hour";
   readonly format: (value: number) => string;
   readonly formatTooltipPeriod: (period: string) => string;
   readonly children: React.ReactNode;
 }) {
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [hoverFraction, setHoverFraction] = useState<number | null>(null);
+  const hoverIndex =
+    hoverFraction === null || periods.length === 0
+      ? null
+      : fractionToPeriodIndex(hoverFraction, periods.length);
   const [brushRange, setBrushRange] = useState<BrushIndexRange | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -443,7 +465,7 @@ function UsageChartPlot({
     }
 
     positionCrosshairDom(localX, bounds.width, activeBrush === null);
-    setHoverIndex((current) => (current === index ? current : index));
+    setHoverFraction(fraction);
   };
 
   const handleMouseMove = (event: MouseEvent<HTMLDivElement>) => {
@@ -503,7 +525,7 @@ function UsageChartPlot({
       if (brushRange !== null || hoverIndex !== null) {
         event.preventDefault();
         setBrushRange(null);
-        setHoverIndex(null);
+        setHoverFraction(null);
         hideCrosshairDom();
       }
       return;
@@ -513,7 +535,7 @@ function UsageChartPlot({
     const step = event.key === "ArrowRight" ? 1 : -1;
     const base = hoverIndex ?? (step > 0 ? 0 : periods.length - 1);
     const next = Math.min(periods.length - 1, Math.max(0, base + step));
-    setHoverIndex(next);
+    setHoverFraction(periods.length < 2 ? 0 : next / (periods.length - 1));
     if (event.shiftKey && periods.length > 1) {
       setBrushRange((current) => {
         const anchor = current ? current.startIndex : base;
@@ -544,7 +566,7 @@ function UsageChartPlot({
       role="img"
       tabIndex={0}
       aria-label={
-        format === formatUsd
+        metric === "cost"
           ? copy("Cost trend. Hover for period details.")
           : copy("Token trend. Hover for period details.")
       }
@@ -552,13 +574,13 @@ function UsageChartPlot({
       onMouseMove={handleMouseMove}
       onMouseLeave={() => {
         if (dragStateRef.current === null) {
-          setHoverIndex(null);
+          setHoverFraction(null);
           hideCrosshairDom();
         }
       }}
       onBlur={() => {
         if (dragStateRef.current === null) {
-          setHoverIndex(null);
+          setHoverFraction(null);
           hideCrosshairDom();
         }
       }}
@@ -752,6 +774,8 @@ export function UsageProviderChart({
   hour12,
 }: UsageProviderChartProps) {
   const uiText = useUiText();
+  const gt = useGT();
+  const locale = useLocale();
   const { formatDayShort, formatHourShort, formatRelativeHourShort } = useUsageDateFormat();
   const periods = resolution === "hour" ? hours : days;
   const totals: readonly (DailyTotals | HourlyTotals)[] = resolution === "hour" ? hourly : daily;
@@ -788,7 +812,7 @@ export function UsageProviderChart({
   const toY = (value: number) => valueToY(value, scale.max);
   const seriesClassName = (loading: boolean) =>
     cn("transition-opacity", loading && "opacity-40 delay-150");
-  const format = metric === "tokens" ? formatTokens : formatUsd;
+  const format = metric === "tokens" ? formatTokens : (value: number) => formatUsd(value, locale);
   const formatPeriod = (period: string) =>
     resolution === "hour"
       ? formatHourShort(period, timeZone, hour12).replace(/:\d{2}$/, ":00")
@@ -834,6 +858,7 @@ export function UsageProviderChart({
           stepX={stepX}
           providers={providers}
           loadingProviders={loadingProviders}
+          metric={metric}
           resolution={resolution}
           format={format}
           formatTooltipPeriod={formatTooltipPeriod}
@@ -994,42 +1019,52 @@ export function UsageProviderChart({
         </div>
       )}
 
-      {/* The plot and its axes are hover-only; this carries the same figures for screen readers. */}
-      <table className="sr-only">
-        <caption>
-          {copy("{period} {metric} by provider.", {
-            period: copy(resolution === "hour" ? copy("Hourly") : copy("Per day")),
-            metric: copy(metric === "tokens" ? copy("Tokens") : copy("Cost")),
-          })}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{uiText(resolution === "hour" ? "Hour" : "Day")}</th>
-            {providers.map((provider) => (
-              <th key={provider} scope="col">
-                {PROVIDER_PRESENTATION[provider].label}
-              </th>
-            ))}
-            {providers.length > 1 ? <th scope="col">{uiText("Total")}</th> : null}
-          </tr>
-        </thead>
-        <tbody>
-          {periods.map((period, index) => {
-            const column = columns[index];
-            return (
-              <tr key={period}>
-                <th scope="row">{formatTooltipPeriod(period)}</th>
-                {providers.map((provider) => (
-                  <td key={provider}>
-                    {format(column?.bands.find((band) => band.provider === provider)?.value ?? 0)}
-                  </td>
-                ))}
-                {providers.length > 1 ? <td>{format(column?.total ?? 0)}</td> : null}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {/* The plot and its axes are hover-only; this carries the same figures for screen readers.
+          sr-only sits on a wrapper: Firefox does not clip a table's caption by the table's own box. */}
+      <div className="sr-only">
+        <table>
+          <caption>
+            {resolution === "hour"
+              ? metric === "tokens"
+                ? gt`Hourly processed tokens by provider`
+                : gt`Hourly cost by provider`
+              : metric === "tokens"
+                ? gt`Daily processed tokens by provider`
+                : gt`Daily cost by provider`}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{resolution === "hour" ? gt`Hour` : gt`Day`}</th>
+              {providers.map((provider) => (
+                <th key={provider} scope="col">
+                  {PROVIDER_PRESENTATION[provider].label}
+                </th>
+              ))}
+              {providers.length > 1 ? (
+                <th scope="col">
+                  <T>Total</T>
+                </th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {periods.map((period, index) => {
+              const column = columns[index];
+              return (
+                <tr key={period}>
+                  <th scope="row">{formatTooltipPeriod(period)}</th>
+                  {providers.map((provider) => (
+                    <td key={provider}>
+                      {format(column?.bands.find((band) => band.provider === provider)?.value ?? 0)}
+                    </td>
+                  ))}
+                  {providers.length > 1 ? <td>{format(column?.total ?? 0)}</td> : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -161,8 +161,12 @@ export const layer = HttpApiBuilder.group(
             deferWork,
             userTurnLimit:
               anchorItemId === undefined ? profile.policy.maxUserTurns : profile.olderUserTurnLimit,
-            turnRowLimit: profile.turnRowLimit,
-            inlineWorkItemLimit: profile.inlineWorkItemLimit,
+            ...(compact
+              ? {
+                  turnRowLimit: profile.turnRowLimit,
+                  inlineWorkItemLimit: profile.inlineWorkItemLimit,
+                }
+              : {}),
             ...(anchorItemId === undefined ? {} : { anchorItemId }),
             ...(anchorThreadId === undefined ? {} : { anchorThreadId }),
           })
@@ -294,9 +298,11 @@ export const layer = HttpApiBuilder.group(
               args.query.view === "conversation",
               args.query.view === "work"
                 ? "work"
-                : args.query.deferWork === "1"
-                  ? "deferred"
-                  : undefined,
+                : args.query.detach === "1"
+                  ? "detached"
+                  : args.query.deferWork === "1"
+                    ? "deferred"
+                    : undefined,
               args.query.compactSnapshot === "1",
             )
             .pipe(

@@ -17,6 +17,7 @@ import {
   applyAntigravityAcpModelSelection,
   antigravityClientInfo,
   antigravityPermissionDisposition,
+  antigravityServesRutico,
   antigravitySessionMeta,
   antigravitySessionMode,
   buildAntigravityPrompt,
@@ -88,6 +89,17 @@ describe("Antigravity release gates", () => {
       expect(antigravityClientInfo().name).toBe("rutico");
     },
   );
+});
+
+describe("Antigravity minimum editor release", () => {
+  it.each([
+    ["1.5.0", false],
+    ["v1.5.0", false],
+    ["agy_acp_server_1.5.0", false],
+    ["1.5.1", true],
+  ] as const)("%s serves Rutico: %s", (version, serves) => {
+    expect(antigravityServesRutico(version)).toBe(serves);
+  });
 });
 
 describe("Antigravity Auto", () => {
@@ -332,17 +344,18 @@ const makeAttachmentFixture = Effect.fn("AntigravityAcpSupportTest.makeAttachmen
 );
 
 it.layer(NodeServices.layer)("buildAntigravityPrompt", (it) => {
-  it.effect("sends image bytes as native image content alongside the user prompt", () =>
+  it.effect("uses the native image MIME type from the attached bytes", () =>
     Effect.gen(function* () {
       const fixture = yield* makeAttachmentFixture();
       const bytes = Buffer.from(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jY9kAAAAASUVORK5CYII=",
         "base64",
       );
-      yield* fixture.write(imageAttachment, bytes);
+      const mislabeledImage = { ...imageAttachment, mimeType: "image/jpeg" };
+      yield* fixture.write(mislabeledImage, bytes);
       const prompt = yield* buildAntigravityPrompt({
         input: "  Explain this image.  ",
-        attachments: [imageAttachment],
+        attachments: [mislabeledImage],
         resolveAttachmentPath: fixture.resolve,
         promptCapabilities: { image: true, audio: true, embeddedContext: true },
       });

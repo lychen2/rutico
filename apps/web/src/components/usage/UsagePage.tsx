@@ -1,8 +1,8 @@
 import "./usagePresentation.css";
 import { uiText as copy } from "~/i18n";
 import { UsageSkeleton } from "./UsageLoadingLayout";
-import { scopeUsageEnvironments, mergeUsageEnvironments, tokenPeriodTotals } from "./usageAnalysis";
 import { MALFORMED_USAGE_WARNING_TEMPLATE } from "@t3tools/shared/usageFormat";
+import { scopeUsageEnvironments, mergeUsageEnvironments, tokenPeriodTotals } from "./usageAnalysis";
 import { UsageRefreshButton } from "./UsageRefreshButton";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import * as Schema from "effect/Schema";
@@ -27,11 +27,12 @@ import {
   type UsageSummaryInput,
 } from "@t3tools/contracts";
 import { CircleAlertIcon, ChevronDownIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
+import { useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
-import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
+import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
@@ -63,9 +64,8 @@ import {
   formatTokens,
   formatUsd,
   makeWindow,
-  usageSourceMessages,
 } from "@t3tools/shared/usageFormat";
-import { formatUsageContractMismatch } from "@t3tools/shared/usageFormatCopy";
+import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
 import { InlineButton } from "../ui/button";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
@@ -92,6 +92,7 @@ import {
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { AppRouteModal, AppRouteModalClose } from "../AppRouteModal";
+import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
@@ -99,6 +100,7 @@ import { V9CostDashboard, V9TokensDashboard, type V9PeriodOption } from "./Usage
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
 import {
+  breakdownHourLabel,
   costTypeSegments,
   modelShare,
   sortModelsByTokens,
@@ -161,6 +163,7 @@ function selectUsageModel(key: string | null): void {
 }
 export function UsagePage() {
   const uiText = useUiText();
+  const gt = useGT();
   const { formatDateTimeShort, formatDayShort } = useUsageDateFormat();
   const [preferences, setPreferences] = useState(readUsagePagePreferences);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -175,7 +178,7 @@ export function UsagePage() {
     option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number],
   ) => {
     const shortcut = shortcutForOption(option);
-    return shortcut ? `${option.label} (${shortcut})` : option.label;
+    return shortcut ? gt`${{ label: option.label }} (${{ shortcut }})` : option.label;
   };
   const [windowSelection, setWindowSelection] = useState(() => ({
     days: preferences.windowDays,
@@ -219,6 +222,18 @@ export function UsagePage() {
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
+
+  const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>
+    environment.summary?.accessRequests?.length
+      ? environment.accessRequests.map((request) => ({
+          environmentId: environment.environmentId,
+          environmentLabel: environment.label,
+          instanceId: request.instanceId,
+          driver: request.driver,
+        }))
+      : [],
+  );
+
   const canReadDiagnostics = selectedEnvironments.some(
     (environment) => environment.canReadDiagnostics,
   );
@@ -261,6 +276,8 @@ export function UsagePage() {
     if (targets.length === 0) {
       return Promise.resolve();
     }
+    // Keep provider freshness checks for automatic probes and bypass them only on manual refresh.
+    // The limitsOnly RPC does not distinguish the two.
     // Settled so the timestamp still advances when a refresh throws.
     return settlePromise(() =>
       Promise.all(
@@ -340,16 +357,16 @@ export function UsagePage() {
       setIsRefreshing(false);
     });
   };
-  const connectedLimitsEnvironments = [...presentationsWithProviders]
-    .filter(
-      ([environmentId, presentation]) =>
-        presentation.connection.phase === "connected" &&
-        presentation.serverConfig !== null &&
-        (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
-    )
-    .map(([environmentId]) => environmentId)
-    .sort()
-    .join(",");
+  const connectedLimitsEnvironments = environmentIdsKey(
+    [...presentationsWithProviders]
+      .filter(
+        ([environmentId, presentation]) =>
+          presentation.connection.phase === "connected" &&
+          presentation.serverConfig !== null &&
+          (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
+      )
+      .map(([environmentId]) => environmentId),
+  );
   const needsInitialLimitsRefresh =
     showingLimits &&
     connectedLimitsEnvironments !== "" &&
@@ -419,7 +436,7 @@ export function UsagePage() {
         : undefined;
     return () => {
       globalThis.clearInterval(interval);
-      if (resetTimer !== undefined) globalThis.clearTimeout(resetTimer);
+      globalThis.clearTimeout(resetTimer);
     };
   }, [showingLimits, limitsNow, nearestVisibleResetAt]);
   const days = enumerateDays(shownWindow.sinceDay, shownWindow.untilDay);
@@ -623,7 +640,9 @@ export function UsagePage() {
               replay={usageReplayKey(metric, 0)}
               dataKey={`${shownWindow.sinceDay}:${shownWindow.untilDay}:${shownWindow.sinceTime ?? ""}`}
             >
-              {selectedEnvironments.length === 0 ? (
+              {accessPrompts.length > 0 ? (
+                <UsageAccessQuestion prompts={accessPrompts} />
+              ) : selectedEnvironments.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {environments.length === 0
                     ? uiText("Connect an environment to see {0}.", {
@@ -646,8 +665,9 @@ export function UsagePage() {
                 <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
                   {selectedEnvironments.map((environment) => (
                     <p key={environment.environmentId}>
-                      {selectedEnvironments.length > 1 ? `${environment.label}: ` : null}
-                      {environment.error}
+                      {selectedEnvironments.length > 1
+                        ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
+                        : environment.error}
                     </p>
                   ))}
                 </div>
@@ -734,6 +754,11 @@ function UsageOverview({
   const uiText = useUiText();
   const apple = true;
   const { formatDayShort, formatHourShort } = useUsageDateFormat();
+  const gt = useGT();
+  const locale = useLocale();
+  const usd = (value: number) => formatUsd(value, locale);
+  const percent = (value: number) => formatPercent(value, undefined, locale);
+  const m = useMessages();
   const [selectedProvider, setSelectedProvider] = useState<UsageProviderKind | null>(null);
   const [selectedHour, setSelectedHour] = useState<string | null>(null);
   // A picked day or hour belongs to the period it was picked in; drop it when another period is shown.
@@ -779,6 +804,7 @@ function UsageOverview({
           (source) => !hiddenProviders.has(source.fingerprint.provider),
         ) ?? [],
     ),
+    m,
   );
   const breakdownPeriods: readonly (DailyTotals | HourlyTotals)[] = (
     shownHourly ? merged.hourly : merged.daily
@@ -982,15 +1008,20 @@ function UsageOverview({
                 figureClass(loadingPartial),
               )}
             >
-              {metric === "cost" ? formatUsd(merged.costUsd) : formatTokens(merged.totalTokens)}
+              {metric === "cost" ? usd(merged.costUsd) : formatTokens(merged.totalTokens)}
             </p>
             <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <span>
                 <span className={figureClass(loadingPartial)}>
-                  {uiText(merged.sessions === 1 ? "{count} session" : "{count} sessions", {
-                    count: formatCount(merged.sessions),
-                  })}
+                  {gt`${plural(
+                    { count: merged.sessions },
+                    {
+                      one: part`${{ formatted: formatCount(merged.sessions, locale) }} session`,
+                      other: part`${{ formatted: formatCount(merged.sessions, locale) }} sessions`,
+                    },
+                  )}`}
                 </span>
+                {metric === "cost" && ` · ${gt`API estimate`}`}
               </span>
               {metric === "cost" && merged.costQuality.unpricedShare > 0 && (
                 <Popover>
@@ -1003,7 +1034,7 @@ function UsageOverview({
                   </PopoverTrigger>
                   <PopoverPopup data-usage-portal side="top" tooltipStyle>
                     {uiText("Estimate excludes {share} of unpriced records.", {
-                      share: formatPercent(merged.costQuality.unpricedShare),
+                      share: percent(merged.costQuality.unpricedShare),
                     })}
                   </PopoverPopup>
                 </Popover>
@@ -1051,9 +1082,11 @@ function UsageOverview({
               const share =
                 metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
               const providerSessions = totals?.sessions ?? 0;
-              const sessionLabel = uiText("{count} sessions", {
-                count: formatCount(providerSessions),
-              });
+              const formatted = formatCount(providerSessions, locale);
+              const sessionLabel = gt`${plural(
+                { count: providerSessions },
+                { one: part`${{ formatted }} session`, other: part`${{ formatted }} sessions` },
+              )}`;
               const providerLoading = loadingProviders.has(provider);
               const awaitingData = providerLoading && !providersWithData.has(provider);
               return (
@@ -1089,7 +1122,7 @@ function UsageOverview({
                       {awaitingData
                         ? "-"
                         : metric === "cost"
-                          ? formatUsd(totals?.costUsd ?? 0)
+                          ? usd(totals?.costUsd ?? 0)
                           : formatTokens(totals?.totalTokens ?? 0)}
                     </dd>
                   </dl>
@@ -1102,12 +1135,12 @@ function UsageOverview({
                   >
                     {metric === "cost"
                       ? uiText("{share} of cost · {tokens} tokens", {
-                          share: formatPercent(share),
+                          share: percent(share),
                           tokens: formatTokens(totals?.totalTokens ?? 0),
                         })
                       : uiText("{share} of tokens · {cost}", {
-                          share: formatPercent(share),
-                          cost: formatUsd(totals?.costUsd ?? 0),
+                          share: percent(share),
+                          cost: usd(totals?.costUsd ?? 0),
                         })}
                   </p>
                   {apple ? (
@@ -1184,12 +1217,12 @@ function UsageOverview({
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-6">
           <Metric
             loading={loadingPartial}
-            label={uiText("Processed tokens")}
+            label={gt`Processed tokens`}
             value={formatTokens(merged.totalTokens)}
           />
           <Metric
             loading={loadingPartial}
-            label={uiText("Cached input")}
+            label={gt`Cached input`}
             value={formatTokens(merged.cachedInputTokens)}
           />
           <Metric
@@ -1204,14 +1237,14 @@ function UsageOverview({
           />
           <Metric
             loading={loadingPartial}
-            label={uiText("Output")}
+            label={gt({ context: "output tokens" })`Output`}
             value={formatTokens(merged.outputTokens)}
           />
           <Metric
             loading={loadingPartial}
             label={uiText("Cache saved you")}
             note={uiText("Extra list-price cost without caching")}
-            value={formatUsd(merged.costQuality.cacheSavingsUsd)}
+            value={usd(merged.costQuality.cacheSavingsUsd)}
           />
         </dl>
       </section>
@@ -1232,11 +1265,11 @@ function UsageOverview({
                   ...row,
                   color: `color-mix(in srgb, var(--primary) ${[100, 72, 46, 24][Math.min(i, 3)]}%, var(--card))`,
                 }))}
-                format={metric === "cost" ? formatUsd : formatTokens}
+                format={metric === "cost" ? usd : formatTokens}
               />
               <div className="usage-cache-saving">
                 <span>{copy("Saved by caching")}</span>
-                <strong>{formatUsd(merged.costQuality.cacheSavingsUsd)}</strong>
+                <strong>{usd(merged.costQuality.cacheSavingsUsd)}</strong>
                 <p>{copy("Estimate based on public prices for these records")}</p>
               </div>
             </>
@@ -1252,13 +1285,13 @@ function UsageOverview({
               <UsageTypeRows
                 label={uiText("Cost by type")}
                 rows={displayCostRows(merged.categoryCost, showingKept ? [] : reported)}
-                format={formatUsd}
+                format={usd}
               />
               {merged.speedCost.fast + merged.speedCost.ultrafast > 0 ? (
                 <UsageShareBar
                   label={uiText("Cost by speed")}
                   segments={speedCostSegments(merged.speedCost)}
-                  format={formatUsd}
+                  format={usd}
                   aside={<SpeedPremium premiumUsd={merged.speedCost.premium} />}
                 />
               ) : null}
@@ -1365,11 +1398,11 @@ function UsageOverview({
                         ) : isModelCostUnknown(model) ? (
                           <span className="text-muted-foreground">{uiText("Unpriced")}</span>
                         ) : (
-                          formatUsd(model.costUsd)
+                          usd(model.costUsd)
                         )}
                       </td>
                       <td className={cn("hidden py-2.5 pl-6 sm:table-cell", rowFigures)}>
-                        {share === null ? "" : formatPercent(share)}
+                        {share === null ? "" : formatPercent(share, undefined, locale)}
                       </td>
                       <td className={cn("py-2.5 pr-2 pl-6", rowFigures)}>
                         {formatTokens(
@@ -1435,15 +1468,15 @@ function UsageOverview({
                         {costUnknown ? (
                           <span className="text-muted-foreground">{uiText("Unpriced")}</span>
                         ) : (
-                          formatUsd(project.costUsd)
+                          usd(project.costUsd)
                         )}
                       </td>
                       <td className="hidden py-2.5 pl-6 sm:table-cell">
                         {metric === "tokens"
-                          ? formatPercent(project.tokenShare)
+                          ? percent(project.tokenShare)
                           : costUnknown
                             ? ""
-                            : formatPercent(project.costShare)}
+                            : percent(project.costShare)}
                       </td>
                       <td className="py-2.5 pl-6">{formatTokens(project.totalTokens)}</td>
                     </tr>
@@ -1456,7 +1489,7 @@ function UsageOverview({
           <div
             className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             role="region"
-            aria-label="Usage breakdown by time"
+            aria-label={gt`Usage breakdown by time`}
             tabIndex={0}
           >
             <table className="w-full text-sm whitespace-nowrap">
@@ -1465,7 +1498,7 @@ function UsageOverview({
               </colgroup>
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="py-2 pl-2 font-normal">{uiText(shownHourly ? "Hour" : "Day")}</th>
+                  <th className="py-2 pl-2 font-normal">{shownHourly ? gt`Hour` : gt`Day`}</th>
                   {activeProviders.map((provider) => (
                     <th key={provider} className="py-2 pl-4 text-right font-normal">
                       {usageSeriesLabel(provider)}
@@ -1495,7 +1528,13 @@ function UsageOverview({
                     >
                       <td className="py-2 pl-2 text-foreground">
                         {"hourStart" in period
-                          ? formatHourShort(period.hourStart, shownWindow.timeZone, hour12)
+                          ? breakdownHourLabel(
+                              period.hourStart,
+                              hours,
+                              shownWindow.timeZone,
+                              hour12,
+                              locale,
+                            )
                           : formatDayShort(period.day)}
                       </td>
                       {activeProviders.map((provider) => (
@@ -1506,7 +1545,7 @@ function UsageOverview({
                             figureClass(loadingProviders.has(provider)),
                           )}
                         >
-                          {(metric === "tokens" ? formatTokens : formatUsd)(
+                          {(metric === "tokens" ? formatTokens : usd)(
                             [...period.byProvider]
                               .filter(([kind]) => usageSeries(kind) === provider)
                               .reduce(
@@ -1525,7 +1564,7 @@ function UsageOverview({
                       >
                         {metric === "tokens"
                           ? formatTokens(period.totalTokens)
-                          : formatUsd(period.costUsd)}
+                          : usd(period.costUsd)}
                       </td>
                       <td
                         className={cn(
@@ -1617,7 +1656,8 @@ function UsageCoverageNotice({
   readonly duplicateSources: readonly string[];
   readonly contractMismatches: MergedUsage["contractMismatches"];
 }) {
-  const uiText = useUiText();
+  const gt = useGT();
+  const m = useMessages();
   const failed = environments.filter((environment) => environment.error !== null);
   const mismatchByEnvironment = new Map(
     contractMismatches.map((mismatch) => [mismatch.environmentId, mismatch]),
@@ -1633,20 +1673,17 @@ function UsageCoverageNotice({
     <div className="flex flex-col gap-1 border-t border-border px-2 py-2 text-xs text-muted-foreground">
       {failed.map((environment) => (
         <span key={environment.label}>
-          {environment.label}
-          {": "}
-          {environment.error}
+          {gt`${{ environment: environment.label }}: ${{ error: environment.error }}`}
         </span>
       ))}
       {incompatible.map(({ environment, mismatch }) => (
         <span key={environment.environmentId}>
-          {formatUsageContractMismatch(environment.label, mismatch)}
+          {formatUsageContractMismatch(environment.label, mismatch, m)}
         </span>
       ))}
       {duplicateSources.length > 0 ? (
         <span>
-          {uiText("Counted once across environments sharing a transcript directory:")}
-          {duplicateSources.join(", ")}
+          {gt`Counted once across environments sharing a transcript directory: ${{ sources: duplicateSources.join(", ") }}`}
         </span>
       ) : null}
     </div>
@@ -1675,13 +1712,21 @@ function UsageEnvironmentFilter({
   readonly contractMismatches: MergedUsage["contractMismatches"];
   readonly onOpenModelPrices: () => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const uiText = useUiText();
   const allSelected = selectedEnvironmentIds === null;
   const label = allSelected
-    ? uiText("All environments")
+    ? gt`All environments`
     : selectedEnvironments.length === 1
       ? selectedEnvironments[0]!.label
-      : `${selectedEnvironments.length} environments`;
+      : gt`${plural(
+          { count: selectedEnvironments.length },
+          {
+            one: part`${{ count: selectedEnvironments.length }} environments`,
+            other: part`${{ count: selectedEnvironments.length }} environments`,
+          },
+        )}`;
   const hasIssue =
     selectedEnvironments.some((environment) => environment.error !== null) ||
     contractMismatches.length > 0;
@@ -1693,7 +1738,7 @@ function UsageEnvironmentFilter({
           {showUsageStatus && hasIssue ? (
             <CircleAlertIcon
               className="size-3.5 text-warning-foreground"
-              aria-label={uiText("Some environments could not report usage")}
+              aria-label={gt`Some environments could not report usage`}
             />
           ) : (
             <ChevronDownIcon
@@ -1719,22 +1764,22 @@ function UsageEnvironmentFilter({
           const progress = usageEnvironmentProgress(environment, refreshing);
           const status =
             environment.error !== null
-              ? uiText("Unavailable")
+              ? gt`Unavailable`
               : environment.summary !== null &&
                   !isCompatibleUsageContractVersion(
                     environment.summary.contractVersion,
                     USAGE_CONTRACT_VERSION,
                   )
-                ? uiText("Update required")
+                ? gt`Update required`
                 : !environment.isConnected
-                  ? uiText("Connecting…")
+                  ? gt`Connecting…`
                   : progress.phase === "loading"
-                    ? uiText("Scanning…")
+                    ? gt`Scanning…`
                     : progress.phase === "stale"
-                      ? uiText("Refreshing…")
+                      ? gt`Refreshing…`
                       : progress.phase === "partway"
-                        ? updatingProvidersLabel(progress.providers, providerLabel)
-                        : uiText("Ready");
+                        ? updatingProvidersLabel(progress.providers, providerLabel, m)
+                        : gt({ context: "environment usage status" })`Ready`;
           return (
             <MenuCheckboxItem
               key={environment.environmentId}
@@ -1796,16 +1841,24 @@ function UsageProviderFilter({
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly onChange: (hiddenProviders: readonly UsageProviderKind[]) => void;
 }) {
+  const gt = useGT();
   const uiText = useUiText();
   const visible = PROVIDER_ORDER.filter((provider) => !hiddenProviders.has(provider));
   const label =
     visible.length === PROVIDER_ORDER.length
-      ? uiText("All providers")
+      ? gt`All providers`
       : visible.length === 0
-        ? uiText("No providers")
+        ? gt`No providers`
         : visible.length === 1
           ? PROVIDER_PRESENTATION[visible[0]!].label
-          : `${visible.length} providers`;
+          : gt`${plural(
+              { count: visible.length },
+              {
+                one: part`${{ count: visible.length }} providers`,
+                other: part`${{ count: visible.length }} providers`,
+              },
+            )}`;
+
   return (
     <Menu>
       <MenuTrigger render={<InlineButton />} className="group/usage-provider min-w-0 max-w-full">
@@ -1850,7 +1903,7 @@ function UsageProviderFilter({
 
 function usageDiagnosticText(message: string, text: ReturnType<typeof useUiText>) {
   const match =
-    /^(\d+) malformed or inconsistent usage record\(s\) were skipped; usage may be incomplete\.$/.exec(
+    /^(\d+) malformed or inconsistent usage record(?:\(s\)|s)? (?:was|were) skipped; usage may be incomplete\.$/.exec(
       message,
     );
   return match ? text(MALFORMED_USAGE_WARNING_TEMPLATE, { count: match[1] }) : text(message);

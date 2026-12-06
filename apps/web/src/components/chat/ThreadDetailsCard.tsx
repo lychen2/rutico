@@ -46,7 +46,7 @@ export function ThreadDetailsCard({
   children: (density: "full" | "compact" | "essential") => ReactNode;
 }) {
   const gt = useGT();
-  const detailsArea = workspaceAreaProps("details", 3, gt("Thread details"));
+  const detailsArea = workspaceAreaProps("details", 3, gt`Thread details`);
   const mobile = useMediaQuery("max-sm");
   const threadKey = `${threadRef.environmentId}:${threadRef.threadId}`;
   const [tabSelection, setTabSelection] = useState<{ threadKey: string; tab: string } | null>(null);
@@ -95,10 +95,10 @@ export function ThreadDetailsCard({
     const measure = () => {
       const frame = element.closest<HTMLElement>("[data-thread-details-card]");
       const next = element.offsetHeight + (frame ? frame.offsetHeight - frame.clientHeight : 0);
-      // PR and issue lists, servers, repositories, lineage, side chats and automations scroll as they grow.
+      // PR and issue lists, servers, repositories, tasks, lineage, side chats and automations scroll as they grow.
       // Counting them toward density would hide the section and workspace controls when the user asks to see more.
       const lists = element.querySelectorAll<HTMLElement>(
-        "[data-thread-relationships-panel], [data-thread-side-chats-panel], [data-thread-details-pr-list], [data-thread-details-issue-list], [data-thread-automations-panel], [data-thread-details-server-overflow], [data-thread-details-repository-overflow]",
+        "[data-thread-relationships-panel], [data-thread-side-chats-panel], [data-thread-details-pr-list], [data-thread-details-issue-list], [data-thread-automations-panel], [data-thread-details-server-overflow], [data-thread-details-repository-overflow], [data-thread-details-task-list]",
       );
       const fittingHeight =
         next - Array.from(lists).reduce((sum, list) => sum + list.offsetHeight, 0);
@@ -141,14 +141,14 @@ export function ThreadDetailsCard({
       >
         <Tabs.List className="mx-2 mt-2 grid grid-cols-3 gap-1 border-b border-border/45 pb-1">
           <Tabs.Tab value="artifacts" className={detailTabClass}>
-            {gt("Artifacts")}
+            {gt`Artifacts`}
             {artifactCount}
           </Tabs.Tab>
           <Tabs.Tab value="subtasks" className={detailTabClass}>
-            {gt("Subtasks")}
+            {gt`Subtasks`}
           </Tabs.Tab>
           <Tabs.Tab value="project" className={detailTabClass}>
-            {gt("Project")}
+            {gt`Project`}
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="project">{content}</Tabs.Panel>
@@ -168,7 +168,7 @@ export function ThreadDetailsCard({
       >
         <SheetPopup side="right" className="w-full max-w-none">
           <div className="px-4 py-3">
-            <SheetTitle>{gt("Thread details")}</SheetTitle>
+            <SheetTitle>{gt`Thread details`}</SheetTitle>
           </div>
           <ScrollArea className="min-h-0 flex-1">
             <div data-thread-details-card data-thread-details-panel="mobile">
@@ -200,6 +200,17 @@ export function ThreadDetailsCard({
       handle={handle}
       open={mode === "popover" && popoverOpen}
       onOpenChange={(open, details) => {
+        // Escape during a block drag cancels the drag, which listens on the document.
+        if (
+          !open &&
+          details.reason === "escape-key" &&
+          details.event.target instanceof Element &&
+          details.event.target.closest("[aria-roledescription='sortable'][aria-pressed='true']")
+        ) {
+          details.cancel();
+          details.allowPropagation();
+          return;
+        }
         const target =
           details.reason === "focus-out"
             ? (details.event as FocusEvent).relatedTarget

@@ -66,7 +66,7 @@ interface NativeNavigationProps extends ViewProps {
 
 const TAB_TITLES = {
   ...NAVIGATION_TAB_LABELS,
-  threads: msg("Chats", { $context: "navigation tab, list of chat threads" }),
+  threads: msg({ context: "navigation tab, list of chat threads" })`Chats`,
   settings: msg("Settings"),
 };
 
@@ -112,7 +112,7 @@ export function AndroidWorkspaceNavigation(props: {
     () => Object.fromEntries(tabs.map((tab) => [tab, m(TAB_TITLES[tab])])),
     [m, tabs],
   );
-  const expandedTabTitles = useMemo(() => ({ pullRequests: gt("Pull requests") }), [gt]);
+  const expandedTabTitles = useMemo(() => ({ pullRequests: gt`Pull requests` }), [gt]);
   const { containerColor, indicatorColor, selectedColor, unselectedColor } =
     androidWorkspaceNavigationColors(colors, rail, floating);
   const selectedTab = selectedNavigationTab(
@@ -147,7 +147,7 @@ export function AndroidWorkspaceNavigation(props: {
         tabs={tabs}
         tabTitles={tabTitles}
         expandedTabTitles={expandedTabTitles}
-        newThreadTitle={gt("New thread")}
+        newThreadTitle={gt`New thread`}
         selectedTab={selectedTab}
         dark={themeAppearance === "dark"}
         textScale={scale}
@@ -169,7 +169,13 @@ export function AndroidWorkspaceNavigation(props: {
           // The provider renders inside the root stack's layout, so the container's root state is
           // that stack's current state.
           const rootState = rootNavigationRef.getRootState();
-          if (root && rootState) {
+          // Between list tabs over Home alone the reset changes nothing, but its new state object
+          // still re-renders every screen that reads focus.
+          const alreadyHome =
+            tab !== "settings" &&
+            rootState?.routes.length === 1 &&
+            rootState.routes[0]?.name === "Home";
+          if (root && rootState && !alreadyHome) {
             navigation.dispatch({
               ...CommonActions.reset(
                 androidWorkspaceTabNavigationState(rootState, tab, layout.usesSplitView),

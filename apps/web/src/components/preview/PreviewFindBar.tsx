@@ -84,12 +84,12 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
   const navigationDisabled = !result || result.matches === 0;
 
   return (
-    <div className="absolute top-3 right-3 z-40 w-[min(22rem,calc(100%-1.5rem))] transition-[opacity,translate] duration-200 ease-(--ease-spring-gentle) starting:-translate-y-1.5 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-y-0">
+    <div className="pointer-events-auto absolute top-3 right-3 z-40 w-[min(22rem,calc(100%-1.5rem))] transition-[opacity,translate] duration-200 ease-(--ease-spring-gentle) starting:-translate-y-1.5 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-y-0">
       <InputGroup
         variant="popover"
         size="lg"
         role="search"
-        aria-label={gt("Find in page")}
+        aria-label={gt`Find in page`}
         className="w-full"
       >
         <InputGroupInput
@@ -97,8 +97,8 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
           type="search"
           size="sm"
           value={query}
-          aria-label={gt("Find in page")}
-          placeholder={gt("Find in page")}
+          aria-label={gt`Find in page`}
+          placeholder={gt`Find in page`}
           maxLength={200}
           spellCheck={false}
           autoComplete="off"
@@ -121,7 +121,7 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Previous match")}
+                  aria-label={gt`Previous match`}
                   disabled={navigationDisabled}
                   onClick={() => step(false)}
                 />
@@ -131,7 +131,7 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
             </TooltipTrigger>
             <TooltipPopup side="bottom">
               <span className="inline-flex items-center gap-1.5">
-                {gt("Previous match")}
+                {gt`Previous match`}
                 <Kbd>⇧↵</Kbd>
               </span>
             </TooltipPopup>
@@ -142,7 +142,7 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Next match")}
+                  aria-label={gt`Next match`}
                   disabled={navigationDisabled}
                   onClick={() => step(true)}
                 />
@@ -152,7 +152,7 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
             </TooltipTrigger>
             <TooltipPopup side="bottom">
               <span className="inline-flex items-center gap-1.5">
-                {gt("Next match")}
+                {gt`Next match`}
                 <Kbd>↵</Kbd>
               </span>
             </TooltipPopup>
@@ -163,7 +163,7 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={gt("Close find")}
+                  aria-label={gt`Close find`}
                   onClick={onClose}
                 />
               }
@@ -172,7 +172,7 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
             </TooltipTrigger>
             <TooltipPopup side="bottom">
               <span className="inline-flex items-center gap-1.5">
-                {gt("Close find")}
+                {gt`Close find`}
                 <Kbd>Esc</Kbd>
               </span>
             </TooltipPopup>

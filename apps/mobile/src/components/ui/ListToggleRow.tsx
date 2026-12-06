@@ -29,8 +29,8 @@ export function ListToggleRow(
   };
   const isMixed = props.value === null;
   const mixedAccessibilityLabel = picked
-    ? gt("Set {label} off for selected environments", { label: props.label })
-    : gt("Set {label} on for selected environments", { label: props.label });
+    ? gt`Set ${{ label: props.label }} off for selected environments`
+    : gt`Set ${{ label: props.label }} on for selected environments`;
   const handleRowPress = () => {
     if (disabled) return;
     void Haptics.selectionAsync().catch(() => undefined);

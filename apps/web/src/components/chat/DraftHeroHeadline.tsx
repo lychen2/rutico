@@ -24,8 +24,14 @@ import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { moveDraftToProject } from "~/lib/moveDraftToProject";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { useScratchProject } from "~/hooks/useScratchProject";
+import { useClientSettings } from "~/hooks/useSettings";
 import { isTriagePrompt } from "@t3tools/shared/triagePrompt";
-import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  groupIconFallbacks,
+  pickableProjectGroups,
+  resolveProjectDisplayTitle,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
@@ -73,6 +79,7 @@ export function DraftHeroHeadline({
 }: DraftHeroHeadlineProps) {
   const gt = useGT();
   const projects = useProjects();
+  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   // A boolean, so typing in a draft does not re-render the hero.
@@ -134,6 +141,9 @@ export function DraftHeroHeadline({
             project.environmentId === activeProjectRef.environmentId &&
             project.id === activeProjectRef.projectId,
         ) ?? null);
+  const resolvedProjectTitle = activeProject
+    ? resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings)
+    : activeProjectTitle;
   const scratchTargetEnvironmentId = scratchEnvironmentId(activeProjectRef?.environmentId ?? null);
   const scratchWorkspaceRoot = scratchWorkspaceRootFor(scratchTargetEnvironmentId);
   const isScratchDraft =
@@ -144,7 +154,7 @@ export function DraftHeroHeadline({
   const pickerItems: readonly PickerItem[] = useOrderWhileOpen(
     [
       ...menuEntries.map(({ group }) => ({ value: group.projectKey, label: group.displayName })),
-      { value: ADD_PROJECT_VALUE, label: gt("Add project") },
+      { value: ADD_PROJECT_VALUE, label: gt`Add project` },
     ],
     (item) => item.value,
     pickerOpen,
@@ -177,7 +187,7 @@ export function DraftHeroHeadline({
     }
     pendingScratchRef.current = null;
     if (!moveDraftToProject(draftId, project)) {
-      void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
+      return openProjectDraft(scopeProjectRef(project.environmentId, project.id));
     }
   };
   const startScratch = async (): Promise<boolean> => {
@@ -192,7 +202,7 @@ export function DraftHeroHeadline({
       return false;
     }
     pendingScratchRef.current = null;
-    selectProject(project);
+    await selectProject(project);
     return true;
   };
 
@@ -223,7 +233,7 @@ export function DraftHeroHeadline({
         if (!entry || item.value === activeProjectKey) {
           return;
         }
-        selectProject(entry.targetProject);
+        void selectProject(entry.targetProject);
       }}
     >
       <Tooltip>
@@ -238,14 +248,12 @@ export function DraftHeroHeadline({
           }
         >
           <DraftProjectName
-            value={
-              isScratchDraft ? gt("No project") : (activeProjectTitle ?? gt("Choose a project"))
-            }
+            value={isScratchDraft ? gt`No project` : (resolvedProjectTitle ?? gt`Choose a project`)}
             singleLine
           />
         </TooltipTrigger>
-        {activeProjectTitle && !isScratchDraft ? (
-          <TooltipPopup side="top">{activeProjectTitle}</TooltipPopup>
+        {resolvedProjectTitle && !isScratchDraft ? (
+          <TooltipPopup side="top">{resolvedProjectTitle}</TooltipPopup>
         ) : null}
       </Tooltip>
       <ComboboxPopup
@@ -254,8 +262,8 @@ export function DraftHeroHeadline({
         render={<TooltipScrollDismissArea holdPositionOnExit />}
       >
         <ComboboxSearchInput
-          aria-label={gt("Search projects")}
-          placeholder={gt("Search projects...")}
+          aria-label={gt`Search projects`}
+          placeholder={gt`Search projects...`}
           value={pickerQuery}
           onChange={(event) => setPickerQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -280,7 +288,11 @@ export function DraftHeroHeadline({
                 {item.value === ADD_PROJECT_VALUE ? (
                   <FolderPlusIcon className="size-4 shrink-0" />
                 ) : entry ? (
-                  <ProjectFavicon project={entry.group} className="size-4 shrink-0" />
+                  <ProjectFavicon
+                    project={entry.group}
+                    fallbackProjects={groupIconFallbacks(entry.group.memberProjects, entry.group)}
+                    className="size-4 shrink-0"
+                  />
                 ) : null}
                 <SharedTooltipTrigger
                   render={<span className="min-w-0 flex-1 text-sm" />}
@@ -315,7 +327,7 @@ export function DraftHeroHeadline({
       onClick={openAddProject}
       className="pointer-events-auto inline min-w-0 max-w-full cursor-pointer border-muted-foreground/35 border-b border-dotted text-muted-foreground/60 transition-colors hover:border-muted-foreground/60 hover:text-muted-foreground/80 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <DraftProjectName value={activeProjectTitle ?? gt("Add a project")} singleLine />
+      <DraftProjectName value={resolvedProjectTitle ?? gt`Add a project`} singleLine />
     </button>
   );
 
@@ -363,7 +375,7 @@ export function DraftHeroHeadline({
     >
       {hasResolvedProject && !isScratchDraft ? (
         <div className="t3-draft-hero-title w-full">
-          <DraftHeroProjectHeading projectName={activeProjectTitle ?? gt("Choose a project")}>
+          <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
             {projectSelector}
           </DraftHeroProjectHeading>
         </div>
@@ -425,70 +437,54 @@ export function DraftHeroStarterPills({
           {
             id: "review",
             icon: FileDiffIcon,
-            label: activeBranch
-              ? gt("Review {branch}", { branch: activeBranch })
-              : gt("Review changes"),
+            label: activeBranch ? gt`Review ${{ branch: activeBranch }}` : gt`Review changes`,
             prompt: activeBranch
-              ? gt(
-                  "Review the current changes on {branch} and flag any bugs, regressions, or missing edge cases.",
-                  { branch: activeBranch },
-                )
-              : gt(
-                  "Review the current working tree changes and flag any bugs, regressions, or missing edge cases.",
-                ),
+              ? gt`Review the current changes on ${{ branch: activeBranch }} and flag any bugs, regressions, or missing edge cases.`
+              : gt`Review the current working tree changes and flag any bugs, regressions, or missing edge cases.`,
           },
           {
             id: "explain",
             icon: CompassIcon,
-            label: gt("Explain architecture"),
-            prompt: gt(
-              "Walk me through the architecture of {project} and point out where the core logic lives.",
-              { project: activeProjectTitle },
-            ),
+            label: gt`Explain architecture`,
+            prompt: gt`Walk me through the architecture of ${{ project: activeProjectTitle }} and point out where the core logic lives.`,
           },
           {
             id: "tests",
             icon: BugIcon,
-            label: gt("Fix failing tests"),
-            prompt: gt(
-              "Run the relevant tests, diagnose any failures, and propose a minimal verified fix.",
-            ),
+            label: gt`Fix failing tests`,
+            prompt: gt`Run the relevant tests, diagnose any failures, and propose a minimal verified fix.`,
           },
           {
             id: "plan",
             icon: ListChecksIcon,
-            label: gt("Plan a feature"),
-            prompt: gt(
-              "Help me design a concise implementation plan and check trade-offs before editing code.",
-            ),
+            label: gt`Plan a feature`,
+            prompt: gt`Help me design a concise implementation plan and check trade-offs before editing code.`,
           },
         ]
       : [
           {
             id: "explore",
             icon: CompassIcon,
-            label: gt("Explore codebase"),
-            prompt: gt("Map out the workspace structure and summarize the key entry points."),
+            label: gt`Explore codebase`,
+            prompt: gt`Map out the workspace structure and summarize the key entry points.`,
           },
           {
             id: "debug",
             icon: BugIcon,
-            label: gt("Debug an issue"),
-            prompt: gt(
-              "Help me trace the root cause of a bug and verify the fix with a regression test.",
-            ),
+            label: gt`Debug an issue`,
+            prompt: gt`Help me trace the root cause of a bug and verify the fix with a regression test.`,
           },
           {
             id: "script",
             icon: TerminalIcon,
-            label: gt("Automate a task"),
-            prompt: gt("Write a clean, reusable script to automate a repetitive workflow task."),
+            label: gt`Automate a task`,
+            prompt: gt`Write a clean, reusable script to automate a repetitive workflow task.`,
           },
           {
             id: "plan",
             icon: ListChecksIcon,
-            label: gt("Plan a task"),
-            prompt: gt("Break down my goal into clear, ordered implementation steps."),
+            label: gt`Plan a task`,
+            prompt: gt`Break down my goal into clear, ordered implementation steps.`,
           },
         ];
 
@@ -521,7 +517,7 @@ export function DraftHeroStarterPills({
       <button
         type="button"
         data-draft-starter-dismiss="true"
-        aria-label={gt("Hide suggestions")}
+        aria-label={gt`Hide suggestions`}
         onClick={() => setDismissedDraftId(draftId)}
         className="pointer-events-auto inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-[background-color,color,transform] duration-150 ease-out hover:bg-accent/70 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:scale-95 motion-reduce:transition-none"
       >

@@ -105,9 +105,9 @@ export const ModelListRow = memo(function ModelListRow(props: {
         {props.showNewBadge ? (
           <span
             className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
-            aria-label={gt("New model")}
+            aria-label={gt`New model`}
           >
-            {gt("New", { $context: "badge on a newly added model" })}
+            {gt({ context: "badge on a newly added model" })`New`}
           </span>
         ) : null}
         {props.unavailable ? (
@@ -133,7 +133,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
                 event.stopPropagation();
               }}
               disabled={Boolean(props.disabledReason)}
-              aria-label={props.isFavorite ? gt("Remove from favorites") : gt("Add to favorites")}
+              aria-label={props.isFavorite ? gt`Remove from favorites` : gt`Add to favorites`}
             >
               <StarIcon
                 ref={starRef}
@@ -146,12 +146,12 @@ export const ModelListRow = memo(function ModelListRow(props: {
               />
             </Button>
           }
-          label={props.isFavorite ? gt("Remove from favorites") : gt("Add to favorites")}
+          label={props.isFavorite ? gt`Remove from favorites` : gt`Add to favorites`}
           align="center"
         />
         {props.tierCount >= 2 || props.remainingQuota !== null ? (
           <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-2xs leading-snug text-muted-foreground tabular-nums">
-            {props.tierCount >= 2 ? gt("{count} levels", { count: props.tierCount }) : null}
+            {props.tierCount >= 2 ? gt`${{ count: props.tierCount }} levels` : null}
             {props.tierCount >= 2 && props.remainingQuota !== null ? (
               <span aria-hidden="true">·</span>
             ) : null}
@@ -172,7 +172,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
                   />
                 </span>
                 <span className={props.remainingQuota < 15 ? "text-warning" : undefined}>
-                  {gt("{remaining}% left", { remaining: props.remainingQuota })}
+                  {gt`${{ remaining: props.remainingQuota }}% left`}
                 </span>
               </span>
             ) : null}

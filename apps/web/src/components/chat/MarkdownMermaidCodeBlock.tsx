@@ -124,17 +124,17 @@ export function MarkdownMermaidCodeBlock({
               captureCurrentHeight();
               setShowCode(selected === "code");
             }}
-            aria-label={gt("Diagram view")}
+            aria-label={gt`Diagram view`}
           >
             <SharedTooltipTrigger
-              render={<ToggleGroupItem value="diagram" aria-label={gt("Show diagram")} />}
-              label={gt("Show diagram")}
+              render={<ToggleGroupItem value="diagram" aria-label={gt`Show diagram`} />}
+              label={gt`Show diagram`}
             >
               <WorkflowIcon className="size-3" />
             </SharedTooltipTrigger>
             <SharedTooltipTrigger
-              render={<ToggleGroupItem value="code" aria-label={gt("Show code")} />}
-              label={gt("Show code")}
+              render={<ToggleGroupItem value="code" aria-label={gt`Show code`} />}
+              label={gt`Show code`}
             >
               <CodeIcon className="size-3" />
             </SharedTooltipTrigger>

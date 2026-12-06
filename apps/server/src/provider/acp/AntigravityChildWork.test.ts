@@ -32,6 +32,35 @@ const read = (
     siblings: [],
   });
 
+const makeDetachedChildProfile = Effect.fn("test.makeDetachedChildProfile")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const profile = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-detached-transcript-" });
+  const brain = path.join(profile, "antigravity-acp", "brain");
+  const rootSubagents = path.join(brain, ROOT, ".system_generated", "subagents");
+  const child = path.join(brain, CHILD, ".system_generated");
+  const inbox = path.join(child, "messages");
+  const logs = path.join(child, "logs");
+  yield* fs.makeDirectory(rootSubagents, { recursive: true });
+  yield* fs.makeDirectory(inbox, { recursive: true });
+  yield* fs.makeDirectory(logs, { recursive: true });
+  yield* fs.writeFileString(
+    path.join(rootSubagents, `${CHILD}.json`),
+    JSON.stringify({ conversationId: CHILD, subagentDescriptor: { role: LAUNCH.role } }),
+  );
+  yield* fs.writeFileString(
+    path.join(inbox, "launch.json"),
+    JSON.stringify({
+      sender: ROOT,
+      content: LAUNCH.prompt,
+      sourceMetadata: {
+        tool: { conversationId: ROOT, toolCall: { id: "call_detached", name: "invoke_subagent" } },
+      },
+    }),
+  );
+  return { fs, path, profile, transcriptPath: path.join(logs, "transcript.jsonl") };
+});
+
 it.layer(NodeServices.layer)("AntigravityChildWork", (it) => {
   it.effect("parses flat and batched invoke_subagent launch inputs", () =>
     Effect.sync(() => {
@@ -195,6 +224,61 @@ it.layer(NodeServices.layer)("AntigravityChildWork", (it) => {
         },
       });
       expect(yield* read(profile, "call_11340266277043349041")).toEqual([]);
+    }),
+  );
+
+  it.effect("does not follow a child transcript symlink outside the profile", () =>
+    Effect.gen(function* () {
+      const { fs, path, profile, transcriptPath } = yield* makeDetachedChildProfile();
+      const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-outside-" });
+      const transcript = path.join(outside, "transcript.jsonl");
+      yield* fs.writeFileString(
+        transcript,
+        JSON.stringify({ step_index: 0, type: "GENERIC", content: "outside" }) + "\n",
+      );
+      yield* fs.symlink(transcript, transcriptPath);
+
+      const [child] = yield* read(profile, "call_detached");
+      expect(child?.conversationId).toBe(CHILD);
+      expect(child?.steps).toBeNull();
+    }),
+  );
+
+  it.effect("reads only complete lines from the bounded detached transcript tail", () =>
+    Effect.gen(function* () {
+      const { fs, profile, transcriptPath } = yield* makeDetachedChildProfile();
+      const filler = JSON.stringify({
+        step_index: 0,
+        type: "VIEW_FILE",
+        status: "DONE",
+        content: "x".repeat(10_000),
+      });
+      const lastLine =
+        JSON.stringify({ step_index: 3, type: "GENERIC", content: "marker 4242 found" }) + "\n";
+      yield* fs.writeFileString(
+        transcriptPath,
+        `${Array(40).fill(filler).join("\n")}\n${lastLine}`,
+      );
+      const [child] = yield* read(profile, "call_detached");
+      expect(child?.truncated).toBe(true);
+      expect(child?.steps?.length).toBeLessThan(40);
+      expect(child?.steps?.at(-1)?.text).toBe("marker 4242 found");
+      expect(child?.steps?.[0]?.text?.length).toBeLessThanOrEqual(4_001);
+
+      const step = { step_index: 2, type: "VIEW_FILE", content: "" };
+      const remaining = 256 * 1024 - Buffer.byteLength(JSON.stringify(step) + "\n" + lastLine);
+      const firstLine = JSON.stringify({
+        ...step,
+        content: "é".repeat(Math.floor(remaining / 2)) + "x".repeat(remaining % 2),
+      });
+      yield* fs.writeFileString(transcriptPath, `${filler}\n${firstLine}\n${lastLine}`);
+      const [alignedChild] = yield* read(profile, "call_detached");
+      expect(alignedChild).toMatchObject({ truncated: true, steps: [{ index: 2 }, { index: 3 }] });
+
+      const paddedLine = firstLine.padEnd(firstLine.length + Buffer.byteLength(lastLine) + 1);
+      yield* fs.writeFileString(transcriptPath, filler + paddedLine);
+      const [undelimitedChild] = yield* read(profile, "call_detached");
+      expect(undelimitedChild).toMatchObject({ truncated: true, steps: [] });
     }),
   );
 

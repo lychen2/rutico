@@ -1,6 +1,7 @@
 import { useUiText } from "~/i18n/useUiText";
 
 import { formatPercent } from "@t3tools/shared/usageFormat";
+import { useMessages } from "gt-react";
 import type { ShareSegment } from "./UsageShareBar";
 export function UsageTypeRows({
   label,
@@ -14,6 +15,9 @@ export function UsageTypeRows({
   readonly hitRate?: number | null;
 }) {
   const uiText = useUiText();
+  const messages = useMessages();
+  const resolveLabel = (label: ShareSegment["label"]) =>
+    typeof label === "string" ? label : messages(label);
   const visible = rows.filter((r) => r.value > 0).toSorted((a, b) => b.value - a.value);
   const max = visible[0]?.value ?? 0;
   const total = visible.reduce((s, r) => s + r.value, 0);
@@ -25,7 +29,7 @@ export function UsageTypeRows({
           <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
             {visible.map((r, i) => (
               <span
-                key={r.label}
+                key={resolveLabel(r.label)}
                 className="usage-grow bg-primary"
                 style={{ width: `${(r.value / total) * 100}%`, opacity: 1 - i * 0.2 }}
               />
@@ -40,10 +44,10 @@ export function UsageTypeRows({
       ) : null}
       {visible.map((r, index) => (
         <div
-          key={r.label}
+          key={resolveLabel(r.label)}
           className="grid grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] items-center gap-x-2 gap-y-1 text-xs"
         >
-          <span>{r.label}</span>
+          <span>{resolveLabel(r.label)}</span>
           <div className="h-2 overflow-hidden rounded-full bg-muted">
             <div
               className="usage-grow h-full rounded-full bg-primary"

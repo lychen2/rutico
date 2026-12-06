@@ -1,12 +1,13 @@
 import { useUiText } from "~/i18n/useUiText";
 import { formatPercent } from "@t3tools/shared/usageFormat";
+import { useLocale, useMessages, type Msg } from "gt-react";
 import { useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export interface ShareSegment {
-  readonly label: string;
+  readonly label: string | Msg;
   readonly value: number;
   readonly color: string;
 }
@@ -23,6 +24,8 @@ export function UsageShareBar({
   readonly aside?: ReactNode;
 }) {
   const uiText = useUiText();
+  const m = useMessages();
+  const locale = useLocale();
   const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
   const visible = segments.filter((segment) => segment.value > 0);
   const total = visible.reduce((sum, segment) => sum + segment.value, 0);
@@ -37,7 +40,8 @@ export function UsageShareBar({
       {/* The legend below carries every figure; the bar's tooltips are pointer-only. */}
       <div aria-hidden className="flex h-2 gap-0.5">
         {visible.map((segment) => {
-          const segmentKey = uiText(segment.label);
+          const segmentKey =
+            typeof segment.label === "string" ? uiText(segment.label) : m(segment.label);
           const isHovered = hoveredLabel === segmentKey;
           const isDimmed = hoveredLabel !== null && !isHovered;
           return (
@@ -56,7 +60,8 @@ export function UsageShareBar({
               }
               label={
                 <>
-                  {segmentKey} · {format(segment.value)} · {formatPercent(segment.value / total)}
+                  {segmentKey} · {format(segment.value)} ·{" "}
+                  {formatPercent(segment.value / total, undefined, locale)}
                 </>
               }
             />
@@ -65,7 +70,8 @@ export function UsageShareBar({
       </div>
       <ul aria-label={label} className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {visible.map((segment) => {
-          const segmentKey = uiText(segment.label);
+          const segmentKey =
+            typeof segment.label === "string" ? uiText(segment.label) : m(segment.label);
           const isHovered = hoveredLabel === segmentKey;
           const isDimmed = hoveredLabel !== null && !isHovered;
           return (
@@ -87,7 +93,9 @@ export function UsageShareBar({
               />
               <span className="text-muted-foreground">{segmentKey}</span>{" "}
               <span className="text-foreground tabular-nums">{format(segment.value)}</span>
-              <span className="sr-only">, {formatPercent(segment.value / total)}</span>
+              <span className="sr-only">
+                , {formatPercent(segment.value / total, undefined, locale)}
+              </span>
             </li>
           );
         })}

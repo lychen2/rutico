@@ -23,7 +23,7 @@ function describeUnavailableInstance(
   const label = entry.displayName;
   // An unavailable instance (a driver this build lacks or the policy leaves out) says why instead.
   if ((!entry.enabled && entry.isAvailable) || entry.status === "disabled") {
-    return resolve(msg("{label}: Disabled in settings.", { label }));
+    return resolve(msg`${{ label }}: Disabled in settings.`);
   }
   if (entry.status === "ready" && entry.isAvailable) {
     return label;
@@ -32,18 +32,18 @@ function describeUnavailableInstance(
   if (message) {
     return resolve(
       entry.status === "error"
-        ? msg("{label}: Unavailable. {message}", { label, message })
+        ? msg`${{ label }}: Unavailable. ${{ message }}`
         : entry.status === "warning"
-          ? msg("{label}: Limited. {message}", { label, message })
-          : msg("{label}: Not ready. {message}", { label, message }),
+          ? msg`${{ label }}: Limited. ${{ message }}`
+          : msg`${{ label }}: Not ready. ${{ message }}`,
     );
   }
   return resolve(
     entry.status === "error"
-      ? msg("{label}: Unavailable.", { label })
+      ? msg`${{ label }}: Unavailable.`
       : entry.status === "warning"
-        ? msg("{label}: Limited.", { label })
-        : msg("{label}: Not ready.", { label }),
+        ? msg`${{ label }}: Limited.`
+        : msg`${{ label }}: Not ready.`,
   );
 }
 
@@ -53,6 +53,90 @@ const PROVIDER_ROW_CLASS_NAME =
   "relative isolate flex min-h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-md text-left text-xs text-muted-foreground transition-colors [--picker-provider-background:var(--popover)] enabled:hover:bg-accent enabled:hover:text-accent-foreground enabled:hover:[--picker-provider-background:var(--accent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-accent-foreground aria-pressed:[--picker-provider-background:var(--accent)] aria-pressed:after:absolute aria-pressed:after:inset-y-2 aria-pressed:after:end-0 aria-pressed:after:w-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-primary sm:justify-start sm:px-2";
 const HORIZONTAL_PROVIDER_ROW_CLASS_NAME =
   "relative isolate flex h-7 max-w-64 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors duration-120 [--picker-provider-background:var(--popover)] enabled:hover:bg-accent enabled:hover:text-accent-foreground enabled:hover:[--picker-provider-background:var(--accent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:[--picker-provider-background:var(--foreground)]";
+
+const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem({
+  entry,
+  instanceEntries,
+  selected,
+  horizontal,
+  rowClassName,
+  tooltipSide,
+  disabledInstanceIds,
+  selectableUnavailableInstanceIds,
+  getDisabledInstanceTooltip,
+  messageResolver,
+  onSelectInstance,
+}: {
+  entry: ProviderInstanceEntry;
+  instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  selected: boolean;
+  horizontal: boolean | undefined;
+  rowClassName: string;
+  tooltipSide: "top" | "left";
+  disabledInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
+  selectableUnavailableInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
+  getDisabledInstanceTooltip: ((entry: ProviderInstanceEntry) => string) | undefined;
+  messageResolver: MessageResolver;
+  onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
+}) {
+  const isUnavailable = !isProviderInstancePickerReady(entry);
+  const isContextDisabled = disabledInstanceIds?.has(entry.instanceId) ?? false;
+  const unavailableSelectionIsReachable =
+    selectableUnavailableInstanceIds?.has(entry.instanceId) ?? false;
+  const isDisabled = (isUnavailable && !unavailableSelectionIsReachable) || isContextDisabled;
+  const showInstanceBadge = shouldShowInstanceBadge(entry, instanceEntries);
+
+  const tooltip = isUnavailable
+    ? describeUnavailableInstance(entry, messageResolver)
+    : isContextDisabled
+      ? (getDisabledInstanceTooltip?.(entry) ?? entry.displayName)
+      : entry.displayName;
+
+  const button = (
+    <Toolbar.Button
+      className={cn(rowClassName, isDisabled && "cursor-not-allowed opacity-50")}
+      data-provider-accent-color={entry.accentColor}
+      onClick={() => !isDisabled && onSelectInstance(entry.instanceId)}
+      disabled={isDisabled}
+      focusableWhenDisabled={!isDisabled}
+      aria-pressed={selected}
+      type="button"
+      aria-label={isUnavailable || isContextDisabled ? tooltip : entry.displayName}
+    >
+      <ProviderInstanceIcon
+        driverKind={entry.driverKind}
+        displayName={entry.displayName}
+        accentColor={entry.accentColor}
+        acpRegistryAgentId={entry.acpRegistryAgentId}
+        acpRegistryIconUrl={entry.acpRegistryIconUrl}
+        showBadge={showInstanceBadge}
+        className={horizontal ? "z-30 size-5" : "z-30 size-6"}
+        iconClassName={horizontal ? "size-[17px]" : "size-5"}
+        indicatorBackground="var(--picker-provider-background)"
+        {...(entry.accentColor ? { badgeClassName: "h-3 min-w-3 px-0.5 text-5xs" } : {})}
+      />
+      <span className={horizontal ? "min-w-0 truncate" : "hidden min-w-0 truncate sm:block"}>
+        {entry.displayName}
+      </span>
+    </Toolbar.Button>
+  );
+
+  const trigger = isDisabled ? <span className="relative block w-full">{button}</span> : button;
+
+  return (
+    <div
+      className={cn("relative z-10", !horizontal && "w-full")}
+      data-model-picker-provider={entry.instanceId}
+    >
+      <Tooltip>
+        <TooltipTrigger render={trigger} />
+        <TooltipPopup side={tooltipSide} sideOffset={PICKER_TOOLTIP_SIDE_OFFSET} align="center">
+          {tooltip}
+        </TooltipPopup>
+      </Tooltip>
+    </div>
+  );
+});
 
 export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   selectedInstanceId: ProviderInstanceId | "favorites";
@@ -250,78 +334,22 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
             </>
           ) : null}
 
-          {props.instanceEntries.map((entry) => {
-            const isUnavailable = !isProviderInstancePickerReady(entry);
-            const isContextDisabled = props.disabledInstanceIds?.has(entry.instanceId) ?? false;
-            const unavailableSelectionIsReachable =
-              props.selectableUnavailableInstanceIds?.has(entry.instanceId) ?? false;
-            const isDisabled =
-              (isUnavailable && !unavailableSelectionIsReachable) || isContextDisabled;
-            const isSelected = props.selectedInstanceId === entry.instanceId;
-            const showInstanceBadge = shouldShowInstanceBadge(entry, props.instanceEntries);
-
-            const tooltip = isUnavailable
-              ? describeUnavailableInstance(entry, m)
-              : isContextDisabled
-                ? (props.getDisabledInstanceTooltip?.(entry) ?? entry.displayName)
-                : entry.displayName;
-
-            const button = (
-              <Toolbar.Button
-                className={cn(rowClassName, isDisabled && "cursor-not-allowed opacity-50")}
-                data-provider-accent-color={entry.accentColor}
-                onClick={() => !isDisabled && props.onSelectInstance(entry.instanceId)}
-                disabled={isDisabled}
-                focusableWhenDisabled={!isDisabled}
-                aria-pressed={isSelected}
-                type="button"
-                aria-label={isUnavailable || isContextDisabled ? tooltip : entry.displayName}
-              >
-                <ProviderInstanceIcon
-                  driverKind={entry.driverKind}
-                  displayName={entry.displayName}
-                  accentColor={entry.accentColor}
-                  acpRegistryAgentId={entry.acpRegistryAgentId}
-                  acpRegistryIconUrl={entry.acpRegistryIconUrl}
-                  showBadge={showInstanceBadge}
-                  className={horizontal ? "z-30 size-5" : "z-30 size-6"}
-                  iconClassName={horizontal ? "size-[17px]" : "size-5"}
-                  indicatorBackground="var(--picker-provider-background)"
-                  {...(entry.accentColor ? { badgeClassName: "h-3 min-w-3 px-0.5 text-5xs" } : {})}
-                />
-                <span
-                  className={horizontal ? "min-w-0 truncate" : "hidden min-w-0 truncate sm:block"}
-                >
-                  {entry.displayName}
-                </span>
-              </Toolbar.Button>
-            );
-
-            const trigger = isDisabled ? (
-              <span className="relative block w-full">{button}</span>
-            ) : (
-              button
-            );
-
-            return (
-              <div
-                key={entry.instanceId}
-                className={cn("relative z-10", !horizontal && "w-full")}
-                data-model-picker-provider={entry.instanceId}
-              >
-                <Tooltip>
-                  <TooltipTrigger render={trigger} />
-                  <TooltipPopup
-                    side={tooltipSide}
-                    sideOffset={PICKER_TOOLTIP_SIDE_OFFSET}
-                    align="center"
-                  >
-                    {tooltip}
-                  </TooltipPopup>
-                </Tooltip>
-              </div>
-            );
-          })}
+          {props.instanceEntries.map((entry) => (
+            <ModelPickerSidebarItem
+              key={entry.instanceId}
+              entry={entry}
+              instanceEntries={props.instanceEntries}
+              selected={props.selectedInstanceId === entry.instanceId}
+              horizontal={horizontal}
+              rowClassName={rowClassName}
+              tooltipSide={tooltipSide}
+              disabledInstanceIds={props.disabledInstanceIds}
+              selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}
+              getDisabledInstanceTooltip={props.getDisabledInstanceTooltip}
+              messageResolver={m}
+              onSelectInstance={props.onSelectInstance}
+            />
+          ))}
         </div>
       </div>
       {horizontal && scrollPosition !== "fit" ? (

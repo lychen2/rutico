@@ -9,7 +9,7 @@ import { useTheme } from "../../hooks/useTheme";
 import { useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
-import { useInitialOutputReady, type TurnItemSource } from "./timelineRowContext";
+import type { TurnItemSource } from "./timelineRowContext";
 
 const FOLLOW_SLACK_PX = 8;
 
@@ -26,7 +26,6 @@ export function useCommandOutputStreaming(environmentId: EnvironmentId): boolean
  * It subscribes only while mounted, so collapsed rows and other threads receive nothing.
  */
 export function CommandOutputPanel(props: {
-  readonly onInitialOutputReady?: (() => void) | undefined;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly itemId: TurnItemId;
@@ -39,7 +38,6 @@ export function CommandOutputPanel(props: {
       ? props.source(input)
       : orchestrationEnvironment.v2.commandOutput({ environmentId: props.environmentId, input }),
   );
-  useInitialOutputReady(data === null && !error, props.onInitialOutputReady);
   const scrollRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
   const [scrolledAway, setScrolledAway] = useState(false);
@@ -117,7 +115,7 @@ export function CommandOutputPanel(props: {
         <button
           type="button"
           data-command-jump-bottom="true"
-          aria-label={gt("Jump to bottom of output")}
+          aria-label={gt`Jump to bottom of output`}
           onClick={() => {
             const element = scrollRef.current;
             if (!element) return;
@@ -133,7 +131,7 @@ export function CommandOutputPanel(props: {
           className="absolute right-2 bottom-2 inline-flex cursor-pointer items-center gap-1 rounded-full border border-border/80 bg-card px-2 py-0.5 font-sans text-2xs font-medium text-foreground shadow-sm transition-[background-color,transform] duration-150 ease-out hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:scale-95 motion-reduce:transition-none"
         >
           <ArrowDownIcon aria-hidden="true" className="size-2.5" />
-          <span>{gt("Bottom")}</span>
+          <span>{gt`Bottom`}</span>
         </button>
       ) : null}
     </div>

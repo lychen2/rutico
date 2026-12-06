@@ -109,6 +109,7 @@ import { readEnvironmentScope } from "../state/session";
 import { terminalEnvironment } from "../state/terminal";
 import { useEnvironmentScope } from "../state/session";
 import { openTerminalLinkInPreview } from "./preview/openTerminalLinkInPreview";
+import { useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
 import { terminalInputWriter } from "./terminal/terminalInputWriter";
 import {
   nextTerminalDrawerDoubleClickHeight,
@@ -438,21 +439,27 @@ export function advanceBackgroundTerminalOutputCursor(
   return { cursor: update.cursor, hasLiveOutput };
 }
 
-function terminalSelectionLineRange(position: { start: { y: number }; end: { y: number } }): {
+/** Rows of a selection that hold text, from `rowsText` (one line per row): blank rows dragged over add only newlines. */
+export function terminalSelectionLineRange(
+  startRow: number,
+  rowsText: string,
+): {
   lineStart: number;
   lineEnd: number;
 } {
-  const lineStart = position.start.y + 1;
+  const lines = rowsText.replace(/\r\n/g, "\n").split("\n");
+  const first = lines.findIndex((line) => line.length > 0);
+  const last = lines.findLastIndex((line) => line.length > 0);
   return {
-    lineStart,
-    lineEnd: Math.max(lineStart, position.end.y + 1),
+    lineStart: startRow + 1 + Math.max(0, first),
+    lineEnd: startRow + 1 + Math.max(0, last),
   };
 }
 
 function readTerminalSelectionAction(
   activeTerminal: Pick<
     GhosttyTerminalSurface,
-    "hasSelection" | "getSelection" | "getSelectionPosition"
+    "hasSelection" | "getSelection" | "getSelectionPosition" | "getSelectionRows"
   > | null,
   terminalId: string,
   terminalLabel: string,
@@ -469,7 +476,10 @@ function readTerminalSelectionAction(
   if (!selectionPosition || normalizedText.length === 0) {
     return null;
   }
-  const { lineStart, lineEnd } = terminalSelectionLineRange(selectionPosition);
+  const { lineStart, lineEnd } = terminalSelectionLineRange(
+    selectionPosition.start.y,
+    activeTerminal.getSelectionRows(),
+  );
   return {
     clipboardText: selectionText,
     selection: {
@@ -496,9 +506,9 @@ function terminalSelectionMenuItems(options?: {
     ...(options?.canAddToChat === false
       ? []
       : ([
-          { id: "add-to-chat", label: m(msg("Add to chat")) },
+          { id: "add-to-chat", label: m(msg`Add to chat`) },
         ] satisfies ContextMenuItem<"add-to-chat">[])),
-    { id: "copy", label: m(msg("Copy")) },
+    { id: "copy", label: m(msg`Copy`) },
   ];
 }
 
@@ -513,9 +523,9 @@ function terminalContextMenuItems(options: {
       ...item,
       disabled: !hasSelection,
     })),
-    { id: "paste", label: m(msg("Paste")), ...(options.readOnly ? { disabled: true } : {}) },
-    { id: "select-all", label: m(msg("Select all", { $context: "select all terminal text" })) },
-    { id: "scroll-to-bottom", label: m(msg("Jump to latest")) },
+    { id: "paste", label: m(msg`Paste`), ...(options.readOnly ? { disabled: true } : {}) },
+    { id: "select-all", label: m(msg({ context: "select all terminal text" })`Select all`) },
+    { id: "scroll-to-bottom", label: m(msg`Jump to latest`) },
   ];
 }
 
@@ -536,7 +546,7 @@ function writableSessionGeneration(
 
 export function shouldHandleTerminalExit(
   current: TerminalSessionState["status"],
-  synchronized: TerminalSessionState["status"],
+  synchronized: TerminalSessionState["status"] | null,
   alreadyHandled: boolean,
   version: number,
 ): boolean {
@@ -782,7 +792,8 @@ function TerminalSessionViewport({
     }
   });
   const outputCursorRef = useRef<TerminalOutputCursor>(INITIAL_TERMINAL_OUTPUT_CURSOR);
-  const synchronizedStatusRef = useRef<TerminalSessionState["status"]>("closed");
+  // Null until a surface sees its first session, so one already closed while loading still closes.
+  const synchronizedStatusRef = useRef<TerminalSessionState["status"] | null>(null);
   const synchronizeTerminalStatus = useEffectEvent(
     (terminal: GhosttyTerminalSurface, status: TerminalSessionState["status"], version: number) => {
       const synchronized = synchronizedStatusRef.current;
@@ -794,7 +805,7 @@ function TerminalSessionViewport({
         hasHandledExitRef.current = true;
         writeSystemMessage(
           terminal,
-          status === "closed" ? m(msg("Terminal closed")) : m(msg("Process exited")),
+          status === "closed" ? m(msg`Terminal closed`) : m(msg`Process exited`),
         );
         window.setTimeout(() => {
           if (hasHandledExitRef.current) {
@@ -805,6 +816,8 @@ function TerminalSessionViewport({
       if (version > 0) synchronizedStatusRef.current = status;
     },
   );
+  const openInSystemBrowser = useOpenInSystemBrowser(environmentId);
+  const openLinkInSystemBrowser = useEffectEvent((url: string) => openInSystemBrowser(url));
   const openLinkInPreview = useEffectEvent(
     (url: string, forceBrowser: boolean, fallbackToBrowser: () => void) =>
       openTerminalLinkInPreview({ url, threadRef, openPreview, fallbackToBrowser, forceBrowser }),
@@ -862,8 +875,8 @@ function TerminalSessionViewport({
         theme: terminalThemeFromApp(mount),
         font: terminalFontOptions(setupFont.family, setupFont.size),
         onData: (data) => handleData(data),
-        onBinary: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "binary"),
-        onReply: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "reply"),
+        onBinary: (data) => void sendTerminalInput(data, m(msg`Terminal write failed`), "binary"),
+        onReply: (data) => void sendTerminalInput(data, m(msg`Terminal write failed`), "reply"),
         onResize: (cols, rows) => void resizeTerminal(cols, rows),
         onSelectionChange: () => syncSelectionPill(),
         beforeKey: (event) => handleBeforeKey(event),
@@ -923,7 +936,7 @@ function TerminalSessionViewport({
       }
       outputCursorRef.current = initialOutput.cursor;
       if (latestSession.error !== null) writeSystemMessage(terminal, latestSession.error);
-      synchronizedStatusRef.current = "closed";
+      synchronizedStatusRef.current = null;
       synchronizeTerminalStatus(terminal, latestSession.status, latestSession.version);
       // Read and subscribe in one synchronous step so no output lands between them.
       let previousSession = latestSession;
@@ -1028,14 +1041,12 @@ function TerminalSessionViewport({
         try {
           await writeTextToClipboard(text, {
             target: "terminal selection",
-            unavailableMessage: msg(
-              "Clipboard API is unavailable while copying terminal selection.",
-            ),
-            failureMessage: msg("Failed to copy terminal selection to the clipboard."),
+            unavailableMessage: msg`Clipboard API is unavailable while copying terminal selection.`,
+            failureMessage: msg`Failed to copy terminal selection to the clipboard.`,
           });
           triggerClipboardFeedback("copied");
         } catch (error) {
-          reportIfCurrent(requestId, error, m(msg("Unable to copy terminal selection")));
+          reportIfCurrent(requestId, error, m(msg`Unable to copy terminal selection`));
         }
         focusIfCurrent(requestId);
       };
@@ -1050,15 +1061,13 @@ function TerminalSessionViewport({
             () =>
               readTextFromClipboard({
                 target: "terminal input",
-                unavailableMessage: msg(
-                  "Clipboard API is unavailable while reading terminal input.",
-                ),
-                failureMessage: msg("Failed to read terminal input from the clipboard."),
+                unavailableMessage: msg`Clipboard API is unavailable while reading terminal input.`,
+                failureMessage: msg`Failed to read terminal input from the clipboard.`,
               }),
             () => requestId === selectionActionRequestIdRef.current,
           );
         } catch (error) {
-          reportIfCurrent(requestId, error, m(msg("Unable to read the clipboard")));
+          reportIfCurrent(requestId, error, m(msg`Unable to read the clipboard`));
           return;
         }
         focusIfCurrent(requestId);
@@ -1083,7 +1092,7 @@ function TerminalSessionViewport({
             contextMenuSourceOf(event),
           );
         } catch (error) {
-          reportIfCurrent(requestId, error, m(msg("Unable to open the terminal context menu")));
+          reportIfCurrent(requestId, error, m(msg`Unable to open the terminal context menu`));
           focusIfCurrent(requestId);
           return;
         }
@@ -1151,7 +1160,7 @@ function TerminalSessionViewport({
         };
         return writeInput(
           data,
-          async (chunk, framing) => {
+          async (chunk, framing, cancelled) => {
             if (terminalRef.current !== terminal) return "not-dispatched";
             const currentSession = appAtomRegistry.get(terminalSessionAtom);
             if (
@@ -1170,7 +1179,11 @@ function TerminalSessionViewport({
             if (result._tag === "Success") return true;
             const error = squashAtomCommandFailure(result);
             if (isTerminalProcessChanged(error)) return "not-dispatched";
-            if (terminalRef.current === terminal && !isAtomCommandInterrupted(result)) {
+            if (
+              terminalRef.current === terminal &&
+              !isAtomCommandInterrupted(result) &&
+              !cancelled?.()
+            ) {
               report(thrownErrorMessage(error, m) ?? fallbackError);
             }
             return false;
@@ -1219,18 +1232,17 @@ function TerminalSessionViewport({
             const error = squashAtomCommandFailure(result);
             if (isTerminalProcessChanged(error)) return true;
             if (!isAtomCommandInterrupted(result)) {
-              report(thrownErrorMessage(error, m) ?? m(msg("Failed to close interrupted paste")));
+              report(thrownErrorMessage(error, m) ?? m(msg`Failed to close interrupted paste`));
             }
             return false;
           },
-          () =>
-            report(m(msg("Terminal paste interrupted. Paste again when the terminal is ready."))),
+          () => report(m(msg`Terminal paste interrupted. Paste again when the terminal is ready.`)),
         );
       };
 
       function handleBeforeKey(event: KeyboardEvent): boolean {
         const currentKeybindings = readKeybindings();
-        const options = { context: { terminalFocus: true, terminalOpen: true } };
+        const options = { context: { ...readThreadShortcutContext(), terminalFocus: true } };
         if (preventTerminalCloseShortcut(event, currentKeybindings)) {
           return false;
         }
@@ -1242,9 +1254,7 @@ function TerminalSessionViewport({
           isTerminalCycleShortcut(event, currentKeybindings, options) ||
           isDiffToggleShortcut(event, currentKeybindings, options) ||
           // Match Sidebar's context, or a key it will reject skips the shell.
-          isThreadNavigationShortcut(event, currentKeybindings, {
-            context: { ...readThreadShortcutContext(), terminalFocus: true },
-          })
+          isThreadNavigationShortcut(event, currentKeybindings, options)
         ) {
           return false;
         }
@@ -1256,7 +1266,7 @@ function TerminalSessionViewport({
         if (navigationData !== null) {
           event.preventDefault();
           event.stopPropagation();
-          void sendTerminalInput(navigationData, m(msg("Failed to move cursor")));
+          void sendTerminalInput(navigationData, m(msg`Failed to move cursor`));
           return false;
         }
 
@@ -1264,14 +1274,14 @@ function TerminalSessionViewport({
         if (deleteData !== null) {
           event.preventDefault();
           event.stopPropagation();
-          void sendTerminalInput(deleteData, m(msg("Failed to delete terminal input")));
+          void sendTerminalInput(deleteData, m(msg`Failed to delete terminal input`));
           return false;
         }
 
         if (!isTerminalClearShortcut(event)) return true;
         event.preventDefault();
         event.stopPropagation();
-        void sendTerminalInput("\u000c", m(msg("Failed to clear terminal")));
+        void sendTerminalInput("\u000c", m(msg`Failed to clear terminal`));
         return false;
       }
 
@@ -1287,15 +1297,15 @@ function TerminalSessionViewport({
           if (!localApi) {
             writeSystemMessage(
               latestTerminal,
-              m(msg("Opening links is unavailable in this browser.")),
+              m(msg`Opening links is unavailable in this browser.`),
             );
             return;
           }
           const fallbackToBrowser = () => {
-            void localApi.shell.openExternal(text).catch((error: unknown) => {
+            void openLinkInSystemBrowser(text).catch((error: unknown) => {
               writeSystemMessage(
                 latestTerminal,
-                thrownErrorMessage(error, m) ?? m(msg("Unable to open link")),
+                thrownErrorMessage(error, m) ?? m(msg`Unable to open link`),
               );
             });
           };
@@ -1308,8 +1318,8 @@ function TerminalSessionViewport({
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
-                  title: m(msg("Unable to open link")),
-                  description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+                  title: m(msg`Unable to open link`),
+                  description: thrownErrorMessage(error, m) ?? m(msg`An error occurred.`),
                 }),
               );
             },
@@ -1325,13 +1335,13 @@ function TerminalSessionViewport({
           const error = squashAtomCommandFailure(result);
           writeSystemMessage(
             latestTerminal,
-            thrownErrorMessage(error, m) ?? m(msg("Unable to open path")),
+            thrownErrorMessage(error, m) ?? m(msg`Unable to open path`),
           );
         })();
       }
 
       function handleData(data: string): void {
-        void sendTerminalInput(data, m(msg("Terminal write failed")));
+        void sendTerminalInput(data, m(msg`Terminal write failed`));
       }
 
       const themeObserver = new MutationObserver(() => {
@@ -1381,11 +1391,8 @@ function TerminalSessionViewport({
         setupTerminal?.dispose();
         setupTerminal = null;
         if (cancelled) return;
-        const message =
-          thrownErrorMessage(error, m) ?? m(msg("Unable to initialize libghostty-vt"));
-        mount.textContent = m(
-          msg("{message}. Close and reopen the terminal to retry.", { message }),
-        );
+        const message = thrownErrorMessage(error, m) ?? m(msg`Unable to initialize libghostty-vt`);
+        mount.textContent = m(msg`${{ message }}. Close and reopen the terminal to retry.`);
       });
 
     return () => {
@@ -1427,7 +1434,7 @@ function TerminalSessionViewport({
   };
   const isMac = typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
   const copyShortcutHint = isMac ? "⌘C" : "Ctrl+Shift+C";
-  const linkOpenHint = isMac ? gt("⌘+Click · Open") : gt("Ctrl+Click · Open");
+  const linkOpenHint = isMac ? gt`⌘+Click · Open` : gt`Ctrl+Click · Open`;
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-(--terminal-background)">
@@ -1435,7 +1442,7 @@ function TerminalSessionViewport({
       {visible && selectionPill ? (
         <div
           role="toolbar"
-          aria-label={gt("Terminal selection actions")}
+          aria-label={gt`Terminal selection actions`}
           className="terminal-selection-pill surface-optical-chrome surface-elevated-rim absolute z-20 flex items-center gap-1 rounded-md px-1 py-0.5 text-2xs text-foreground"
           style={{ left: selectionPill.left, top: selectionPill.top }}
           onPointerDown={(event) => event.stopPropagation()}
@@ -1474,10 +1481,8 @@ function TerminalSessionViewport({
               setSelectionPill(null);
               void writeTextToClipboard(text, {
                 target: "terminal selection",
-                unavailableMessage: msg(
-                  "Clipboard API is unavailable while copying terminal selection.",
-                ),
-                failureMessage: msg("Failed to copy terminal selection to the clipboard."),
+                unavailableMessage: msg`Clipboard API is unavailable while copying terminal selection.`,
+                failureMessage: msg`Failed to copy terminal selection to the clipboard.`,
               })
                 .then(() => triggerClipboardFeedback("copied"))
                 .catch(() => {});
@@ -1516,7 +1521,7 @@ function TerminalSessionViewport({
             className="terminal-clipboard-pulse surface-optical-chrome surface-elevated-rim pointer-events-none absolute right-2.5 bottom-2.5 z-20 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium text-foreground"
           >
             <CheckIcon className="size-3 text-success" />
-            <span>{clipboardFeedback.kind === "copied" ? gt("Copied") : gt("Pasted")}</span>
+            <span>{clipboardFeedback.kind === "copied" ? gt`Copied` : gt`Pasted`}</span>
           </div>
         </>
       ) : null}
@@ -1774,7 +1779,7 @@ function TerminalSplitPanes({
                 : "border-l first:border-l-0",
               isActive ? "border-border" : "border-border/70",
             )}
-            onPointerDown={() => {
+            onPointerDownCapture={() => {
               if (!isActive) {
                 onActiveTerminalChange(terminalId);
               }
@@ -1784,7 +1789,7 @@ function TerminalSplitPanes({
               <div
                 role="separator"
                 aria-orientation={splitDirection === "vertical" ? "horizontal" : "vertical"}
-                aria-label={gt("Resize terminal split")}
+                aria-label={gt`Resize terminal split`}
                 className={cn(
                   "terminal-split-divider group/split-divider absolute z-20 touch-none",
                   splitDirection === "vertical"
@@ -1833,7 +1838,7 @@ function TerminalSplitPanes({
                 threadRef={threadRef}
                 threadId={threadId}
                 terminalId={terminalId}
-                terminalLabel={terminalLabelById.get(terminalId) ?? gt("Terminal")}
+                terminalLabel={terminalLabelById.get(terminalId) ?? gt`Terminal`}
                 cwd={terminalLaunchLocation.cwd}
                 {...(terminalLaunchLocation.worktreePath !== undefined
                   ? { worktreePath: terminalLaunchLocation.worktreePath }
@@ -1886,10 +1891,10 @@ function TerminalSidebarGroup({
   const terminalCount = terminalGroup.terminalIds.length;
   const isSplitGroup = terminalCount > 1;
   const groupLabel = !isSplitGroup
-    ? gt("Single", { $context: "terminal group with one terminal" })
+    ? gt({ context: "terminal group with one terminal" })`Single`
     : terminalGroup.splitDirection === "vertical"
-      ? gt("Stacked", { $context: "terminals split vertically" })
-      : gt("Side by side", { $context: "terminals split horizontally" });
+      ? gt({ context: "terminals split vertically" })`Stacked`
+      : gt({ context: "terminals split horizontally" })`Side by side`;
   const GroupIcon = !isSplitGroup
     ? Square
     : terminalGroup.splitDirection === "vertical"
@@ -1920,19 +1925,19 @@ function TerminalSidebarGroup({
           const isActive = terminalId === activeTerminalId;
           const isStreaming = streamingTerminalIds.has(terminalId);
           const isUnread = !isActive && unreadTerminalIds.has(terminalId);
-          const terminalLabel = terminalLabelById.get(terminalId) ?? gt("Terminal");
+          const terminalLabel = terminalLabelById.get(terminalId) ?? gt`Terminal`;
           const closeTerminalLabel =
             isActive && closeShortcutLabel
-              ? gt("Close {terminal} ({shortcut})", {
-                  terminal: terminalLabel,
-                  shortcut: closeShortcutLabel,
-                })
-              : gt("Close {terminal}", { terminal: terminalLabel });
+              ? gt`Close ${{ terminal: terminalLabel }} (${{ shortcut: closeShortcutLabel }})`
+              : gt`Close ${{ terminal: terminalLabel }}`;
           return (
             <div
               key={terminalId}
+              onClick={(event) => {
+                if (event.target === event.currentTarget) onActiveTerminalChange(terminalId);
+              }}
               className={cn(
-                "group/tab flex h-6 w-full items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs transition-colors duration-150 ease-out motion-reduce:transition-none",
+                "group/tab flex h-6 w-full cursor-pointer items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs transition-colors duration-150 ease-out motion-reduce:transition-none",
                 isActive
                   ? "bg-accent text-foreground"
                   : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -1951,19 +1956,19 @@ function TerminalSidebarGroup({
               )}
               <button
                 type="button"
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-left"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 self-stretch pr-2 text-left"
                 onClick={() => onActiveTerminalChange(terminalId)}
               >
                 <span className="min-w-0 flex-1 truncate">{terminalLabel}</span>
                 {isStreaming ? (
                   <span
                     ref={observeVisibleAnimation}
-                    aria-label={gt("Terminal active")}
+                    aria-label={gt`Terminal active`}
                     className="terminal-activity-pulse size-1.5 shrink-0 rounded-full bg-primary"
                   />
                 ) : isUnread ? (
                   <span
-                    aria-label={gt("Unread terminal output")}
+                    aria-label={gt`Unread terminal output`}
                     className="size-1.5 shrink-0 rounded-full bg-primary/65"
                   />
                 ) : null}
@@ -2050,7 +2055,7 @@ export default function ThreadTerminalDrawer({
   const messages = useMessages();
   const canReadTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalReadScope);
   const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
-  const terminalArea = workspaceAreaProps("terminal", 5, gt("Terminal"));
+  const terminalArea = workspaceAreaProps("terminal", 5, gt`Terminal`);
   const isPanel = mode === "panel";
   const [advancedTypography] = useLocalStorage(
     TYPOGRAPHY_ADVANCED_STORAGE_KEY,
@@ -2285,21 +2290,21 @@ export default function ThreadTerminalDrawer({
       ...(runtimeEnv ? { runtimeEnv } : {}),
     };
   const splitTerminalActionLabel = hasReachedSplitLimit
-    ? gt("Split Terminal Horizontally (max {max} per group)", { max: MAX_TERMINALS_PER_GROUP })
+    ? gt`Split Terminal Horizontally (max ${{ max: MAX_TERMINALS_PER_GROUP }} per group)`
     : splitShortcutLabel
-      ? gt("Split Terminal Horizontally ({shortcut})", { shortcut: splitShortcutLabel })
-      : gt("Split Terminal Horizontally");
+      ? gt`Split Terminal Horizontally (${{ shortcut: splitShortcutLabel }})`
+      : gt`Split Terminal Horizontally`;
   const splitTerminalVerticalActionLabel = hasReachedSplitLimit
-    ? gt("Split Terminal Vertically (max {max} per group)", { max: MAX_TERMINALS_PER_GROUP })
+    ? gt`Split Terminal Vertically (max ${{ max: MAX_TERMINALS_PER_GROUP }} per group)`
     : splitVerticalShortcutLabel
-      ? gt("Split Terminal Vertically ({shortcut})", { shortcut: splitVerticalShortcutLabel })
-      : gt("Split Terminal Vertically");
+      ? gt`Split Terminal Vertically (${{ shortcut: splitVerticalShortcutLabel }})`
+      : gt`Split Terminal Vertically`;
   const newTerminalActionLabel = newShortcutLabel
-    ? gt("New Terminal ({shortcut})", { shortcut: newShortcutLabel })
-    : gt("New Terminal");
+    ? gt`New Terminal (${{ shortcut: newShortcutLabel }})`
+    : gt`New Terminal`;
   const closeTerminalActionLabel = closeShortcutLabel
-    ? gt("Close Terminal ({shortcut})", { shortcut: closeShortcutLabel })
-    : gt("Close Terminal");
+    ? gt`Close Terminal (${{ shortcut: closeShortcutLabel }})`
+    : gt`Close Terminal`;
   const onSplitTerminalAction = () => {
     if (!canOperateTerminal || hasReachedSplitLimit) return;
     onSplitTerminal();
@@ -2323,11 +2328,11 @@ export default function ThreadTerminalDrawer({
   };
 
   const detentLabels: Record<TerminalDrawerDetentKind, string> = {
-    compact: gt("Compact"),
-    balanced: gt("Balanced"),
-    tall: gt("Tall"),
+    compact: gt`Compact`,
+    balanced: gt`Balanced`,
+    tall: gt`Tall`,
   };
-  const releaseToCollapseLabel = gt("Release to collapse");
+  const releaseToCollapseLabel = gt`Release to collapse`;
 
   const updateResizeHud = (state: NonNullable<typeof resizeStateRef.current>) => {
     const hud = resizeHudRef.current;

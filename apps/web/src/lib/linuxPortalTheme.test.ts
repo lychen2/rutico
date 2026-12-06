@@ -3,7 +3,7 @@ import { converter, parse } from "culori/fn";
 import { describe, expect, it } from "vite-plus/test";
 
 import { applyAppearanceContrast, applyLinuxPortalContrast } from "../appearanceContrast";
-import { deriveLinuxPortalAccentPalette, getStandardPaintedThemeColors } from "../themePalette";
+import { deriveLinuxPortalAccentPalette, getStandardThemeColors } from "../themePalette";
 
 const toRgb = converter("rgb");
 
@@ -43,7 +43,7 @@ describe("deriveLinuxPortalAccentPalette", () => {
     "maintains WCAG AA (>= 4.5:1) contrast for $name in $appearance mode",
     ({ rgb, appearance }) => {
       const palette = deriveLinuxPortalAccentPalette(rgb, appearance);
-      const standard = getStandardPaintedThemeColors(appearance);
+      const standard = getStandardThemeColors(appearance);
 
       expect(contrastRatio(palette.accent, standard.canvas)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(palette.accentForeground, palette.accent)).toBeGreaterThanOrEqual(4.5);

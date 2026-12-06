@@ -3,8 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   LIVE_THOUGHT_TAIL_PREVIEW_MAX_LENGTH,
   LIVE_THOUGHT_TAIL_SOURCE_MAX_LENGTH,
-  THOUGHT_PREVIEW_MAX_LENGTH,
-  THOUGHT_PREVIEW_SOURCE_MAX_LENGTH,
   liveThoughtPreviewMarkdown,
   sliceLiveThoughtTailSource,
   sliceThoughtPreviewSource,
@@ -15,11 +13,11 @@ describe("thought preview prefix vs live tail slicing", () => {
   it("keeps historical thought preview slicing from the prefix at 8,192 / 2,048 chars", () => {
     const source = `PREFIX_HEAD ${"a".repeat(9_000)} TAIL_SENTINEL`;
     const prefix = sliceThoughtPreviewSource(source);
-    expect(prefix.length).toBe(THOUGHT_PREVIEW_SOURCE_MAX_LENGTH);
+    expect(prefix.length).toBe(8_192);
     expect(prefix).toContain("PREFIX_HEAD");
     expect(prefix).not.toContain("TAIL_SENTINEL");
     expect(thoughtPreviewMarkdown("Thought")).toEqual({
-      preview: { fallback: "Thought", maxLength: THOUGHT_PREVIEW_MAX_LENGTH },
+      preview: { fallback: "Thought", maxLength: 2_048 },
     });
   });
 

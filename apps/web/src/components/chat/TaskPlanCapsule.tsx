@@ -111,18 +111,18 @@ export function TaskPlanCapsule({ progress, onOpenFile, onDismissed }: TaskPlanC
     ? completedTitle(milestones.length, progress.durationMs, gt)
     : progress.liveIntent !== undefined
       ? liveFallback && completedFallbackOps > 0
-        ? `${progress.liveIntent} · ${gt("{count} calls completed", { count: completedFallbackOps })}`
+        ? `${progress.liveIntent} · ${gt`${{ count: completedFallbackOps }} calls completed`}`
         : progress.liveIntent
       : liveFallback && completedFallbackOps > 0 && current
-        ? `${current.name} · ${gt("{count} calls completed", { count: completedFallbackOps })}`
-        : (current?.name ?? gt("Task steps"));
+        ? `${current.name} · ${gt`${{ count: completedFallbackOps }} calls completed`}`
+        : (current?.name ?? gt`Task steps`);
   const pill =
     mode === "need"
-      ? gt("Needs confirmation")
+      ? gt`Needs confirmation`
       : mode === "blocked"
-        ? gt("Blocked")
+        ? gt`Blocked`
         : mode === "problem"
-          ? gt("Problem")
+          ? gt`Problem`
           : null;
 
   // The old title slides out while the new one slides in; one timer clears the old one.
@@ -225,7 +225,7 @@ export function TaskPlanCapsule({ progress, onOpenFile, onDismissed }: TaskPlanC
   return (
     <section
       ref={rootRef}
-      aria-label={gt("Task progress")}
+      aria-label={gt`Task progress`}
       className={styles["plan-capsule"]}
       data-plan-capsule={mode}
       data-mode={mode}
@@ -250,27 +250,24 @@ export function TaskPlanCapsule({ progress, onOpenFile, onDismissed }: TaskPlanC
               className={styles["plan-panel-body"]}
               role="region"
               inert={!open}
-              aria-label={liveFallback ? gt("Live execution") : gt("Task plan")}
+              aria-label={liveFallback ? gt`Live execution` : gt`Task plan`}
             >
               <div className={styles["plan-panel-head"]}>
                 {liveFallback ? (
                   <>
-                    <strong>{gt("Live execution")}</strong>
+                    <strong>{gt`Live execution`}</strong>
                     <span className={styles["plan-head-badge"]} data-tone="info">
-                      {gt("No multi-stage plan")}
+                      {gt`No multi-stage plan`}
                     </span>
                   </>
                 ) : (
                   <>
-                    <strong>{gt("Task plan")}</strong>
+                    <strong>{gt`Task plan`}</strong>
                     <span className={styles["plan-head-meta"]}>
-                      {gt("{done}/{total} stages", {
-                        done: finished,
-                        total: milestones.length,
-                      })}
+                      {gt`${{ done: finished }}/${{ total: milestones.length }} stages`}
                     </span>
                     <span className={styles["plan-head-badge"]} data-tone="ok">
-                      {gt("Click stage for details")}
+                      {gt`Click stage for details`}
                     </span>
                   </>
                 )}
@@ -280,7 +277,7 @@ export function TaskPlanCapsule({ progress, onOpenFile, onDismissed }: TaskPlanC
                   className={styles["plan-collapse-btn"]}
                   onClick={() => setOpen(false)}
                 >
-                  {gt("Collapse")}
+                  {gt`Collapse`}
                 </button>
                 <kbd className={styles["plan-esc-kbd"]}>esc</kbd>
               </div>
@@ -291,7 +288,7 @@ export function TaskPlanCapsule({ progress, onOpenFile, onDismissed }: TaskPlanC
                   openId={openStage}
                   onToggle={(id) => setOpenStage(openStage === id ? null : id)}
                   onOpenFile={onOpenFile}
-                  label={gt("Reported task steps")}
+                  label={gt`Reported task steps`}
                   liveFallback={liveFallback}
                 />
               </div>

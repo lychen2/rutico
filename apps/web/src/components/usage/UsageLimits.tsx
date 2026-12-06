@@ -24,6 +24,7 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   type LimitPace,
   paceOf,
@@ -155,16 +156,25 @@ function WindowBar({
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
 }) {
-  const uiText = useUiText();
+  const gt = useGT();
+  const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
   const [barRef, paceMark] = usePaceMark(timeLeft);
-  const resetsIn = formatResetsIn(window, now);
+  const resetsIn = formatResetsIn(window, now, m);
   const resetsAt = window.resetsAt
-    ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now)
+    ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
-  const summary = `${window.label}: ${remaining}% left${timeLeft === null ? "" : `, ${timeLeft}% of the window left`}${resetsIn ? `, ${resetsIn}` : ""}`;
+  const label = window.label;
+  const summary =
+    timeLeft === null
+      ? resetsIn
+        ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
+        : gt`${{ label }}: ${{ remaining }}% left`
+      : resetsIn
+        ? gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+        : gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left`;
 
   return (
     <SharedTooltipTrigger
@@ -178,24 +188,27 @@ function WindowBar({
         />
       }
       label={
-        <div className="flex flex-col gap-0.5">
-          <span className="text-foreground">
-            {remaining}
-            {uiText("% left")}
-            {timeLeft !== null ? uiText(" · {0}% of the window left", { "0": timeLeft }) : ""}
-          </span>
-          {timeLeft !== null ? (
-            <span className="text-muted-foreground">
-              {uiText("The line is where even spending would be.")}
+        <>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-foreground">
+              {timeLeft !== null
+                ? gt`${{ remaining }}% left · ${{ timeLeft }}% of the window left`
+                : gt`${{ remaining }}% left`}
             </span>
-          ) : null}
-          {resetsAt ? (
-            <span className="text-muted-foreground">
-              {uiText("Resets {time}", { time: resetsAt })}
-              {resetsIn ? ` · ${resetsIn}` : ""}
-            </span>
-          ) : null}
-        </div>
+            {timeLeft !== null ? (
+              <span className="text-muted-foreground">
+                <T>The line is where even spending would be.</T>
+              </span>
+            ) : null}
+            {resetsAt ? (
+              <span className="text-muted-foreground">
+                {resetsIn
+                  ? gt`Resets ${{ resetsAt }} · ${{ resetsIn }}`
+                  : gt`Resets ${{ resetsAt }}`}
+              </span>
+            ) : null}
+          </div>
+        </>
       }
     >
       {/* Clip both layers so the gap exposes even a translucent composer surface. */}
@@ -235,7 +248,8 @@ export function LimitWindows({
   readonly now: number;
   readonly compact?: boolean;
 }) {
-  const uiText = useUiText();
+  const gt = useGT();
+  const m = useMessages();
   const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
   return (
     <div
@@ -247,14 +261,13 @@ export function LimitWindows({
     >
       {windows.map((window) => {
         const pace = paceOf(window, now);
-        const resetsIn = formatResetsIn(window, now);
+        const resetsIn = formatResetsIn(window, now, m);
         return (
           <Fragment key={window.id}>
-            <span className={"flex min-w-0 items-center gap-2 text-xs"}>
-              <span className={"truncate text-muted-foreground"}>{window.label}</span>
-              <span className={"ms-auto shrink-0 font-medium text-foreground tabular-nums"}>
-                {remainingPercent(window)}
-                {uiText("% left")}
+            <span className="flex min-w-0 items-center gap-2 text-xs">
+              <span className="truncate text-muted-foreground">{window.label}</span>
+              <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
+                {gt`${{ remaining: remainingPercent(window) }}% left`}
               </span>
             </span>
             <WindowBar color={color} window={window} now={now} />
@@ -273,15 +286,16 @@ export function LimitWindows({
   );
 }
 
-const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string> = {
-  reset: "Reset applied. Your windows have cleared.",
-  nothingToReset: "Nothing to reset right now.",
-  noCredit: "No reset credit left.",
-  alreadyRedeemed: "That credit was already redeemed.",
+const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string | Msg> = {
+  reset: msg`Reset applied. Your windows have cleared.`,
+  nothingToReset: msg`Nothing to reset right now.`,
+  noCredit: msg`No reset credit left.`,
+  alreadyRedeemed: msg`That credit was already redeemed.`,
 };
 
 export function useResetCredit(environmentId: EnvironmentId, totalCredits?: number) {
   const text = useUiText();
+  const m = useMessages();
   const refresh = useAtomCommand(serverEnvironment.refreshProviders, { reportFailure: false });
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const consume = useAtomCommand(serverEnvironment.consumeResetCredit, { reportFailure: false });
@@ -314,7 +328,7 @@ export function useResetCredit(environmentId: EnvironmentId, totalCredits?: numb
           });
           setStatus(message);
           toastManager.add({ type: "success", title: message });
-        } else setStatus(text(OUTCOME_TEXT[result.value.outcome]));
+        } else setStatus(m(OUTCOME_TEXT[result.value.outcome]));
         if (result.value.warning)
           toastManager.add({
             type: "warning",
@@ -516,6 +530,7 @@ export function ResetCredits({
 }) {
   const { canManageProviders, choice, confirming, setConfirming, confirm, busy, status, redeem } =
     useResetCredit(environmentId, credits.availableCount);
+  const gt = useGT();
   const choices = resetCreditChoices(credits, input, now);
   if (credits.availableCount === 0 && status === null) return null;
   return (
@@ -530,7 +545,7 @@ export function ResetCredits({
               disabled={busy || !canManageProviders}
               onClick={() => confirm(choice)}
             >
-              {busy ? uiText("Using…") : choice.actionLabel}
+              {busy ? gt`Using…` : choice.actionLabel}
             </Button>
           ) : null}
         </div>

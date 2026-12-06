@@ -344,15 +344,13 @@ function FloatingBrowserPlayer(props: {
           accessibilityRole="button"
           accessibilityLabel={
             stashedEdge !== null
-              ? gt("Recall browser preview")
-              : gt("Open browser, {title}", {
-                  title: browserTabTitle(props.tab, resolveMessage),
-                })
+              ? gt`Recall browser preview`
+              : gt`Open browser, ${{ title: browserTabTitle(props.tab, resolveMessage) }}`
           }
           accessibilityHint={
             stashedEdge !== null
-              ? gt("Slides the floating browser preview back on screen")
-              : gt("Opens the browser tab full screen")
+              ? gt`Slides the floating browser preview back on screen`
+              : gt`Opens the browser tab full screen`
           }
           onPress={stashedEdge !== null ? recallFromStash : props.onOpen}
           className="flex-1"
@@ -379,7 +377,7 @@ function FloatingBrowserPlayer(props: {
         {stashedEdge !== null ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Recall browser preview")}
+            accessibilityLabel={gt`Recall browser preview`}
             onPress={recallFromStash}
             className="absolute inset-y-0 items-center justify-center bg-card-alt/90"
             style={{
@@ -397,7 +395,7 @@ function FloatingBrowserPlayer(props: {
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Close floating preview")}
+            accessibilityLabel={gt`Close floating preview`}
             hitSlop={8}
             onPress={() => {
               triggerSemanticHaptic("contextClick");

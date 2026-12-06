@@ -3,9 +3,14 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+import type { ThreadRowPermissions } from "../../state/thread-row-permissions";
+import { makeThreadShellFixture } from "../../test-fixtures";
+import type { ThreadListV2Layout, ThreadListV2ThreadListItem } from "../threads/threadListV2";
 
 interface CapturedPanConfig {
   readonly enabled?: boolean;
@@ -93,27 +98,6 @@ vi.mock("@legendapp/list/reanimated", () => ({
   },
 }));
 
-vi.mock("gt-react-native", () => ({
-  useGT: () => (text: string) => text,
-  useMessages: () => (message: unknown) =>
-    typeof message === "string" ? message : String(message),
-}));
-
-vi.mock("@effect/atom-react", () => ({
-  useAtomValue: () => ({
-    providersByEnvironmentId: new Map(),
-    machineByEnvironmentId: new Map(),
-    settlementEnvironmentIds: new Set(),
-    snoozeEnvironmentIds: new Set(),
-    snoozePresetsByEnvironmentId: new Map(),
-    pinningEnvironmentIds: new Set(),
-    autoSettleOptOutEnvironmentIds: new Set(),
-    pinReorderEnvironmentIds: new Set(),
-    activeReorderEnvironmentIds: new Set(),
-    titleRegenerationEnvironmentIds: new Set(),
-  }),
-}));
-
 vi.mock("../../components/ui/useBarInset", () => ({ useContentTopInset: () => 0 }));
 vi.mock("../../components/ui/Pane", () => ({ usePaneRole: () => "screen" }));
 vi.mock("../../components/ui/ScreenContent", () => ({
@@ -121,9 +105,6 @@ vi.mock("../../components/ui/ScreenContent", () => ({
 }));
 vi.mock("../../state/active-new-task", () => ({ useActiveNewTask: () => null }));
 vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
-vi.mock("../../components/ui/useAndroidControlSizing", () => ({
-  useAndroidControlSizing: () => ({ fabClearance: 72 }),
-}));
 vi.mock("../threads/threadListAnimations", () => ({ THREAD_LIST_ROW_LAYOUT: {} }));
 vi.mock("../../native/NativeScrollViewMarker", () => ({
   NativeScrollViewMarker: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
@@ -151,6 +132,7 @@ vi.mock("../../lib/mobileMotion", () => ({
   },
 }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
+  useAndroidFloatingTabs: () => false,
   useAppearancePreferences: () => ({
     themeVariables: { "--color-border": "#333", "--color-primary": "#3b82f6" },
   }),
@@ -174,40 +156,103 @@ vi.mock("../layout/workspace/workspace-list-insets", () => ({
 vi.mock("../../native/NativeWorkspaceColumns", () => ({
   useNativeWorkspaceColumnsSupported: () => false,
 }));
-vi.mock("../../state/queries", () => ({
-  useThreadSearch: () => ({ query: "", isPending: false, failed: false, matches: [] }),
-}));
 vi.mock("../threads/threadMessageJump", () => ({ requestThreadMessageJump: () => {} }));
 vi.mock("../threads/useThreadListSearchMatches", () => ({
-  useThreadListSearchMatches: () => new Map(),
-}));
-vi.mock("../threads/useThreadListV2", () => ({
-  useThreadListV2: ({ threads }: { threads: ReadonlyArray<EnvironmentThreadShell> }) => ({
-    layout: { settledCount: 0, hiddenSettledCount: 0 },
-    items: threads.map((thread) => ({
-      type: "v2-thread",
-      key: `${thread.environmentId}:${thread.id}`,
-      item: { thread, variant: "active", snoozed: false, pinned: false, wokeAt: null },
-      hasQueuedMessages: false,
-      timeLabel: "now",
-      showTrailingDivider: false,
-      canMoveUp: false,
-      canMoveDown: false,
-    })),
-    contentOnlyThreadKeys: new Set(),
-    olderSettledShelf: { loading: false, failed: false, retry: () => {} },
+  useThreadListSearchMatches: () => ({
+    search: { query: "", isPending: false, isSettled: true, failed: false, matches: [] },
+    searchMatches: new Map(),
+    projectTitleByKey: new Map(),
+    environmentLabelById: undefined,
   }),
 }));
+vi.mock("../../state/use-remote-environment-registry", () => ({
+  useSavedEnvironmentLabels: () => new Map<EnvironmentId, string>(),
+}));
+vi.mock("../../state/thread-row-permissions-atom", () => ({
+  threadRowPermissionsAtom: Atom.make<ReadonlyMap<EnvironmentId, ThreadRowPermissions>>(new Map()),
+}));
+vi.mock("../../state/olderSettledShelf", () => ({ showMoreOlderSettled: vi.fn() }));
+vi.mock("../../state/preferences", () => ({
+  mobilePreferencesAtom: Atom.make(AsyncResult.success({})),
+}));
+vi.mock("../threads/useThreadListV2", () => ({
+  useThreadListV2SnoozePresets: () => ({ locale: "en", presetsByEnvironment: new Map() }),
+  useThreadListProjectFolders: () => ({
+    projectFolders: null,
+    scopeByKey: new Map(),
+    preferredProjectKey: null,
+    toggleShowAll: () => {},
+    resolveNewThreadProject: () => undefined,
+  }),
+  useThreadListV2: ({ threads }: { threads: ReadonlyArray<EnvironmentThreadShell> }) => {
+    const layout: ThreadListV2Layout = {
+      items: threads.map((thread, index) => ({
+        thread,
+        variant: "card",
+        snoozed: false,
+        pinned: false,
+        wokeAt: null,
+        isLast: index === threads.length - 1,
+      })),
+      projectFolders: null,
+      hiddenSettledCount: 0,
+      listedSettledThreads: [],
+      workingCount: 0,
+      workingShelfHeaderIndex: null,
+      snoozedCount: 0,
+      snoozedShelfHeaderIndex: null,
+      settledCount: 0,
+      settledShelfHeaderIndex: null,
+      nextSnoozeWakeAt: null,
+      contentOnlyThreadKeys: new Set(),
+    };
+    const items: ThreadListV2ThreadListItem[] = layout.items.map((item) => ({
+      type: "v2-thread",
+      key: `${item.thread.environmentId}:${item.thread.id}`,
+      item,
+      hasQueuedMessages: false,
+      timeLabel: "now",
+      snoozeWakeLabelText: undefined,
+      snoozePresetMinute: undefined,
+      showTrailingDivider: !item.isLast,
+      reorderSupported: false,
+      canMoveUp: false,
+      canMoveDown: false,
+    }));
+    return {
+      layout,
+      items,
+      contentOnlyThreadKeys: layout.contentOnlyThreadKeys,
+      olderSettledShelf: { loading: false, failed: false, retry: () => {} },
+    };
+  },
+}));
 vi.mock("../threads/useSidebarRowThreadKey", () => ({ useSidebarRowThreadKey: () => null }));
-vi.mock("../threads/use-thread-list-now", () => ({ useThreadListNow: () => Date.now() }));
+vi.mock("../threads/use-thread-list-now", () => ({
+  useThreadListNow: () => "2026-01-01T00:00:00.000Z",
+}));
 vi.mock("../layout/workspace/useSearchScrollRestoration", () => ({
   useSearchScrollRestoration: () => {},
 }));
 vi.mock("../keyboard/threadKeyboardShortcuts", () => ({ useThreadJumpShortcuts: () => {} }));
-vi.mock("../../state/thread-order", () => ({ usePendingThreadOrder: () => [] }));
-vi.mock("../../state/presentation", () => ({ threadListEnvironmentsAtom: { _tag: "env" } }));
+vi.mock("../../state/thread-order", () => ({ usePendingThreadOrder: () => null }));
+vi.mock("../../state/presentation", () => ({
+  threadListEnvironmentsAtom: Atom.make({
+    providersByEnvironmentId: new Map(),
+    machineByEnvironmentId: new Map(),
+    settlementEnvironmentIds: new Set(),
+    snoozeEnvironmentIds: new Set(),
+    snoozePresetsByEnvironmentId: new Map(),
+    pinningEnvironmentIds: new Set(),
+    autoSettleOptOutEnvironmentIds: new Set(),
+    pinReorderEnvironmentIds: new Set(),
+    activeReorderEnvironmentIds: new Set(),
+    titleRegenerationEnvironmentIds: new Set(),
+  }),
+}));
 vi.mock("../../state/use-thread-outbox", () => ({ useQueuedThreadKeys: () => new Set() }));
 vi.mock("../threads/thread-list-v2-items", () => ({
+  renderThreadListV2ProjectFolderRow: () => null,
   ThreadListV2PendingRow: () => null,
   ThreadListV2Row: () => null,
   ThreadListV2SettledShelfHeader: () => null,
@@ -228,9 +273,12 @@ vi.mock("../threads/use-thread-list-v2-shelf-preferences", () => ({
     snoozedShelfExpanded: false,
     workingShelfEnabled: false,
     workingShelfExpanded: false,
+    boringSidebarEnabled: false,
+    collapsedProjectFolderKeys: new Set(),
     toggleSettledShelf: () => {},
     toggleSnoozedShelf: () => {},
     toggleWorkingShelf: () => {},
+    toggleProjectFolder: () => {},
   }),
 }));
 vi.mock("./swipe-row-activation", () => ({
@@ -249,13 +297,13 @@ vi.mock("./thread-swipe-actions", () => ({
     },
   }),
 }));
-vi.mock("./FabScrollContext", () => ({ useFabScroll: () => undefined }));
 vi.mock("./home-launch-splash", () => ({
   holdLaunchSplashForHomeRows: () => () => {},
   settleLaunchSplashHomeRows: () => {},
 }));
 vi.mock("../layout/workspace/WorkspaceTabsContext", () => ({
-  useWorkspaceTabs: () => null,
+  useWorkspaceTabControls: () => null,
+  useWorkspaceTabsSelector: () => undefined,
 }));
 vi.mock("./ThreadListFilters", () => ({ ThreadListFilters: () => null }));
 vi.mock("./home-empty-state", () => ({
@@ -275,19 +323,23 @@ function mountHomeScreen(onStartNewTask: () => void) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const environmentId = EnvironmentId.make("env-1");
   const projectId = ProjectId.make("proj-1");
-  const thread = {
+  const thread = makeThreadShellFixture({
     environmentId,
     id: ThreadId.make("thread-1"),
     projectId,
     title: "Implement feature",
     archivedAt: null,
-  } as unknown as EnvironmentThreadShell;
-  const project = {
+  });
+  const project: EnvironmentProject = {
     environmentId,
     id: projectId,
     title: "Acme",
     workspaceRoot: "/repo",
-  } as unknown as EnvironmentProject;
+    defaultModelSelection: null,
+    scripts: [],
+    createdAt: thread.createdAt,
+    updatedAt: thread.updatedAt,
+  };
 
   const container = document.createElement("div");
   document.body.append(container);
@@ -298,17 +350,24 @@ function mountHomeScreen(onStartNewTask: () => void) {
     root.render(
       <HomeScreen
         visible
+        noticeClearance={0}
         projects={[project]}
         threads={[thread]}
         pendingTasks={[]}
-        catalogState={
-          {
-            hasConnections: true,
-            environments: [],
-            isInitialLoading: false,
-          } as unknown as Parameters<typeof HomeScreen>[0]["catalogState"]
-        }
-        savedConnectionsById={{}}
+        catalogState={{
+          hasConnections: true,
+          hasReadyEnvironment: true,
+          hasConnectingEnvironment: false,
+          isLoadingConnections: false,
+          connectingEnvironments: [],
+          connectionState: "connected",
+          connectionError: null,
+          networkStatus: "online",
+          hasLoadedShellSnapshot: true,
+          hasPendingShellSnapshot: false,
+          hasSyncingConnectedEnvironment: false,
+          shellSnapshotError: null,
+        }}
         environments={[]}
         searchQuery=""
         selectedEnvironmentId={null}

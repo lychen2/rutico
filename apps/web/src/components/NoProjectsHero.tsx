@@ -19,7 +19,7 @@ import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
 export function NoProjectsHero() {
   const gt = useGT();
-  const contentArea = workspaceAreaProps("home", 1, gt("Home"));
+  const contentArea = workspaceAreaProps("home", 1, gt`Home`);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
   const scratchTargetEnvironmentId = scratchEnvironmentId(primaryEnvironmentId);
@@ -53,8 +53,8 @@ export function NoProjectsHero() {
                 <div className="t3-draft-hero-subtitle mt-1.5">
                   <EmptyDescription>
                     {scratchTargetEnvironmentId === null
-                      ? gt("Add a project to start your first thread.")
-                      : gt("Add a project, or start without one.")}
+                      ? gt`Add a project to start your first thread.`
+                      : gt`Add a project, or start without one.`}
                   </EmptyDescription>
                 </div>
                 <div className="t3-draft-hero-actions mt-6 flex flex-wrap justify-center gap-2">
@@ -75,7 +75,7 @@ export function NoProjectsHero() {
                 </div>
                 {commandPaletteShortcut ? (
                   <div className="t3-draft-hero-actions mt-5 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                    <span>{gt("Command palette")}</span>
+                    <span>{gt`Command palette`}</span>
                     <Kbd reactiveKey="Mod" variant="outline">
                       {commandPaletteShortcut}
                     </Kbd>

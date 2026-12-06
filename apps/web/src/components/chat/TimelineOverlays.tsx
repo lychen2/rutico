@@ -1,4 +1,4 @@
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { ChevronDownIcon, ImageIcon, PaperclipIcon } from "lucide-react";
 import type { Ref } from "react";
 
@@ -17,12 +17,8 @@ export function WorkspaceFileDropOverlay(props?: {
   const label =
     summary !== null && summary.total > 0
       ? allImages
-        ? gt("Drop to attach {count, plural, one {# image} other {# images}}", {
-            count: summary.imageCount,
-          })
-        : gt("Drop to attach {count, plural, one {# file} other {# files}}", {
-            count: summary.total,
-          })
+        ? gt`Drop to attach ${plural({ count: summary.imageCount }, { one: part`${{ count: summary.imageCount }} image`, other: part`${{ count: summary.imageCount }} images` })}`
+        : gt`Drop to attach ${plural({ count: summary.total }, { one: part`${{ count: summary.total }} file`, other: part`${{ count: summary.total }} files` })}`
       : null;
 
   return (
@@ -61,7 +57,7 @@ export function ScrollToEndButton(props: {
 }) {
   const gt = useGT();
   const capsuleText =
-    props.summary ?? (props.isWorking ? (props.liveStatus ?? gt("Thinking…")) : null);
+    props.summary ?? (props.isWorking ? (props.liveStatus ?? gt`Thinking…`) : null);
   const expanded = capsuleText !== null;
   const label = (
     <>

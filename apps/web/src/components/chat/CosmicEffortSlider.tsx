@@ -1,5 +1,5 @@
 // V17-B Fusion Core Overclock (聚变核心超频) renderer from T3 Stardust Kit, MIT; see LICENSE.
-import { useGT, useLocale } from "gt-react";
+import { part, plural, useGT, useLocale } from "gt-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
@@ -511,9 +511,7 @@ export function CosmicEffortSlider(props: {
             style={{ background: activeColor, boxShadow: `0 0 8px ${activeColor}` }}
           />
           <span className="truncate" data-cosmic-level-heading>
-            {activeOpt
-              ? gt("{control} · {level}", { control: props.label, level: levelLabel })
-              : props.label}
+            {activeOpt ? gt`${{ control: props.label }} · ${{ level: levelLabel }}` : props.label}
           </span>
         </b>
       </div>
@@ -522,7 +520,7 @@ export function CosmicEffortSlider(props: {
           {isZh ? REACTOR_STORY_ZH[storyKey] : storyKey}
         </span>
         <span className="shrink-0 tabular-nums" data-cosmic-stage>
-          {gt("{count, plural, one {# level} other {# levels}}", { count })}
+          {gt`${plural({ count }, { one: part`${{ count }} level`, other: part`${{ count }} levels` })}`}
         </span>
       </div>
 

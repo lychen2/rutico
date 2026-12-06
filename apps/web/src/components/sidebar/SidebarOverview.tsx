@@ -11,7 +11,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { msg, useGT, useMessages } from "gt-react";
+import { part, plural, msg, useGT, useMessages } from "gt-react";
 import {
   AlarmClockIcon,
   ArchiveIcon,
@@ -198,7 +198,7 @@ function OverviewProgress({ row }: { row: OverviewRow }) {
           style={{ transform: `scaleX(${progress.done / progress.total})` }}
         />
       </span>
-      <span className="shrink-0 tabular-nums">{gt("Tasks {done}/{total}", progress)}</span>
+      <span className="shrink-0 tabular-nums">{gt`Tasks ${{ done: progress.done }}/${{ total: progress.total }}`}</span>
       <span aria-hidden>·</span>
     </>
   );
@@ -347,7 +347,7 @@ function OverviewRowQuickActions({
       {handleStop ? (
         <OverviewActionIconButton
           actionKey="stop"
-          label={gt("Stop")}
+          label={gt`Stop`}
           icon={<SquareIcon className="size-3 fill-current" />}
           tone="stop"
           onClick={handleStop}
@@ -356,7 +356,7 @@ function OverviewRowQuickActions({
       {row.status === "failed" && dismissFailure ? (
         <OverviewActionIconButton
           actionKey="dismiss"
-          label={gt("Dismiss")}
+          label={gt`Dismiss`}
           icon={<XIcon className="size-3.5" />}
           onClick={dismissFailure}
         />
@@ -364,7 +364,7 @@ function OverviewRowQuickActions({
       {row.status === "unread" && handleSettle ? (
         <OverviewActionIconButton
           actionKey="settle"
-          label={gt("Settle")}
+          label={gt`Settle`}
           icon={<CheckIcon className="size-3.5" />}
           tone="done"
           onClick={handleSettle}
@@ -373,7 +373,7 @@ function OverviewRowQuickActions({
       {mode === "today" && row.status === "done" && handleUnsettle ? (
         <OverviewActionIconButton
           actionKey="unsettle"
-          label={gt("Un-settle")}
+          label={gt`Un-settle`}
           icon={<Undo2Icon className="size-3.5" />}
           onClick={handleUnsettle}
         />
@@ -381,7 +381,7 @@ function OverviewRowQuickActions({
       {mode === "today" && row.status === "today" && handleSettle ? (
         <OverviewActionIconButton
           actionKey="settle"
-          label={gt("Settle")}
+          label={gt`Settle`}
           icon={<CheckIcon className="size-3.5" />}
           tone="done"
           onClick={handleSettle}
@@ -390,7 +390,7 @@ function OverviewRowQuickActions({
       {(row.status === "failed" || row.status === "unread" || mode === "today") && handleArchive ? (
         <OverviewActionIconButton
           actionKey="archive"
-          label={gt("Archive")}
+          label={gt`Archive`}
           icon={<ArchiveIcon className="size-3.5" />}
           onClick={handleArchive}
         />
@@ -404,7 +404,7 @@ function OverviewRowQuickActions({
                   render={
                     <button
                       type="button"
-                      aria-label={gt("More actions")}
+                      aria-label={gt`More actions`}
                       data-overview-quick-action="more"
                       onClick={(event) => event.stopPropagation()}
                       className="inline-flex size-5.5 shrink-0 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground outline-none transition-[background-color,color,scale] duration-150 ease-out hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring active:scale-90 motion-reduce:transition-none motion-reduce:active:scale-100"
@@ -415,7 +415,7 @@ function OverviewRowQuickActions({
             >
               <EllipsisIcon className="size-3.5" />
             </TooltipTrigger>
-            <TooltipPopup side="top">{gt("More actions")}</TooltipPopup>
+            <TooltipPopup side="top">{gt`More actions`}</TooltipPopup>
           </Tooltip>
           <MenuPopup side="bottom" align="end">
             {dismissFailure ? (
@@ -426,7 +426,7 @@ function OverviewRowQuickActions({
                 }}
               >
                 <EyeOffIcon />
-                {gt("Dismiss")}
+                {gt`Dismiss`}
               </MenuItem>
             ) : null}
             {handleMarkRead ? (
@@ -437,7 +437,7 @@ function OverviewRowQuickActions({
                 }}
               >
                 <CheckIcon />
-                {gt("Mark as read")}
+                {gt`Mark as read`}
               </MenuItem>
             ) : null}
             {row.status !== "done" &&
@@ -451,7 +451,7 @@ function OverviewRowQuickActions({
                 }}
               >
                 <CheckIcon />
-                {gt("Settle")}
+                {gt`Settle`}
               </MenuItem>
             ) : null}
             {row.status === "done" && handleUnsettle ? (
@@ -462,7 +462,7 @@ function OverviewRowQuickActions({
                 }}
               >
                 <Undo2Icon />
-                {gt("Un-settle")}
+                {gt`Un-settle`}
               </MenuItem>
             ) : null}
             {handleMarkUnread ? (
@@ -473,7 +473,7 @@ function OverviewRowQuickActions({
                 }}
               >
                 <MailIcon />
-                {gt("Mark unread")}
+                {gt`Mark unread`}
               </MenuItem>
             ) : null}
             {snoozePresets.length > 0 ? <MenuSeparator /> : null}
@@ -506,7 +506,7 @@ function OverviewRowQuickActions({
                   }}
                 >
                   <ArchiveIcon />
-                  {gt("Archive")}
+                  {gt`Archive`}
                 </MenuItem>
               </>
             ) : null}
@@ -521,7 +521,7 @@ function OverviewRowQuickActions({
                   }}
                 >
                   <Trash2Icon />
-                  {gt("Delete")}
+                  {gt`Delete`}
                 </MenuItem>
               </>
             ) : null}
@@ -722,9 +722,9 @@ export function SidebarOverview({
   const hiddenActive =
     active.length > preview.length ||
     preview.some((group) => group.children.length < group.childCount);
-  const activeLabel = gt("Running now");
-  const attentionLabel = gt("Needs my attention");
-  const todayTasksLabel = gt("Today's tasks");
+  const activeLabel = gt`Running now`;
+  const attentionLabel = gt`Needs my attention`;
+  const todayTasksLabel = gt`Today's tasks`;
   const shownAttention = showAllAttention ? attention : attention.slice(0, ATTENTION_PREVIEW_LIMIT);
   const shownRunning = showAllRunning ? active : preview;
   const runningLayoutKey = JSON.stringify(
@@ -748,12 +748,10 @@ export function SidebarOverview({
 
   const renderRow = (row: OverviewRow, mode: OverviewRowMode, count = 0) => {
     const thread = row.thread;
-    const title = thread.title || gt("Untitled thread");
+    const title = thread.title || gt`Untitled thread`;
     const statusLabel =
       row.status === "children"
-        ? gt("{count, plural, =1 {Waiting on a subagent} other {Waiting on {count} subagents}}", {
-            count,
-          })
+        ? gt`${plural({ count }, { "=1": "Waiting on a subagent", other: part`Waiting on ${{ count }} subagents` })}`
         : messages(statusMessages[row.status]);
     const providerId = thread.runtime?.providerInstanceId ?? thread.providerInstanceId;
     const provider = providers.get(thread.environmentId)?.get(providerId)?.displayName;
@@ -787,14 +785,14 @@ export function SidebarOverview({
       {shownRunning.map(({ root, children, childCount: count }) => {
         const expanded = !collapsedGroups.has(root.key);
         const visibleChildren = expanded && children.length > 0 ? children : null;
-        const title = root.thread.title || gt("Untitled thread");
+        const title = root.thread.title || gt`Untitled thread`;
         return (
           <li key={root.key} data-sidebar-motion-key={root.key}>
             <div className="flex min-w-0 items-center">
               {children.length > 0 ? (
                 <button
                   type="button"
-                  aria-label={gt("Subtasks of {thread}", { thread: title })}
+                  aria-label={gt`Subtasks of ${{ thread: title }}`}
                   aria-expanded={expanded}
                   onClick={() =>
                     setCollapsedGroups((previous) => {
@@ -844,17 +842,14 @@ export function SidebarOverview({
             <span>{activeLabel}</span>
             {childCount > 0 ? (
               <span className="truncate">
-                {gt(
-                  "{count, plural, one {Includes {count} subtask} other {Includes {count} subtasks}}",
-                  { count: childCount },
-                )}
+                {gt`${plural({ count: childCount }, { one: part`Includes ${{ count: childCount }} subtask`, other: part`Includes ${{ count: childCount }} subtasks` })}`}
               </span>
             ) : null}
             <OverviewCount count={active.length} className="ms-auto shrink-0 tabular-nums" />
           </h2>
           {incomplete ? (
             <p role="status" className="px-2 text-2xs text-sidebar-muted-foreground">
-              {gt("Some connections are still syncing. Status may be out of date.")}
+              {gt`Some connections are still syncing. Status may be out of date.`}
             </p>
           ) : null}
           {renderActive()}
@@ -866,11 +861,8 @@ export function SidebarOverview({
               onClick={() => setShowAllRunning(!showAllRunning)}
             >
               {showAllRunning
-                ? gt("Collapse")
-                : gt(
-                    "{count, plural, one {Show all {count} running task} other {Show all {count} running tasks}}",
-                    { count: active.length + childCount },
-                  )}
+                ? gt`Collapse`
+                : gt`${plural({ count: active.length + childCount }, { one: part`Show all ${{ count: active.length + childCount }} running task`, other: part`Show all ${{ count: active.length + childCount }} running tasks` })}`}
             </Button>
           ) : null}
         </section>
@@ -906,10 +898,8 @@ export function SidebarOverview({
               onClick={() => setShowAllAttention(!showAllAttention)}
             >
               {showAllAttention
-                ? gt("Collapse")
-                : gt("{count, plural, one {Show {count} more} other {Show {count} more}}", {
-                    count: attention.length - ATTENTION_PREVIEW_LIMIT,
-                  })}
+                ? gt`Collapse`
+                : gt`Show ${{ count: attention.length - ATTENTION_PREVIEW_LIMIT }} more`}
             </Button>
           ) : null}
         </section>
@@ -962,9 +952,7 @@ export function SidebarOverview({
                   variant="ghost"
                   onClick={() => setTodayVisibleCount((count) => count + 25)}
                 >
-                  {gt("{count, plural, one {Show {count} more} other {Show {count} more}}", {
-                    count: todayTasks.length - todayVisibleCount,
-                  })}
+                  {gt`Show ${{ count: todayTasks.length - todayVisibleCount }} more`}
                 </Button>
               ) : null}
             </>

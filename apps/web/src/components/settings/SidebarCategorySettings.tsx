@@ -22,14 +22,14 @@ export function SidebarCategorySettingsSection() {
   const dirty = selected !== preset || enabled !== automatic;
   const [failed, setFailed] = useState(false);
   const presets = [
-    { id: "general", name: gt("General preset"), description: gt("A bit of everything") },
-    { id: "developer", name: gt("Developer"), description: gt("Mostly code") },
-    { id: "creator", name: gt("Creator"), description: gt("Writing, video, and publishing") },
-    { id: "project", name: gt("By project"), description: gt("Organize by folder") },
+    { id: "general", name: gt`General preset`, description: gt`A bit of everything` },
+    { id: "developer", name: gt`Developer`, description: gt`Mostly code` },
+    { id: "creator", name: gt`Creator`, description: gt`Writing, video, and publishing` },
+    { id: "project", name: gt`By project`, description: gt`Organize by folder` },
     {
       id: "legacy",
-      name: gt("Previous categories"),
-      description: gt("Keep the original sidebar rules"),
+      name: gt`Previous categories`,
+      description: gt`Keep the original sidebar rules`,
     },
   ] as const;
   return (
@@ -48,7 +48,7 @@ export function SidebarCategorySettingsSection() {
         }}
       >
         <fieldset className="space-y-2">
-          <legend className="mb-2 font-medium">{gt("Category preset")}</legend>
+          <legend className="mb-2 font-medium">{gt`Category preset`}</legend>
           {presets.map(({ id, name, description }) => (
             <label key={id} className="flex items-center gap-3 rounded-lg border p-2">
               <input
@@ -71,11 +71,11 @@ export function SidebarCategorySettingsSection() {
             disabled={selected === "project"}
             onChange={(event) => setDraft({ preset: selected, automatic: event.target.checked })}
           />
-          {gt("Automatically categorize from titles")}
+          {gt`Automatically categorize from titles`}
         </label>
         {failed ? (
           <p role="alert" className="text-error">
-            {gt("Could not save sidebar categories")}
+            {gt`Could not save sidebar categories`}
           </p>
         ) : null}
         <div className="flex justify-end gap-2">
@@ -88,10 +88,10 @@ export function SidebarCategorySettingsSection() {
               setFailed(false);
             }}
           >
-            {gt("Cancel")}
+            {gt`Cancel`}
           </Button>
           <Button type="submit" disabled={!dirty}>
-            {gt("Save")}
+            {gt`Save`}
           </Button>
         </div>
       </form>

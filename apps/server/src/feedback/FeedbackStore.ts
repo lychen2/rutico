@@ -53,24 +53,25 @@ export interface UnpromptedReport {
   readonly source: FeedbackSource;
   readonly threadId: ThreadId | null;
   readonly runId: RunId | null;
-  readonly dimensions: Readonly<Record<string, unknown>>;
+  /** The closed code of the subject tool's latest failed call in this thread, when it has one. */
+  readonly errorCode: string | undefined;
 }
 
 export class FeedbackStore extends Context.Service<
   FeedbackStore,
   {
-    /** Stores and sends a report nobody has to approve. */
+    /** Stores a local report nobody has to approve. */
     readonly store: (
       report: UnpromptedReport,
     ) => Effect.Effect<
       FeedbackReport,
       FeedbackLimitError | FeedbackOffError | FeedbackNotRequestedError | FeedbackStorageError
     >;
-    /** Shows a requested report's card. Nothing is stored or sent until the user answers it. */
+    /** Shows a requested report's card. Nothing is stored until the user answers it. */
     readonly showCard: (
       card: FeedbackCard,
     ) => Effect.Effect<void, FeedbackLimitError | FeedbackStorageError>;
-    /** Send stores and sends what the card shows; either answer closes it, once. */
+    /** Send stores what the card shows locally; either answer closes it once. */
     readonly answer: (
       input: AgentFeedbackAnswerInput,
     ) => Effect.Effect<void, AgentFeedbackRequestError>;
@@ -147,6 +148,7 @@ const make = Effect.gen(function* () {
   const insert = Effect.fn("FeedbackStore.insert")(function* (
     report: Omit<FeedbackReport, "sent">,
     runId: RunId | null,
+    errorCode: string | null = null,
   ) {
     const traceJson = yield* encodeTrace(report.trace).pipe(Effect.mapError(storageError));
     const write = (mode: AgentFeedbackMode) =>
@@ -171,6 +173,7 @@ const make = Effect.gen(function* () {
             user_requested: report.userRequested ? 1 : 0,
             trace: traceJson,
             source: report.source,
+            error_code: errorCode,
             // Telemetry upload is disabled in this build; reports stay local only.
             sent: 0,
           })}`;
@@ -191,19 +194,13 @@ const make = Effect.gen(function* () {
       );
   });
 
-  /** Feedback reports remain strictly local; outbound telemetry delivery is removed. */
-  const deliver = (
-    _report: Omit<FeedbackReport, "sent">,
-    _dimensions: Readonly<Record<string, unknown>>,
-  ) => Effect.succeed(false);
-
   const store = Effect.fn("FeedbackStore.store")(function* ({
     preview,
     id,
     source,
     threadId,
     runId,
-    dimensions,
+    errorCode,
   }: UnpromptedReport) {
     const report = {
       ...preview,
@@ -213,8 +210,8 @@ const make = Effect.gen(function* () {
       threadId,
       createdAt: DateTime.formatIso(yield* DateTime.now),
     };
-    yield* insert(report, runId);
-    return { ...report, sent: yield* deliver(report, dimensions) };
+    yield* insert(report, runId, errorCode ?? null);
+    return { ...report, sent: false };
   });
 
   const showCard = Effect.fn("FeedbackStore.showCard")(function* (card: FeedbackCard) {
@@ -281,8 +278,8 @@ const make = Effect.gen(function* () {
             WHERE turn_item_id = ${item.id} AND status = 'waiting'`;
           if (waiting === undefined) return yield* fail("already_answered");
           // Stored before its card was settled, by a crash or a failed record: settle it now.
-          const [stored] = yield* sql<{ readonly sent: number; readonly trace: string | null }>`
-            SELECT sent, trace FROM agent_feedback WHERE id = ${card.reportId}`;
+          const [stored] = yield* sql<{ readonly trace: string | null }>`
+            SELECT trace FROM agent_feedback WHERE id = ${card.reportId}`;
           if (stored !== undefined) {
             return yield* settle("sent", yield* decodeTrace(stored.trace));
           }
@@ -309,7 +306,6 @@ const make = Effect.gen(function* () {
             yield* settle("cancelled");
             return yield* fail("feedback_off");
           }
-          yield* deliver(report, {});
           // Outbound telemetry delivery is disabled; settle as saved locally with the stored trace.
           yield* settle("sent", trace);
         }),

@@ -84,18 +84,18 @@ function trailActivity(
         command: item.input,
       };
     case "file_change":
-      return { ...base, kind: "write", label: purpose ?? gt("Write."), path: item.fileName };
+      return { ...base, kind: "write", label: purpose ?? gt`Write.`, path: item.fileName };
     case "file_search":
       return {
         ...base,
         kind: "search",
-        label: purpose ?? item.pattern ?? item.title ?? gt("Search"),
+        label: purpose ?? item.pattern ?? item.title ?? gt`Search`,
       };
     case "web_search":
       return {
         ...base,
         kind: "search",
-        label: purpose ?? (item.patterns?.join(" · ") || item.title || gt("Search")),
+        label: purpose ?? (item.patterns?.join(" · ") || item.title || gt`Search`),
       };
     case "subagent":
       return { ...base, kind: "delegate", label: purpose ?? item.title ?? item.driver };
@@ -312,7 +312,7 @@ export function antigravityTaskTrail(
     const text =
       purpose ??
       (calls.length > 1 && phase === "explore"
-        ? gt("Inspect & search workspace ({count})", { count: calls.length })
+        ? gt`Inspect & search workspace (${{ count: calls.length }})`
         : (latest.path ?? latest.label));
     const status =
       calls.some((call) => call.status === "running" || call.status === "waiting") ||

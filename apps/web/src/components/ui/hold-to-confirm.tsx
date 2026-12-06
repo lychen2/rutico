@@ -184,7 +184,7 @@ export function HoldToConfirmButton({
     }
   };
 
-  const activePrompt = armed ? (armedLabel ?? gt("Click again to confirm")) : children;
+  const activePrompt = armed ? (armedLabel ?? gt`Click again to confirm`) : children;
   const fillContent = holdLabel ?? activePrompt;
 
   return (

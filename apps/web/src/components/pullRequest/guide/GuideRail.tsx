@@ -1,5 +1,5 @@
 import type { PullRequestReviewGuideStop } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { T, part, plural, useGT, useMessages } from "gt-react";
 import { useRef } from "react";
 
 import { useSharedIndicator } from "~/lib/motion/useSharedIndicator";
@@ -80,7 +80,7 @@ export function GuideRail({
   };
 
   return (
-    <nav aria-label={gt("Review tour")} className="flex min-h-0 flex-col gap-4">
+    <nav aria-label={gt`Review tour`} className="flex min-h-0 flex-col gap-4">
       <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums @max-[56rem]/guide:hidden">
         <span
           data-slot="guide-progress-ring"
@@ -119,10 +119,13 @@ export function GuideRail({
           </svg>
         </span>
         <p>
-          {gt(
-            "{total, plural, one {{reviewed} of {total} read} other {{reviewed} of {total} read}}",
-            { reviewed, total },
-          )}
+          {gt`${plural(
+            { total },
+            {
+              one: part`${{ reviewed }} of ${{ total }} read`,
+              other: part`${{ reviewed }} of ${{ total }} read`,
+            },
+          )}`}
         </p>
       </div>
       <div className="flex flex-col gap-4">
@@ -190,7 +193,7 @@ function StopBullet({ number, seen, active }: { number: number; seen: boolean; a
       {seen ? (
         <svg
           role="img"
-          aria-label={gt("Stop {number}, read", { number })}
+          aria-label={gt`Stop ${{ number }}, read`}
           viewBox="0 0 12 12"
           fill="none"
           className="size-3"

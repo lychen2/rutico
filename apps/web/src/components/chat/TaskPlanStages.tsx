@@ -1,7 +1,7 @@
 import { useId, useState, type CSSProperties } from "react";
 import { ChevronRightIcon } from "lucide-react";
 
-import { msg, useGT, useMessages } from "gt-react";
+import { part, plural, msg, useGT, useMessages } from "gt-react";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { trailFailureKind } from "./taskTrailFailures";
@@ -47,12 +47,8 @@ function groupStageOperations(
 /** "Completed · 4 stages · Took 6m 00s", shared by the finished capsule and its history row. */
 export function completedTitle(count: number, durationMs: number | undefined, gt: UiText) {
   return [
-    gt("{count, plural, one {Completed · {count} stage} other {Completed · {count} stages}}", {
-      count,
-    }),
-    ...(durationMs === undefined
-      ? []
-      : [gt("Took {duration}", { duration: formatDuration(durationMs) })]),
+    gt`${plural({ count }, { one: part`Completed · ${{ count }} stage`, other: part`Completed · ${{ count }} stages` })}`,
+    ...(durationMs === undefined ? [] : [gt`Took ${{ duration: formatDuration(durationMs) }}`]),
   ].join(" · ");
 }
 
@@ -60,12 +56,10 @@ function operationSummary(milestone: Milestone, gt: UiText): string {
   const count = milestone.operations.length;
   if (count === 0) return "";
   return [
-    gt("{count, plural, one {{count} operation} other {{count} operations}}", { count }),
+    gt`${plural({ count }, { one: part`${{ count }} operation`, other: part`${{ count }} operations` })}`,
     ...(milestone.retries > 0
       ? [
-          gt("{count, plural, one {{count} retry} other {{count} retries}}", {
-            count: milestone.retries,
-          }),
+          gt`${plural({ count: milestone.retries }, { one: part`${{ count: milestone.retries }} retry`, other: part`${{ count: milestone.retries }} retries` })}`,
         ]
       : []),
   ].join(" · ");
@@ -75,22 +69,22 @@ function stageSummary(milestone: Milestone, gt: UiText) {
   const operations = operationSummary(milestone, gt);
   switch (milestone.status) {
     case "need":
-      return { text: gt("Needs confirmation"), tone: "need" };
+      return { text: gt`Needs confirmation`, tone: "need" };
     case "blocked": {
       const reasons = milestone.blockedReasons?.join(" · ") ?? "";
       return {
-        text: [gt("Blocked"), reasons, operations].filter(Boolean).join(" · "),
+        text: [gt`Blocked`, reasons, operations].filter(Boolean).join(" · "),
         tone: "problem",
       };
     }
     case "problem":
-      return { text: [gt("Problem"), operations].filter(Boolean).join(" · "), tone: "problem" };
+      return { text: [gt`Problem`, operations].filter(Boolean).join(" · "), tone: "problem" };
     case "run":
-      return { text: [gt("In progress"), operations].filter(Boolean).join(" · "), tone: "run" };
+      return { text: [gt`In progress`, operations].filter(Boolean).join(" · "), tone: "run" };
     case "done":
-      return { text: operations || gt("Completed"), tone: "done" };
+      return { text: operations || gt`Completed`, tone: "done" };
     default:
-      return { text: gt("Not started"), tone: "todo" };
+      return { text: gt`Not started`, tone: "todo" };
   }
 }
 
@@ -224,25 +218,25 @@ export function TaskPlanStages({
         const detailId = `${idPrefix}-${index}`;
         const badgeText = liveFallback
           ? milestone.status === "run"
-            ? gt("In progress")
+            ? gt`In progress`
             : milestone.operations.length > 1
-              ? gt("{count} calls folded", { count: milestone.operations.length })
+              ? gt`${{ count: milestone.operations.length }} calls folded`
               : milestone.operations.length === 1
-                ? gt("{count} item", { count: 1 })
-                : gt("Completed")
+                ? gt`${{ count: 1 }} item`
+                : gt`Completed`
           : groups.length > 0
-            ? `${gt("{count, plural, one {{count} item} other {{count} items}}", { count: groups.length })} ${open ? "▴" : "▾"}`
+            ? `${gt`${plural({ count: groups.length }, { one: part`${{ count: groups.length }} item`, other: part`${{ count: groups.length }} items` })}`} ${open ? "▴" : "▾"}`
             : milestone.status === "need"
-              ? gt("Needs confirmation")
+              ? gt`Needs confirmation`
               : milestone.status === "blocked"
-                ? gt("Blocked")
+                ? gt`Blocked`
                 : milestone.status === "problem"
-                  ? gt("Problem")
+                  ? gt`Problem`
                   : milestone.status === "run"
-                    ? gt("In progress")
+                    ? gt`In progress`
                     : milestone.status === "todo"
-                      ? gt("Not started")
-                      : gt("Completed");
+                      ? gt`Not started`
+                      : gt`Completed`;
         const content = (
           <>
             <StageMark status={milestone.status} />

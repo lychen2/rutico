@@ -68,13 +68,13 @@ export function ComposerCodeBlockNodeView({
             </span>
           ) : null}
           <SharedTooltipTrigger
-            label={isCopied ? gt("Copied") : gt("Copy code")}
+            label={isCopied ? gt`Copied` : gt`Copy code`}
             render={
               <Button
                 type="button"
                 variant="ghost-muted"
                 size="icon-xs"
-                aria-label={isCopied ? gt("Copied") : gt("Copy code")}
+                aria-label={isCopied ? gt`Copied` : gt`Copy code`}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => copyToClipboard(node.textContent)}
               >

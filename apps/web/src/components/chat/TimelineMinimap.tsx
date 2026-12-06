@@ -10,12 +10,15 @@ import { Button } from "../ui/button";
 import {
   resolveTimelineMinimapHeightStyle,
   resolveTimelineMinimapIndexFromPointer,
+  resolveTimelineMinimapMarkCount,
+  resolveTimelineMinimapMarkIndex,
   resolveTimelineMinimapNavigationInteractive,
   resolveTimelineMinimapTopPercent,
   TIMELINE_MINIMAP_MIN_ITEMS,
 } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
+import { observeResize } from "~/lib/observeResize";
 
 const ARRIVAL_HIGHLIGHT_DURATION_MS = 600;
 const ARRIVAL_HIGHLIGHT_ATTR = "data-timeline-arrival-highlight";
@@ -165,9 +168,9 @@ function semanticMarkerLabel(
   semantic: TimelineMinimapSemantic | null | undefined,
   gt: ReturnType<typeof useGT>,
 ): string {
-  if (semantic === "plan") return gt("Plan");
-  if (semantic === "error") return gt("Error");
-  if (semantic === "fork") return gt("Branch");
+  if (semantic === "plan") return gt`Plan`;
+  if (semantic === "error") return gt`Error`;
+  if (semantic === "fork") return gt`Branch`;
   return "";
 }
 
@@ -285,7 +288,7 @@ export function TimelineMinimap({
     if (railButtonRef.current) {
       railButtonRef.current.setAttribute(
         "aria-label",
-        gt("Jump to message: {text}", { text: gt("User message") }),
+        gt`Jump to message: ${{ text: gt`User message` }}`,
       );
     }
   };
@@ -302,14 +305,17 @@ export function TimelineMinimap({
     const item = items[discreteIndex];
     if (!item) return;
 
+    const activeMarkIndex = resolveTimelineMinimapMarkIndex(discreteIndex, items.length, markCount);
+    const continuousMarkIndex =
+      items.length > 1 ? (continuousIndex * (markCount - 1)) / (items.length - 1) : 0;
     const prevDiscreteIndex = activeIndexRef.current;
     activeIndexRef.current = discreteIndex;
 
     // Only touch strips inside the old or new fisheye neighborhood instead of every turn strip.
-    const minIndex = Math.max(0, Math.floor(continuousIndex - MINIMAP_FISHEYE_RADIUS));
+    const minIndex = Math.max(0, Math.floor(continuousMarkIndex - MINIMAP_FISHEYE_RADIUS));
     const maxIndex = Math.min(
-      items.length - 1,
-      Math.ceil(continuousIndex + MINIMAP_FISHEYE_RADIUS),
+      markCount - 1,
+      Math.ceil(continuousMarkIndex + MINIMAP_FISHEYE_RADIUS),
     );
     const baseTransform = `translateY(-50%) scaleX(${MINIMAP_BASE_STRIP_SCALE})`;
     const nextTouched = new Set<number>();
@@ -327,11 +333,11 @@ export function TimelineMinimap({
     for (let stripIndex = minIndex; stripIndex <= maxIndex; stripIndex += 1) {
       const strip = stripNodesRef.current.get(stripIndex);
       if (!strip) continue;
-      const distance = Math.abs(stripIndex - continuousIndex);
+      const distance = Math.abs(stripIndex - continuousMarkIndex);
       const scale = computeFisheyeScale(distance, options.scrubbing);
       strip.style.transform = `translateY(-50%) scaleX(${scale.toFixed(3)})`;
-      strip.dataset.minimapActive = stripIndex === discreteIndex ? "true" : "false";
-      if (distance < MINIMAP_FISHEYE_RADIUS || stripIndex === discreteIndex) {
+      strip.dataset.minimapActive = stripIndex === activeMarkIndex ? "true" : "false";
+      if (distance < MINIMAP_FISHEYE_RADIUS || stripIndex === activeMarkIndex) {
         nextTouched.add(stripIndex);
       }
     }
@@ -348,12 +354,9 @@ export function TimelineMinimap({
     } else {
       preview = null;
     }
-    const userLabel = preview?.userText ?? gt("User message");
+    const userLabel = preview?.userText ?? gt`User message`;
     if (railButtonRef.current && options.showCard) {
-      railButtonRef.current.setAttribute(
-        "aria-label",
-        gt("Jump to message: {text}", { text: userLabel }),
-      );
+      railButtonRef.current.setAttribute("aria-label", gt`Jump to message: ${{ text: userLabel }}`);
     }
 
     const card = cardRef.current;
@@ -366,10 +369,7 @@ export function TimelineMinimap({
       card.dataset.minimapScrubbing = options.scrubbing ? "true" : "false";
       cardVisibleRef.current = true;
       if (cardTurnRef.current) {
-        cardTurnRef.current.textContent = gt("Turn {current} / {total}", {
-          current: discreteIndex + 1,
-          total: items.length,
-        });
+        cardTurnRef.current.textContent = gt`Turn ${{ current: discreteIndex + 1 }} / ${{ total: items.length }}`;
       }
       if (cardSemanticRef.current) {
         const badgeText = semanticMarkerLabel(item.semantic, gt);
@@ -426,6 +426,15 @@ export function TimelineMinimap({
     });
   };
 
+  const [railHeight, setRailHeight] = useState(0);
+  const railRef = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    setRailHeight(node.getBoundingClientRect().height);
+    return observeResize(node, ([entry]) => {
+      if (entry) setRailHeight(entry.contentRect.height);
+    });
+  };
+
   const pressedOnStripRef = useRef(false);
   const [passThrough, setPassThrough] = useState(false);
 
@@ -450,6 +459,13 @@ export function TimelineMinimap({
     const continuousIndex = ratio * Math.max(0, items.length - 1);
     return { discreteIndex, continuousIndex };
   };
+  // A rail too short for every item groups neighbours onto one strip; the pointer and
+  // keyboard still resolve single items.
+  const markCount = resolveTimelineMinimapMarkCount(items.length, railHeight);
+  const marks: TimelineMinimapItem[][] = Array.from({ length: markCount }, () => []);
+  for (const [index, item] of items.entries()) {
+    marks[resolveTimelineMinimapMarkIndex(index, items.length, markCount)]?.push(item);
+  }
 
   const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -638,6 +654,7 @@ export function TimelineMinimap({
             "absolute top-1/2 -translate-y-1/2",
             hitStripWidth > 0 && !passThrough ? "pointer-events-auto" : "pointer-events-none",
           )}
+          ref={railRef}
           onMouseDown={() => {
             if (pressedOnStripRef.current) return;
             pressedOnStripRef.current = true;
@@ -666,7 +683,7 @@ export function TimelineMinimap({
           />
           <button
             ref={railButtonRef}
-            aria-label={gt("Jump to message: {text}", { text: gt("User message") })}
+            aria-label={gt`Jump to message: ${{ text: gt`User message` }}`}
             className="absolute inset-y-0 left-0 w-full cursor-pointer touch-none bg-transparent before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
             onBlur={hidePreviewDirectDom}
             onClick={(event) => {
@@ -682,6 +699,19 @@ export function TimelineMinimap({
               event.currentTarget.blur();
             }}
             onFocus={() => moveKeyboardIndex(activeIndexRef.current ?? resolvedCurrentIndex ?? 0)}
+            // Capture so Escape dismisses the preview before embedded side-chat bubble listeners.
+            onKeyDownCapture={(event) => {
+              if (
+                event.key !== "Escape" ||
+                activeIndexRef.current === null ||
+                event.defaultPrevented
+              )
+                return;
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              event.preventDefault();
+              event.stopPropagation();
+              hidePreviewDirectDom();
+            }}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -716,8 +746,16 @@ export function TimelineMinimap({
             onMouseDown={(event) => event.preventDefault()}
             type="button"
           >
-            {items.map((item, index) => {
-              const top = `${resolveTimelineMinimapTopPercent(index, items.length)}%`;
+            {marks.map((markItems, index) => {
+              const top = `${resolveTimelineMinimapTopPercent(index, markCount)}%`;
+              const semantic =
+                markItems.find((item) => item.semantic === "error")?.semantic ??
+                markItems.find((item) => item.semantic)?.semantic;
+              const findCount = markItems.reduce(
+                (sum, item) => sum + (item.findMatchCount ?? 0),
+                0,
+              );
+              const hasActiveFindMatch = markItems.some((item) => item.hasActiveFindMatch);
               return (
                 // Compositor-friendly on purpose: in-view state and the 120fps fisheye
                 // scrub wave mutate only transform and opacity via direct DOM writes.
@@ -727,33 +765,36 @@ export function TimelineMinimap({
                   data-in-view="false"
                   data-minimap-active="false"
                   data-minimap-strip
-                  key={item.id}
+                  key={markItems[0]?.id ?? index}
                   ref={(node) => {
-                    if (node) {
-                      stripMap.set(item.id, node);
-                      stripNodesRef.current.set(index, node);
-                    } else {
-                      stripMap.delete(item.id);
-                      if (stripNodesRef.current.get(index) === undefined) return;
-                      stripNodesRef.current.delete(index);
-                    }
+                    if (!node) return;
+                    for (const item of markItems) stripMap.set(item.id, node);
+                    stripNodesRef.current.set(index, node);
+                    return () => {
+                      if (stripNodesRef.current.get(index) === node) {
+                        stripNodesRef.current.delete(index);
+                      }
+                      for (const item of markItems) {
+                        if (stripMap.get(item.id) === node) stripMap.delete(item.id);
+                      }
+                    };
                   }}
                   style={{ top }}
                 >
-                  {item.semantic ? (
+                  {semantic ? (
                     <span
                       aria-hidden="true"
-                      data-minimap-semantic={item.semantic}
+                      data-minimap-semantic={semantic}
                       className="pointer-events-none absolute -right-1.5 top-1/2 size-0.5 -translate-y-1/2 rounded-full"
                     />
                   ) : null}
-                  {(item.findMatchCount ?? 0) > 0 || item.hasActiveFindMatch ? (
+                  {findCount > 0 || hasActiveFindMatch ? (
                     <span
                       aria-hidden="true"
                       data-minimap-find-dot="true"
-                      data-minimap-find-active={item.hasActiveFindMatch ? "true" : "false"}
-                      data-minimap-find-count={item.findMatchCount ?? 1}
-                      data-minimap-find-dense={(item.findMatchCount ?? 0) >= 3 ? "true" : undefined}
+                      data-minimap-find-active={hasActiveFindMatch ? "true" : "false"}
+                      data-minimap-find-count={findCount || 1}
+                      data-minimap-find-dense={findCount >= 3 ? "true" : undefined}
                       className="pointer-events-none absolute -right-2.5 top-1/2 -translate-y-1/2 rounded-full"
                     />
                   ) : null}
@@ -825,7 +866,7 @@ function TimelineMinimapNavigationButton({
 }) {
   const gt = useGT();
   const previous = direction === "previous";
-  const label = previous ? gt("Previous turn") : gt("Next turn");
+  const label = previous ? gt`Previous turn` : gt`Next turn`;
   const Icon = previous ? ChevronUpIcon : ChevronDownIcon;
 
   return (

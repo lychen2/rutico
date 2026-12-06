@@ -1,5 +1,8 @@
-import { msg, T, useGT } from "gt-react-native";
-import { unseenConnectDevices } from "@t3tools/client-runtime/connect-device-notices";
+import { msg, part, plural, T, useGT } from "gt-react-native";
+import {
+  mergeUnseenConnectDevices,
+  unseenConnectDevices,
+} from "@t3tools/client-runtime/connect-device-notices";
 import {
   AuthAccessWriteScope,
   type AuthClientMetadata,
@@ -167,7 +170,11 @@ const APPROVAL_QUEUE_KEY_PREFIX = "approval:";
 /** The latest device list per watched host, read when a notice shows so it names only unseen devices. */
 const announcedHosts = new Map<
   EnvironmentId,
-  { readonly label: string; readonly devices: ReadonlyArray<AuthConnectDevice> }
+  {
+    readonly label: string;
+    readonly announce: boolean;
+    readonly devices: ReadonlyArray<AuthConnectDevice>;
+  }
 >();
 
 const watchedEnvironments = new Set<EnvironmentId>();
@@ -197,54 +204,95 @@ function getActiveApprovalSheet(): ActiveApprovalSheetEntry | null {
   return activeApprovalSheet;
 }
 
-const loadSeenThrough = async (environmentId: EnvironmentId) => {
+const loadSeenThrough = async () => {
   const preferences = await loadPreferences().catch(() => null);
-  return preferences === null
-    ? null
-    : { seenThrough: preferences.connectDevicesSeenThrough?.[environmentId] };
+  return preferences === null ? null : (preferences.connectDevicesSeenThrough ?? {});
 };
 
-const markConnectDevicesSeen = (environmentId: EnvironmentId, newest: number) =>
+const markConnectDevicesSeen = (
+  hosts: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly newest: number }>,
+) =>
   updatePreferences((current) => ({
     connectDevicesSeenThrough: {
       ...current.connectDevicesSeenThrough,
-      [environmentId]: Math.max(current.connectDevicesSeenThrough?.[environmentId] ?? 0, newest),
+      ...Object.fromEntries(
+        hosts.map(({ environmentId, newest }) => [
+          environmentId,
+          Math.max(current.connectDevicesSeenThrough?.[environmentId] ?? 0, newest),
+        ]),
+      ),
     },
   })).catch(() => undefined);
 
-// One shared queue for approvals and new-device notices across all hosts: on Android a second
-// dialog replaces or overlaps the one on screen, so notices and Material 3 Verification Handshake
-// sheets serialize cleanly while preserving the exact queue, retry, and drop semantics.
+// Share one queue with the verification sheet so an Android notice cannot replace an approval.
+// Each notice covers every host with unseen keys; later queued notices then find none.
 const connectDeviceDialogQueue = createApprovalPromptQueue<QueuedConnectDialog>((item, answer) => {
   if (item.kind === "notice") {
     void (async () => {
-      const host = announcedHosts.get(item.environmentId);
-      const seen = host ? await loadSeenThrough(item.environmentId) : null;
-      const current = announcedHosts.get(item.environmentId);
-      if (!current || seen === null || seen.seenThrough === undefined) return answer("done");
-      const { unseen, newest } = unseenConnectDevices(current.devices, seen.seenThrough);
-      if (unseen.length === 0) return answer("done");
-      const [firstDevice = ""] = unseen.map(({ client: device }) => describeConnectDevice(device));
+      const seen = await loadSeenThrough();
+      if (seen === null) return answer("done");
+      const notice = mergeUnseenConnectDevices(
+        [...announcedHosts].flatMap(([environmentId, host]) =>
+          host.announce
+            ? [
+                {
+                  environmentId,
+                  label: host.label,
+                  ...unseenConnectDevices(host.devices, seen[environmentId]),
+                },
+              ]
+            : [],
+        ),
+      );
+      const [firstHost] = notice.hosts;
+      const [firstKey] = notice.devices;
+      if (!firstHost || !firstKey) return answer("done");
+      // oxlint-disable-next-line t3code/no-rpc-permission-bypass -- AuthConnectDevice.client is display metadata, not an RPC client.
+      const firstDevice = describeConnectDevice(firstKey.client);
       Dialog.alert(
-        m(msg("New device signed in to {environment}", { environment: current.label })),
-        unseen.length === 1
-          ? m(
-              msg(
-                "{device} connected through {product}. If this was not you, remove it in Settings → Access in T3 Code on that computer.",
-                { device: firstDevice, product: "T3 Connect" },
-              ),
-            )
+        notice.hosts.length === 1
+          ? m(msg`New device signed in to ${{ environment: firstHost.label }}`)
           : m(
-              msg(
-                "{count, plural, one {{count} device} other {{count} devices}} connected through {product}. If this was not you, remove them in Settings → Access in T3 Code on that computer.",
-                { count: unseen.length, product: "T3 Connect" },
-              ),
+              msg`New device signed in to ${plural(
+                { count: notice.hosts.length },
+                {
+                  one: part`${{ count: notice.hosts.length }} environment`,
+                  other: part`${{ count: notice.hosts.length }} environments`,
+                },
+              )}`,
             ),
+        notice.hosts.length === 1
+          ? notice.devices.length === 1
+            ? m(
+                msg`${{ device: firstDevice }} connected through ${{ product: "T3 Connect" }}. If this was not you, remove it in Settings → Access in T3 Code on that computer.`,
+              )
+            : m(
+                msg`${plural(
+                  { count: notice.devices.length },
+                  {
+                    one: part`${{ count: notice.devices.length }} device`,
+                    other: part`${{ count: notice.devices.length }} devices`,
+                  },
+                )} connected through ${{ product: "T3 Connect" }}. If this was not you, remove them in Settings → Access in T3 Code on that computer.`,
+              )
+          : notice.devices.length === 1
+            ? m(
+                msg`${{ device: firstDevice }} connected through ${{ product: "T3 Connect" }}. If this was not you, remove it in Settings → Access in T3 Code on each computer.`,
+              )
+            : m(
+                msg`${plural(
+                  { count: notice.devices.length },
+                  {
+                    one: part`${{ count: notice.devices.length }} device`,
+                    other: part`${{ count: notice.devices.length }} devices`,
+                  },
+                )} connected through ${{ product: "T3 Connect" }}. If this was not you, remove them in Settings → Access in T3 Code on each computer.`,
+              ),
         [
           {
             text: m(msg("OK")),
             onPress: () => {
-              void markConnectDevicesSeen(item.environmentId, newest).then(() => answer("done"));
+              void markConnectDevicesSeen(notice.hosts).then(() => answer("done"));
             },
           },
         ],
@@ -327,13 +375,20 @@ function NewConnectDeviceWatcher(props: {
   const devices = access.data?.type === "snapshot" ? access.data.payload.connectDevices : undefined;
 
   const check = useEffectEvent(async (current: ReadonlyArray<AuthConnectDevice>) => {
-    announcedHosts.set(props.environmentId, { label: props.environmentLabel, devices: current });
-    const seen = await loadSeenThrough(props.environmentId);
+    announcedHosts.set(props.environmentId, {
+      label: props.environmentLabel,
+      announce: props.announce,
+      devices: current,
+    });
+    const seen = await loadSeenThrough();
     // The host went away while preferences loaded.
     if (seen === null || announcedHosts.get(props.environmentId)?.devices !== current) return;
-    const { unseen, newest } = unseenConnectDevices(current, seen.seenThrough);
+    const seenThrough = seen[props.environmentId];
+    const { unseen, newest } = unseenConnectDevices(current, seenThrough);
     if (!props.announce || unseen.length === 0) {
-      if (seen.seenThrough !== newest) await markConnectDevicesSeen(props.environmentId, newest);
+      if (seenThrough !== newest) {
+        await markConnectDevicesSeen([{ environmentId: props.environmentId, newest }]);
+      }
       return;
     }
     connectDeviceDialogQueue.offer([
@@ -532,7 +587,7 @@ type HandshakeCardPhase =
   | { readonly kind: "submitting"; readonly action: "approve" | "deny" }
   | { readonly kind: "stamped"; readonly action: "approve" | "deny" }
   | { readonly kind: "gone" }
-  | { readonly kind: "failed"; readonly title: string };
+  | { readonly kind: "failed"; readonly action: "approve" | "deny" };
 
 function ApprovalHandshakeCard({ entry }: { readonly entry: ActiveApprovalSheetEntry }) {
   const gt = useGT();
@@ -650,11 +705,7 @@ function ApprovalHandshakeCard({ entry }: { readonly entry: ActiveApprovalSheetE
       return;
     }
     triggerSemanticHaptic("reject");
-    setPhase({
-      kind: "failed",
-      title:
-        action === "approve" ? gt("Could not approve the device") : gt("Could not deny the device"),
-    });
+    setPhase({ kind: "failed", action });
   };
 
   const deviceSymbol =
@@ -724,9 +775,7 @@ function ApprovalHandshakeCard({ entry }: { readonly entry: ActiveApprovalSheetE
         <View className="mt-4 gap-1">
           <Text className="text-center text-lg font-t3-bold text-foreground">{prompt.title}</Text>
           <Text className="text-center text-xs leading-normal text-foreground-muted">
-            {gt("Approve only if {device} displays this exact verification code.", {
-              device: prompt.deviceLabel,
-            })}
+            {gt`Approve only if ${{ device: prompt.deviceLabel }} displays this exact verification code.`}
           </Text>
         </View>
 
@@ -735,7 +784,7 @@ function ApprovalHandshakeCard({ entry }: { readonly entry: ActiveApprovalSheetE
           <View className="mt-4 overflow-hidden rounded-[20px] border border-border-subtle bg-grouped-card px-4 pt-3.5 pb-3">
             <Text
               selectable
-              accessibilityLabel={gt("Verification code {code}", { code: prompt.verificationCode })}
+              accessibilityLabel={gt`Verification code ${{ code: prompt.verificationCode }}`}
               className="text-center font-mono text-2xl font-t3-bold tracking-wider text-foreground"
               style={{ fontVariant: ["tabular-nums"] }}
             >
@@ -767,10 +816,10 @@ function ApprovalHandshakeCard({ entry }: { readonly entry: ActiveApprovalSheetE
                 style={{ fontVariant: ["tabular-nums"] }}
               >
                 {isExpired
-                  ? gt("Expired")
+                  ? gt`Expired`
                   : remainingSeconds < 60
-                    ? gt("{seconds}s", { seconds: remainingSeconds })
-                    : gt("{minutes}m", { minutes: Math.ceil(remainingSeconds / 60) })}
+                    ? gt`${{ seconds: remainingSeconds }}s`
+                    : gt`${{ minutes: Math.ceil(remainingSeconds / 60) }}m`}
               </Text>
             </View>
           </View>
@@ -812,15 +861,17 @@ function ApprovalHandshakeCard({ entry }: { readonly entry: ActiveApprovalSheetE
             <Text className="text-center text-xs text-foreground-muted">
               <T>Request no longer waiting. It expired or was answered elsewhere.</T>
             </Text>
-            <Button label={gt("OK")} tone="secondary" fullWidth onPress={() => answer("done")} />
+            <Button label={gt`OK`} tone="secondary" fullWidth onPress={() => answer("done")} />
           </View>
         ) : phase.kind === "failed" ? (
           <View className="mt-4 gap-3">
             <Text accessibilityRole="alert" className="text-center text-xs text-danger-foreground">
-              {`${phase.title}. ${gt("The request is still waiting. Try again.")}`}
+              {phase.action === "approve"
+                ? gt`Could not approve the device. The request is still waiting. Try again.`
+                : gt`Could not deny the device. The request is still waiting. Try again.`}
             </Text>
             <Button
-              label={gt("Try again")}
+              label={gt`Try again`}
               tone="primary"
               fullWidth
               onPress={() => {
@@ -837,9 +888,7 @@ function ApprovalHandshakeCard({ entry }: { readonly entry: ActiveApprovalSheetE
             <View className="flex-1">
               <Button
                 label={
-                  phase.kind === "submitting" && phase.action === "deny"
-                    ? gt("Denying…")
-                    : gt("Deny")
+                  phase.kind === "submitting" && phase.action === "deny" ? gt`Denying…` : gt`Deny`
                 }
                 tone="danger"
                 fullWidth
@@ -851,8 +900,8 @@ function ApprovalHandshakeCard({ entry }: { readonly entry: ActiveApprovalSheetE
               <Button
                 label={
                   phase.kind === "submitting" && phase.action === "approve"
-                    ? gt("Approving…")
-                    : gt("Approve")
+                    ? gt`Approving…`
+                    : gt`Approve`
                 }
                 tone="primary"
                 fullWidth

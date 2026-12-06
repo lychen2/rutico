@@ -28,7 +28,7 @@ export function CodeAppearanceSection() {
   };
 
   return (
-    <SettingsSection title={gt("Code & Diffs")}>
+    <SettingsSection title={gt`Code & Diffs`}>
       <CodeAppearancePreview
         fontSize={displayedSize}
         previewing={custom && previewSize !== null}
@@ -38,7 +38,7 @@ export function CodeAppearanceSection() {
       <SettingsSwitchRow
         disabled={!isReady}
         icon="chevron.left.forwardslash.chevron.right"
-        label={gt("Custom font size")}
+        label={gt`Custom font size`}
         onValueChange={handleToggleCustom}
         value={custom}
       />
@@ -46,22 +46,22 @@ export function CodeAppearanceSection() {
         <FontSizeSliderRow
           defaultValue={MOBILE_CODE_SURFACE.fontSize}
           disabled={!isReady}
-          formatValueLabel={(size) => gt("{size} pt", { size })}
+          formatValueLabel={(size) => gt`${{ size }} pt`}
           icon="textformat.size"
-          label={gt("Font size")}
+          label={gt`Font size`}
           max={MAX_CODE_FONT_SIZE}
           min={MIN_CODE_FONT_SIZE}
           onChange={setCodeFontSize}
           onPreviewChange={setPreviewSize}
           step={CODE_FONT_SIZE_STEP}
           value={appearance.codeFontSize}
-          valueLabel={gt("{size} pt", { size: appearance.codeFontSize })}
+          valueLabel={gt`${{ size: appearance.codeFontSize }} pt`}
         />
       ) : null}
       <SettingsSwitchRow
         disabled={!isReady}
         icon="text.word.spacing"
-        label={gt("Word break")}
+        label={gt`Word break`}
         onValueChange={setCodeWordBreak}
         value={appearance.codeWordBreak}
       />

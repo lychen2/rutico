@@ -10,10 +10,13 @@ import {
   SunIcon,
 } from "lucide-react";
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { FileSurfaceAction, FileSurfaceFailure } from "./fileSurfaceChrome";
+import { previewDownloadFailure, type PreviewFailure } from "./previewFailure";
+import { previewErrorText } from "./previewFailureMessages";
 
 type StageBackdrop = "checkerboard" | "dark" | "light";
 
@@ -27,12 +30,17 @@ export default function PreviewImageContent(props: {
   readonly src: string;
   readonly name: string;
   readonly mimeType?: string;
-  readonly onError?: () => void;
+  readonly onError?: (message: string) => void;
+  readonly isLocalFile?: boolean;
 }) {
   const gt = useGT();
-  const [failed, setFailed] = useState(false);
+  const sizeFormat = new Intl.NumberFormat(useFormattingLocale());
+  const [error, setError] = useState<string | null>(null);
+  const [downloadTooLarge, setDownloadTooLarge] = useState<PreviewFailure | null>(null);
+  const [loadAnyway, setLoadAnyway] = useState(false);
+  const allowLargeFile = props.isLocalFile === true || loadAnyway || props.src.startsWith("blob:");
   const [expanded, setExpanded] = useState(false);
-  const [natural, setNatural] = useState({ width: 0, height: 0 });
+  const [natural, setNatural] = useState({ width: 0, height: 0, src: props.src });
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
   const [backdrop, setBackdrop] = useState<StageBackdrop>("checkerboard");
@@ -58,14 +66,14 @@ export default function PreviewImageContent(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clears the auto-fading zoom HUD timer on unmount.
   useEffect(
     () => () => {
-      if (zoomHudTimerRef.current !== null) clearTimeout(zoomHudTimerRef.current);
+      clearTimeout(zoomHudTimerRef.current ?? undefined);
     },
     [],
   );
 
   const revealZoomHud = () => {
     setZoomHudVisible(true);
-    if (zoomHudTimerRef.current !== null) clearTimeout(zoomHudTimerRef.current);
+    clearTimeout(zoomHudTimerRef.current ?? undefined);
     zoomHudTimerRef.current = setTimeout(() => {
       setZoomHudVisible(false);
       zoomHudTimerRef.current = null;
@@ -74,6 +82,7 @@ export default function PreviewImageContent(props: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Measure the image viewport before paint and observe resizes to keep fit-to-view scaling accurate.
   useLayoutEffect(() => {
+    if (error) return;
     const node = ref.current;
     if (!node) return;
     // clientWidth rounds a fractional pane size up, and an image fitted to it overflows the pane.
@@ -87,8 +96,7 @@ export default function PreviewImageContent(props: {
     };
     update();
     return observeResize(node, update);
-  }, []);
-
+  }, [error]);
   const fit = natural.width
     ? Math.min(
         1,
@@ -135,43 +143,59 @@ export default function PreviewImageContent(props: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Installs a non-passive wheel listener for cursor-anchored Ctrl+wheel and trackpad pinch zoom.
   useEffect(() => {
+    if (error) return;
     const node = ref.current;
     if (!node) return;
     const onWheel = (event: WheelEvent) => handleWheelZoom(event);
     node.addEventListener("wheel", onWheel, { passive: false });
     return () => node.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [error]);
 
   const changeZoom = (factor: number) => {
     setZoom(Math.max(0.05, Math.min(8, scale * factor)));
     revealZoomHud();
   };
-  if (failed) return <FileSurfaceFailure message={gt("Unable to load image.")} />;
+  if (error)
+    return (
+      <FileSurfaceFailure
+        message={error}
+        downloadSize={{ src: props.src, sizeBytes: downloadTooLarge?.sizeBytes }}
+        onLoadAnyway={
+          downloadTooLarge && !allowLargeFile
+            ? () => {
+                setError(null);
+                setDownloadTooLarge(null);
+                setLoadAnyway(true);
+              }
+            : undefined
+        }
+      />
+    );
   return (
     <>
       <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-1 text-xs text-muted-foreground">
         <span className="tabular-nums">
           {natural.width
-            ? `${natural.width.toLocaleString()} × ${natural.height.toLocaleString()}`
-            : gt("Loading image…")}
+            ? `${sizeFormat.format(natural.width)} × ${sizeFormat.format(natural.height)}`
+            : gt`Loading image…`}
         </span>
         <div className="flex items-center gap-1">
           <FileSurfaceAction
-            label={gt("Checkerboard backdrop")}
+            label={gt`Checkerboard backdrop`}
             pressed={backdrop === "checkerboard"}
             onPress={() => setBackdrop("checkerboard")}
           >
             <Grid2x2Icon className="size-3.5" />
           </FileSurfaceAction>
           <FileSurfaceAction
-            label={gt("Dark backdrop")}
+            label={gt`Dark backdrop`}
             pressed={backdrop === "dark"}
             onPress={() => setBackdrop("dark")}
           >
             <MoonIcon className="size-3.5" />
           </FileSurfaceAction>
           <FileSurfaceAction
-            label={gt("Light backdrop")}
+            label={gt`Light backdrop`}
             pressed={backdrop === "light"}
             onPress={() => setBackdrop("light")}
           >
@@ -179,7 +203,7 @@ export default function PreviewImageContent(props: {
           </FileSurfaceAction>
           <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-border/60" />
           <FileSurfaceAction
-            label={gt("Zoom out")}
+            label={gt`Zoom out`}
             disabled={!natural.width || scale <= 0.05}
             onPress={() => changeZoom(1 / 1.25)}
           >
@@ -187,14 +211,14 @@ export default function PreviewImageContent(props: {
           </FileSurfaceAction>
           <span className="min-w-10 text-center tabular-nums">{Math.round(scale * 100)}%</span>
           <FileSurfaceAction
-            label={gt("Zoom in")}
+            label={gt`Zoom in`}
             disabled={!natural.width || scale >= 8}
             onPress={() => changeZoom(1.25)}
           >
             <PlusIcon className="size-3.5" />
           </FileSurfaceAction>
           <FileSurfaceAction
-            label={gt("Fit image")}
+            label={gt`Fit image`}
             pressed={zoom === null}
             onPress={() => {
               setZoom(null);
@@ -204,7 +228,7 @@ export default function PreviewImageContent(props: {
             <ScanIcon className="size-3.5" />
           </FileSurfaceAction>
           <FileSurfaceAction
-            label={gt("Actual image size")}
+            label={gt`Actual image size`}
             pressed={zoom === 1}
             onPress={() => {
               setZoom(1);
@@ -285,7 +309,7 @@ export default function PreviewImageContent(props: {
           >
             <button
               type="button"
-              aria-label={gt("Zoom {name}", { name: props.name })}
+              aria-label={gt`Zoom ${{ name: props.name }}`}
               className={cn("shrink-0", canPan ? "cursor-grab" : "cursor-zoom-in")}
               onClick={() => {
                 if (suppressExpandClickRef.current) {
@@ -299,6 +323,7 @@ export default function PreviewImageContent(props: {
                 name={props.name}
                 mimeType={props.mimeType}
                 src={props.src}
+                allowLargeFile={allowLargeFile}
                 alt={props.name}
                 draggable={false}
                 className="block max-w-none select-none"
@@ -313,11 +338,20 @@ export default function PreviewImageContent(props: {
                   setNatural({
                     width: event.currentTarget.naturalWidth,
                     height: event.currentTarget.naturalHeight,
+                    src: event.currentTarget.currentSrc,
                   })
                 }
                 onError={() => {
-                  setFailed(true);
-                  props.onError?.();
+                  const message = gt`Unable to load image.`;
+                  setError(message);
+                  props.onError?.(message);
+                }}
+                onDecodeError={(cause) => {
+                  const tooLarge = previewDownloadFailure(cause);
+                  const message = previewErrorText(cause, gt`Unable to load image.`);
+                  setDownloadTooLarge(tooLarge);
+                  setError(message);
+                  if (!tooLarge) props.onError?.(message);
                 }}
               />
             </button>
@@ -336,9 +370,15 @@ export default function PreviewImageContent(props: {
           preview={{
             images: [
               {
-                src: props.src,
+                src: natural.src,
                 name: props.name,
                 ...(props.mimeType ? { mimeType: props.mimeType } : {}),
+                actionsSource: {
+                  kind: "image",
+                  name: props.name,
+                  src: props.src,
+                  copyImageSrc: natural.src,
+                },
               },
             ],
             index: 0,

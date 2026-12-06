@@ -85,12 +85,12 @@ export function ConnectCliAuthorizeSurface() {
   return (
     <StandalonePage>
       <StandalonePageHeader
-        context={gt("Browser authorization")}
-        title={gt("Connecting your terminal")}
+        context={gt`Browser authorization`}
+        title={gt`Connecting your terminal`}
         description={
           isSignedIn
-            ? gt("Redirecting to authorize T3 Connect for your CLI…")
-            : gt("Sign in to continue authorizing T3 Connect for your CLI.")
+            ? gt`Redirecting to authorize T3 Connect for your CLI…`
+            : gt`Sign in to continue authorizing T3 Connect for your CLI.`
         }
       />
       <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
@@ -144,7 +144,7 @@ export function ConnectCliAuthorizeSurface() {
       ) : (
         <div className="mt-5 flex items-center gap-2.5 text-xs text-muted-foreground">
           <Spinner size="sm" tone="muted" />
-          <span>{isSignedIn ? gt("Authorizing…") : gt("Preparing sign-in…")}</span>
+          <span>{isSignedIn ? gt`Authorizing…` : gt`Preparing sign-in…`}</span>
         </div>
       )}
     </StandalonePage>

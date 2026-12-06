@@ -9,7 +9,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { PendingApproval } from "../../lib/threadActivity";
+import type { PendingApproval } from "@t3tools/client-runtime/work-log/thread-feed";
 
 const mocks = vi.hoisted(() => ({
   triggerSemanticHaptic: vi.fn(),
@@ -136,14 +136,6 @@ vi.mock("react-native-reanimated", () => ({
     return sv;
   },
   withSpring: <T,>(toValue: T) => toValue,
-}));
-
-vi.mock("gt-react-native", () => ({
-  T: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  useGT: () => (text: string, vars?: Record<string, unknown>) =>
-    vars ? text.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? "")) : text,
-  useMessages: () => (message: unknown) =>
-    typeof message === "string" ? message : String(message),
 }));
 
 vi.mock("../../components/ui/AppActivityIndicator", () => ({

@@ -122,8 +122,8 @@ export function QuitHoldOverlay() {
   const shortcut = isMacPlatform(navigator.platform) ? "⌘Q" : "Ctrl+Q";
   const message =
     mode === "double-click"
-      ? gt("Press {shortcut} again to quit", { shortcut })
-      : gt("Hold {shortcut} or press twice to quit", { shortcut });
+      ? gt`Press ${{ shortcut }} again to quit`
+      : gt`Hold ${{ shortcut }} or press twice to quit`;
 
   return (
     <>

@@ -181,25 +181,23 @@ export function ThreadWorkbenchTerminalPane(props: ThreadWorkbenchTerminalPanePr
     return (
       <View className="flex-1 justify-center bg-screen p-4">
         <EmptyState
-          title={gt("Terminal unavailable")}
-          detail={gt(
-            "This thread does not have a workspace root yet, so there is nowhere to open a shell.",
-          )}
+          title={gt`Terminal unavailable`}
+          detail={gt`This thread does not have a workspace root yet, so there is nowhere to open a shell.`}
         />
       </View>
     );
   }
 
   if (!connectionsReady || (!environment.isReady && environment.presentation === null)) {
-    return <LoadingScreen message={gt("Opening terminal…")} />;
+    return <LoadingScreen message={gt`Opening terminal…`} />;
   }
 
   if (environment.presentation?.connection.phase !== "connected") {
     return (
       <View className="flex-1 justify-center bg-screen p-4">
         <EmptyState
-          title={gt("Environment disconnected")}
-          detail={gt("Reconnect this environment to inspect or run terminal sessions.")}
+          title={gt`Environment disconnected`}
+          detail={gt`Reconnect this environment to inspect or run terminal sessions.`}
         />
       </View>
     );
@@ -209,8 +207,8 @@ export function ThreadWorkbenchTerminalPane(props: ThreadWorkbenchTerminalPanePr
     return (
       <View className="flex-1 justify-center bg-screen p-4">
         <EmptyState
-          title={gt("Terminal access unavailable")}
-          detail={gt("This connection does not have permission to view terminals.")}
+          title={gt`Terminal access unavailable`}
+          detail={gt`This connection does not have permission to view terminals.`}
         />
       </View>
     );
@@ -219,7 +217,7 @@ export function ThreadWorkbenchTerminalPane(props: ThreadWorkbenchTerminalPanePr
   if (sessionsError !== null) {
     return (
       <View className="flex-1 justify-center bg-screen p-4">
-        <EmptyState title={gt("Could not load terminals")} detail={sessionsError} />
+        <EmptyState title={gt`Could not load terminals`} detail={sessionsError} />
       </View>
     );
   }
@@ -228,14 +226,14 @@ export function ThreadWorkbenchTerminalPane(props: ThreadWorkbenchTerminalPanePr
   // instead of subscribing to a phantom `term-1`.
   if (!canOperateTerminal) {
     if (knownSessions === null) {
-      return <LoadingScreen message={gt("Loading terminals…")} />;
+      return <LoadingScreen message={gt`Loading terminals…`} />;
     }
     if (knownSessions.length === 0) {
       return (
         <View className="flex-1 justify-center bg-screen p-4">
           <EmptyState
-            title={gt("No terminals running")}
-            detail={gt("There are no active terminal sessions to view for this thread.")}
+            title={gt`No terminals running`}
+            detail={gt`There are no active terminal sessions to view for this thread.`}
           />
         </View>
       );
@@ -293,19 +291,19 @@ export function ThreadWorkbenchTerminalPane(props: ThreadWorkbenchTerminalPanePr
         </ScrollView>
         {canOperateTerminal ? (
           <IconButton
-            accessibilityLabel={gt("New terminal")}
+            accessibilityLabel={gt`New terminal`}
             icon="plus"
             onPress={handleCreateTerminal}
           />
         ) : null}
         <IconButton
-          accessibilityLabel={gt("Show keyboard")}
+          accessibilityLabel={gt`Show keyboard`}
           disabled={!canOperateTerminal}
           icon="keyboard"
           onPress={() => setKeyboardFocusNonce((current) => current + 1)}
         />
         <IconButton
-          accessibilityLabel={gt("Open full terminal")}
+          accessibilityLabel={gt`Open full terminal`}
           icon="arrow.up.left.and.arrow.down.right"
           onPress={() => props.onOpenFullTerminal(activeTerminalId)}
         />
@@ -514,7 +512,7 @@ function ThreadWorkbenchTerminalSession(props: {
   if (terminal.error !== null && (!props.canOperate || terminal.status === "error")) {
     return (
       <View className="flex-1 justify-center bg-screen p-4">
-        <EmptyState title={gt("Terminal unavailable")} detail={terminal.error} />
+        <EmptyState title={gt`Terminal unavailable`} detail={terminal.error} />
       </View>
     );
   }
@@ -531,7 +529,7 @@ function ThreadWorkbenchTerminalSession(props: {
     {
       key: "esc",
       label: "Esc",
-      accessibilityLabel: gt("Escape"),
+      accessibilityLabel: gt`Escape`,
       onPress: () => {
         clearModifier();
         void pasteSession.write("\u001b", writeInput);
@@ -540,7 +538,7 @@ function ThreadWorkbenchTerminalSession(props: {
     {
       key: "tab",
       label: "Tab",
-      accessibilityLabel: gt("Tab"),
+      accessibilityLabel: gt`Tab`,
       onPress: () => {
         handleInput("\t");
       },
@@ -548,7 +546,7 @@ function ThreadWorkbenchTerminalSession(props: {
     {
       key: "ctrl",
       label: ctrlLocked ? "Ctrl •" : "Ctrl",
-      accessibilityLabel: ctrlLocked ? gt("Control locked") : gt("Control modifier"),
+      accessibilityLabel: ctrlLocked ? gt`Control locked` : gt`Control modifier`,
       active: modifierState?.modifier === "ctrl",
       locked: ctrlLocked,
       onPress: () => {
@@ -558,7 +556,7 @@ function ThreadWorkbenchTerminalSession(props: {
     {
       key: "up",
       label: "↑",
-      accessibilityLabel: gt("Up arrow"),
+      accessibilityLabel: gt`Up arrow`,
       onPress: () => {
         handleInput("\u001b[A");
       },
@@ -566,7 +564,7 @@ function ThreadWorkbenchTerminalSession(props: {
     {
       key: "down",
       label: "↓",
-      accessibilityLabel: gt("Down arrow"),
+      accessibilityLabel: gt`Down arrow`,
       onPress: () => {
         handleInput("\u001b[B");
       },

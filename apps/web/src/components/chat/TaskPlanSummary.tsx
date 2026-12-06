@@ -41,7 +41,7 @@ export function TaskPlanSummary({
     <div className="chat-content-lane pb-3" data-task-plan-summary="true">
       <section
         ref={summaryRef}
-        aria-label={gt("Task progress")}
+        aria-label={gt`Task progress`}
         className={styles["plan-summary"]}
         data-open={open}
       >
@@ -69,9 +69,7 @@ export function TaskPlanSummary({
                 openId={openStage}
                 onToggle={(id) => setOpenStage(openStage === id ? null : id)}
                 onOpenFile={onOpenFile}
-                label={
-                  progress.planId === undefined ? gt("Live execution") : gt("Reported task steps")
-                }
+                label={progress.planId === undefined ? gt`Live execution` : gt`Reported task steps`}
               />
             </div>
           </div>

@@ -84,21 +84,21 @@ export default function MermaidViewer(props: { readonly text: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-end gap-1 border-b border-border/60 px-3 py-1 text-xs text-muted-foreground">
         <FileSurfaceAction
-          label={gt("Checkerboard backdrop")}
+          label={gt`Checkerboard backdrop`}
           pressed={backdrop === "checkerboard"}
           onPress={() => setBackdrop("checkerboard")}
         >
           <Grid2x2Icon className="size-3.5" />
         </FileSurfaceAction>
         <FileSurfaceAction
-          label={gt("Dark backdrop")}
+          label={gt`Dark backdrop`}
           pressed={backdrop === "dark"}
           onPress={() => setBackdrop("dark")}
         >
           <MoonIcon className="size-3.5" />
         </FileSurfaceAction>
         <FileSurfaceAction
-          label={gt("Light backdrop")}
+          label={gt`Light backdrop`}
           pressed={backdrop === "light"}
           onPress={() => setBackdrop("light")}
         >
@@ -106,18 +106,18 @@ export default function MermaidViewer(props: { readonly text: string }) {
         </FileSurfaceAction>
         <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-border/60" />
         <FileSurfaceAction
-          label={gt("Zoom out")}
+          label={gt`Zoom out`}
           disabled={zoom <= 0.4}
           onPress={() => stepZoom(1 / 1.2)}
         >
           <MinusIcon className="size-3.5" />
         </FileSurfaceAction>
         <span className="min-w-10 text-center tabular-nums">{`${Math.round(zoom * 100)}%`}</span>
-        <FileSurfaceAction label={gt("Zoom in")} disabled={zoom >= 3} onPress={() => stepZoom(1.2)}>
+        <FileSurfaceAction label={gt`Zoom in`} disabled={zoom >= 3} onPress={() => stepZoom(1.2)}>
           <PlusIcon className="size-3.5" />
         </FileSurfaceAction>
         <FileSurfaceAction
-          label={gt("Reset zoom")}
+          label={gt`Reset zoom`}
           disabled={zoom === 1}
           onPress={() => {
             setZoom(1);
@@ -144,7 +144,7 @@ export default function MermaidViewer(props: { readonly text: string }) {
           </div>
           {expanded ? (
             <ExpandedImageDialog
-              preview={{ images: [{ src: expanded, name: gt("Mermaid diagram") }], index: 0 }}
+              preview={{ images: [{ src: expanded, name: gt`Mermaid diagram` }], index: 0 }}
               onClose={() => setExpanded(null)}
             />
           ) : null}

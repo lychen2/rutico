@@ -187,7 +187,7 @@ function FirstRunPendingLoader() {
   const gt = useGT();
   return (
     <main
-      aria-label={gt("Loading workspace")}
+      aria-label={gt`Loading workspace`}
       className="flex h-dvh min-h-0 items-center justify-center bg-background px-6 text-foreground"
       data-slot="first-run-loader"
     >
@@ -223,12 +223,12 @@ function FirstRunRecovery({
           <T3Wordmark aria-hidden className="h-5 w-auto text-foreground" />
         </div>
         <h1 className="text-lg font-semibold">
-          {settingsReadFailed ? gt("Could not read settings") : gt("Still connecting")}
+          {settingsReadFailed ? gt`Could not read settings` : gt`Still connecting`}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {settingsReadFailed
-            ? gt("Your saved settings could not be loaded.")
-            : gt("Rutico could not confirm this workspace.")}
+            ? gt`Your saved settings could not be loaded.`
+            : gt`Rutico could not confirm this workspace.`}
         </p>
         <Button
           className="mt-5"
@@ -244,7 +244,7 @@ function FirstRunRecovery({
           }}
         >
           <RefreshIcon refreshing={retrying} />
-          {settingsReadFailed ? gt("Retry") : gt("Reload")}
+          {settingsReadFailed ? gt`Retry` : gt`Reload`}
         </Button>
       </div>
     </main>

@@ -10,6 +10,7 @@ import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import type { Unresolved } from "~/i18n/messages";
 
 interface ComposerPendingApprovalActionsProps {
   presentation?: "composer" | "inline";
@@ -34,18 +35,18 @@ interface ApprovalSubmissionState {
 const DEFAULT_APPROVAL_OPTIONS = [
   {
     decision: "cancel",
-    label: msg("Cancel", { $context: "verb, response to an approval request" }),
+    label: msg({ context: "verb, response to an approval request" })`Cancel`,
   },
   {
     decision: "decline",
-    label: msg("Decline", { $context: "verb, response to an approval request" }),
+    label: msg({ context: "verb, response to an approval request" })`Decline`,
   },
   { decision: "acceptForSession", label: msg("Always allow this session") },
   {
     decision: "accept",
-    label: msg("Approve", { $context: "verb, response to an approval request" }),
+    label: msg({ context: "verb, response to an approval request" })`Approve`,
   },
-] satisfies ReadonlyArray<ProviderApprovalOption>;
+] satisfies ReadonlyArray<Unresolved<ProviderApprovalOption>>;
 
 function isApprovedDecision(decision: ProviderApprovalDecision): boolean {
   return decision === "accept" || decision === "acceptForSession" || decision === "acceptAlways";
@@ -55,7 +56,7 @@ function approvalResultTag(result: unknown): "Success" | "Failure" | undefined {
   if (typeof result !== "object" || result === null || !("_tag" in result)) {
     return undefined;
   }
-  const tag = (result as { readonly _tag?: unknown })._tag;
+  const tag = result._tag;
   return tag === "Success" || tag === "Failure" ? tag : undefined;
 }
 
@@ -65,7 +66,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   isResponding,
   canRespond,
   disabled = false,
-  options = DEFAULT_APPROVAL_OPTIONS,
+  options: providerOptions,
   onRespondToApproval,
 }: ComposerPendingApprovalActionsProps) {
   const gt = useGT();
@@ -75,7 +76,9 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   const activeSubmission = submission?.requestId === requestId ? submission : null;
   const activePhase = activeSubmission?.phase ?? "pending";
   // Provider options carry server-authored labels; only the built-in defaults are translated.
-  const optionLabel = (label: string) => (options === DEFAULT_APPROVAL_OPTIONS ? m(label) : label);
+  const options: ReadonlyArray<ProviderApprovalOption> =
+    providerOptions ??
+    DEFAULT_APPROVAL_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
   const primaryOptions = options.filter(
     (option) => option.decision === "decline" || option.decision === "accept",
   );
@@ -142,15 +145,15 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
 
   const statusLabel =
     activeSubmission?.phase === "in_flight"
-      ? gt("Submitting…")
+      ? gt`Submitting…`
       : activeSubmission?.phase === "failed"
-        ? gt("Failed. Try again.")
+        ? gt`Failed. Try again.`
         : confirmedStampKind === "approved"
-          ? gt("Approved")
+          ? gt`Approved`
           : confirmedStampKind === "cancelled"
-            ? gt("Cancelled")
+            ? gt`Cancelled`
             : confirmedStampKind === "declined"
-              ? gt("Declined")
+              ? gt`Declined`
               : "";
 
   const statusClassName =
@@ -214,11 +217,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             const content = (
               <>
                 {option.warning ? <TriangleAlertIcon className="size-3 shrink-0" /> : null}
-                <span
-                  className={presentation === "inline" ? "whitespace-normal" : "max-w-40 truncate"}
-                >
-                  {optionLabel(option.label)}
-                </span>
+                <span className="min-w-0 whitespace-normal wrap-break-word">{option.label}</span>
               </>
             );
             const button =
@@ -234,7 +233,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
                 <Button
                   key={option.decision}
                   {...buttonProps}
-                  size="xs"
+                  size="sm-multiline"
                   variant={option.decision === "accept" ? "default" : "outline"}
                 >
                   {content}
@@ -252,18 +251,18 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
                 disabled={disabled || isResponding || !canRespond}
                 render={
                   presentation === "inline" ? (
-                    <InlineButton tone="muted" aria-label={gt("More approval options")} />
+                    <InlineButton tone="muted" aria-label={gt`More approval options`} />
                   ) : (
                     <Button
                       size="icon-xs"
                       variant="outline"
-                      aria-label={gt("More approval options")}
+                      aria-label={gt`More approval options`}
                     />
                   )
                 }
               >
                 {presentation === "inline" ? (
-                  gt("More", { $context: "button that opens more approval options" })
+                  gt({ context: "button that opens more approval options" })`More`
                 ) : (
                   <EllipsisIcon />
                 )}
@@ -281,7 +280,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
                         <TriangleAlertIcon className="size-3 text-warning" />
                       ) : null}
                       <span className="min-w-0 whitespace-normal wrap-break-word">
-                        {optionLabel(option.label)}
+                        {option.label}
                       </span>
                     </MenuItem>
                   );

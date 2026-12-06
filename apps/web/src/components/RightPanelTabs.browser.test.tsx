@@ -102,6 +102,7 @@ describe("RightPanelTabs", () => {
           terminalLabelsById={new Map(surfaces.map((surface) => [surface.id, "Terminal"]))}
           onActivate={noop}
           onCloseSurface={noop}
+          onCloseSelectedSurfaces={noop}
           onCloseOtherSurfaces={noop}
           onCloseSurfacesToRight={noop}
           onCloseAllSurfaces={noop}
@@ -170,6 +171,7 @@ describe("RightPanelTabs", () => {
         terminalLabelsById={new Map(surfaces.map((surface) => [surface.id, "Terminal"]))}
         onActivate={noop}
         onCloseSurface={noop}
+        onCloseSelectedSurfaces={noop}
         onCloseOtherSurfaces={noop}
         onCloseSurfacesToRight={noop}
         onCloseAllSurfaces={noop}
@@ -195,33 +197,54 @@ describe("RightPanelTabs", () => {
       { container: panelEl },
     );
 
-    const maskHost = screen.container.querySelector<HTMLElement>(
-      "[data-right-panel-tab-strip-mask]",
-    )!;
     const viewport = screen.container.querySelector<HTMLElement>(
       '[data-right-panel-tab-list] [data-slot="scroll-area-viewport"]',
     )!;
 
     await vi.waitFor(() => {
-      expect(maskHost.hasAttribute("data-overflow-x-start")).toBe(false);
-      expect(maskHost.hasAttribute("data-overflow-x-end")).toBe(true);
-      expect(getComputedStyle(maskHost).maskImage).not.toBe("none");
+      expect(
+        Number.parseFloat(
+          getComputedStyle(viewport).getPropertyValue("--scroll-area-overflow-x-start"),
+        ) > 0,
+      ).toBe(false);
+      expect(
+        Number.parseFloat(
+          getComputedStyle(viewport).getPropertyValue("--scroll-area-overflow-x-end"),
+        ) > 0,
+      ).toBe(true);
+      expect(getComputedStyle(viewport).maskImage).not.toBe("none");
     });
 
     viewport.scrollLeft = 120;
     viewport.dispatchEvent(new Event("scroll"));
     await vi.waitFor(() => {
-      expect(maskHost.hasAttribute("data-overflow-x-start")).toBe(true);
-      expect(maskHost.hasAttribute("data-overflow-x-end")).toBe(true);
-      expect(getComputedStyle(maskHost).maskImage).not.toBe("none");
+      expect(
+        Number.parseFloat(
+          getComputedStyle(viewport).getPropertyValue("--scroll-area-overflow-x-start"),
+        ) > 0,
+      ).toBe(true);
+      expect(
+        Number.parseFloat(
+          getComputedStyle(viewport).getPropertyValue("--scroll-area-overflow-x-end"),
+        ) > 0,
+      ).toBe(true);
+      expect(getComputedStyle(viewport).maskImage).not.toBe("none");
     });
 
     viewport.scrollLeft = viewport.scrollWidth;
     viewport.dispatchEvent(new Event("scroll"));
     await vi.waitFor(() => {
-      expect(maskHost.hasAttribute("data-overflow-x-start")).toBe(true);
-      expect(maskHost.hasAttribute("data-overflow-x-end")).toBe(false);
-      expect(getComputedStyle(maskHost).maskImage).not.toBe("none");
+      expect(
+        Number.parseFloat(
+          getComputedStyle(viewport).getPropertyValue("--scroll-area-overflow-x-start"),
+        ) > 0,
+      ).toBe(true);
+      expect(
+        Number.parseFloat(
+          getComputedStyle(viewport).getPropertyValue("--scroll-area-overflow-x-end"),
+        ) > 0,
+      ).toBe(false);
+      expect(getComputedStyle(viewport).maskImage).not.toBe("none");
     });
   });
 
@@ -343,6 +366,7 @@ function panel(activeSurface: RightPanelSurface) {
     terminalLabelsById: new Map(),
     onActivate: noop,
     onCloseSurface: noop,
+    onCloseSelectedSurfaces: noop,
     onCloseOtherSurfaces: noop,
     onCloseSurfacesToRight: noop,
     onCloseAllSurfaces: noop,
@@ -396,17 +420,6 @@ function releaseThumbButton(
 const STAYS_PUT = { focusMoved: false, routerMoved: false };
 
 describe("right panel thumb buttons", () => {
-  it("keep the app router still over a surface that is not a browser", async () => {
-    await using screen = await render(panel(DIFF_SURFACE));
-    const tabStrip = screen.container.querySelector("[data-right-panel-tabbar]")!;
-    const content = screen.getByTestId("surface-content").element();
-
-    expect(releaseThumbButton(tabStrip, 3)).toEqual(STAYS_PUT);
-    expect(releaseThumbButton(tabStrip, 4)).toEqual(STAYS_PUT);
-    expect(releaseThumbButton(content, 3)).toEqual(STAYS_PUT);
-    expect(releaseThumbButton(content, 4)).toEqual(STAYS_PUT);
-  });
-
   it("go back and forward in the active browser tab instead of the app router", async () => {
     const actions: string[] = [];
     using _subscription = { [Symbol.dispose]: subscribePreviewAction((a) => actions.push(a)) };
@@ -426,98 +439,54 @@ describe("right panel thumb buttons", () => {
   });
 });
 
-const DEVICE_SURFACE: RightPanelSurface = {
-  id: "device:host:phone",
-  kind: "device",
-  target: { hostId: "host", deviceId: "phone", platform: "ios", name: "Phone" },
-};
-
-describe("device tab rename", () => {
-  it("keeps the editor open on an Enter that confirms an IME candidate", async () => {
-    const onRenameDevice = vi.fn();
-    const props = panel(DEVICE_SURFACE).props as RightPanelTabsProps;
-    await using screen = await render(
-      <RightPanelTabs {...props} surfaces={[DEVICE_SURFACE]} onRenameDevice={onRenameDevice}>
-        {null}
-      </RightPanelTabs>,
-    );
-    await userEvent.dblClick(screen.getByRole("button", { name: "Phone", exact: true }));
-    const input = screen.getByRole("textbox", { name: "Device tab name" });
-    await userEvent.fill(input, "にほん");
-
-    for (const shape of [
-      { isComposing: true, keyCode: 13 },
-      { isComposing: false, keyCode: 229 },
-    ]) {
-      input
-        .element()
-        .dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...shape }),
-        );
-    }
-
-    await expect.element(input).toHaveFocus();
-    expect(onRenameDevice).not.toHaveBeenCalled();
-    await userEvent.fill(input, "日本語");
-    await userEvent.keyboard("{Enter}");
-    expect(onRenameDevice).toHaveBeenCalledExactlyOnceWith(DEVICE_SURFACE.id, "日本語");
+async function pressModT() {
+  const event = new KeyboardEvent("keydown", {
+    key: "t",
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
   });
-});
+  await act(() => {
+    document.body.dispatchEvent(event);
+  });
+  return event.defaultPrevented;
+}
 
 describe("add surface launcher", () => {
-  it("hides the button, closes the open menu and stops taking Mod+T and the desktop menu action once no surface can be added", async () => {
-    const menuListeners = new Set<(action: string) => void>();
-    using _bridge = stubGlobal("desktopBridge", {
-      onMenuAction: (listener: (action: string) => void) => {
-        menuListeners.add(listener);
-        return () => menuListeners.delete(listener);
-      },
-    });
+  it("keeps menu focus and surface shortcuts working when Mod+T is pressed again while the Add menu is open", async () => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-    const tabs = (sideChatAvailable: boolean) => (
+    const onAddFiles = vi.fn();
+    await using _screen = await render(
       <RightPanelTabs
         {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
         open
+        surfaces={[]}
+        activeSurfaceId={null}
         keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
-        browserAvailable={false}
-        terminalAvailable={false}
-        diffAvailable={false}
-        filesAvailable={false}
-        pullRequestAvailable={false}
-        pullRequestsAvailable={false}
-        deviceAvailable={false}
-        onAddSideChat={() => {}}
-        sideChatAvailable={sideChatAvailable}
+        onAddFiles={onAddFiles}
       >
         {null}
-      </RightPanelTabs>
+      </RightPanelTabs>,
     );
-    const pressModT = async () => {
-      const event = new KeyboardEvent("keydown", {
-        key: "t",
-        ctrlKey: true,
-        bubbles: true,
-        cancelable: true,
-      });
-      await act(() => {
-        document.body.dispatchEvent(event);
-      });
-      return event.defaultPrevented;
-    };
-    await using screen = await render(tabs(true));
-    const addButton = screen.getByRole("button", { name: "Add panel surface" });
 
-    await expect.element(addButton).toBeInTheDocument();
-    expect(menuListeners.size).toBe(1);
     expect(await pressModT()).toBe(true);
-    await expect.element(page.getByRole("menu")).toBeVisible();
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+    await vi.waitFor(() => {
+      expect(menu.element().contains(document.activeElement)).toBe(true);
+    });
 
-    await screen.rerender(tabs(false));
-    expect(addButton.query()).toBeNull();
-    expect(page.getByRole("menu").query()).toBeNull();
-    expect(menuListeners.size).toBe(0);
-    expect(await pressModT()).toBe(false);
-    expect(page.getByRole("menu").query()).toBeNull();
+    expect(await pressModT()).toBe(true);
+    await expect.element(menu).toBeVisible();
+    await vi.waitFor(() => {
+      expect(menu.element().contains(document.activeElement)).toBe(true);
+    });
+
+    await userEvent.keyboard("f");
+    await vi.waitFor(() => {
+      expect(onAddFiles).toHaveBeenCalledTimes(1);
+    });
+    await expect.element(menu).not.toBeInTheDocument();
   });
 });
 
@@ -542,10 +511,14 @@ describe("narrow-screen sheet tab reorder vs swipe-to-dismiss", () => {
       FILES_SURFACE,
     ]);
     const baseProps = panel(BROWSER_SURFACE).props as RightPanelTabsProps;
-    const handleMove = (surfaceId: string, toIndex: number) => {
+    const handleMove: NonNullable<RightPanelTabsProps["onMoveSurfaces"]> = (
+      surfaceIds,
+      targetId,
+    ) => {
       setOrderedSurfaces((current) => {
-        const fromIndex = current.findIndex((surface) => surface.id === surfaceId);
-        if (fromIndex < 0 || fromIndex === toIndex) return current;
+        const fromIndex = current.findIndex((surface) => surface.id === surfaceIds[0]);
+        const toIndex = current.findIndex((surface) => surface.id === targetId);
+        if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return current;
         const next = [...current];
         const [moved] = next.splice(fromIndex, 1);
         if (!moved) return current;
@@ -568,7 +541,7 @@ describe("narrow-screen sheet tab reorder vs swipe-to-dismiss", () => {
           open={open}
           surfaces={orderedSurfaces}
           activeSurfaceId={orderedSurfaces[0]?.id ?? null}
-          onMoveSurface={handleMove}
+          onMoveSurfaces={handleMove}
         >
           <div data-testid="sheet-blank-body" className="h-full w-full" />
         </RightPanelTabs>

@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import * as DateTime from "effect/DateTime";
-import { msg, useGT, useLocale, useMessages } from "gt-react";
+import { part, plural, msg, useGT, useLocale, useMessages } from "gt-react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
@@ -136,7 +136,7 @@ export function ComposerThreadContext({
         maximumFractionDigits: 1,
       });
       const rate = output === undefined ? `≈${formatted}` : formatted;
-      return gt("{rate} tokens/s", { rate });
+      return gt`${{ rate }} tokens/s`;
     },
     running && amount !== undefined && startMs !== null && endMs === null,
   );
@@ -172,22 +172,22 @@ export function ComposerThreadContext({
                   }
                 />
                 {run === null
-                  ? gt("Context", { $context: "context window row label" })
-                  : gt("Round {round}", { round: run.ordinal.toLocaleString(locale) })}
+                  ? gt({ context: "context window row label" })`Context`
+                  : gt`Round ${{ round: run.ordinal.toLocaleString(locale) }}`}
               </span>
               {status !== undefined ? (
                 <span className="sr-only">{resolve(runStatusLabels[status])}</span>
               ) : null}
               {stepCount !== null ? (
                 <span className="whitespace-nowrap">
-                  {gt("{steps, plural, one {# step} other {# steps}}", { steps: stepCount })}
+                  {gt`${plural({ steps: stepCount }, { one: part`${{ steps: stepCount }} step`, other: part`${{ steps: stepCount }} steps` })}`}
                 </span>
               ) : null}
               <span ref={rateRef} className="whitespace-nowrap" />
             </span>
             {!compact || firstOutput !== null ? (
               <span className="whitespace-nowrap">
-                {gt("Time to first output")} {firstOutput ?? "–"}
+                {gt`Time to first output`} {firstOutput ?? "–"}
               </span>
             ) : null}
           </PopoverTrigger>
@@ -200,7 +200,7 @@ export function ComposerThreadContext({
           >
             <div className="w-full p-4">
               <div className="mb-3 flex items-center justify-between">
-                <PopoverTitle>{gt("Overview")}</PopoverTitle>
+                <PopoverTitle>{gt`Overview`}</PopoverTitle>
                 {status && (
                   <span className="text-xs text-muted-foreground">
                     {resolve(runStatusLabels[status])}
@@ -211,27 +211,25 @@ export function ComposerThreadContext({
                 <>
                   <div className="mb-3 grid grid-cols-2 gap-4 border-b pb-3 text-xs tabular-nums">
                     <div className="grid gap-1">
-                      <span className="text-muted-foreground">{gt("Activity")}</span>
+                      <span className="text-muted-foreground">{gt`Activity`}</span>
                       <strong className="text-base">
-                        {gt("Round {round}", { round: run.ordinal.toLocaleString(locale) })}
+                        {gt`Round ${{ round: run.ordinal.toLocaleString(locale) }}`}
                       </strong>
                       {stepCount !== null && (
                         <span>
-                          {gt("{steps, plural, one {# step} other {# steps}}", {
-                            steps: stepCount,
-                          })}
+                          {gt`${plural({ steps: stepCount }, { one: part`${{ steps: stepCount }} step`, other: part`${{ steps: stepCount }} steps` })}`}
                         </span>
                       )}
                     </div>
                     <div className="grid gap-1">
-                      <span className="text-muted-foreground">{gt("Speed")}</span>
+                      <span className="text-muted-foreground">{gt`Speed`}</span>
                       <strong className="text-base" ref={rateRef} />
                       <div className="flex gap-1 text-muted-foreground">
-                        <span>{gt("Time to first output")}</span>
-                        <span>{firstOutput ?? gt("Not reported")}</span>
+                        <span>{gt`Time to first output`}</span>
+                        <span>{firstOutput ?? gt`Not reported`}</span>
                       </div>
                       <div className="flex gap-1 text-muted-foreground">
-                        <span>{gt("Duration")}</span>
+                        <span>{gt`Duration`}</span>
                         {startMs !== null ? (
                           endMs !== null ? (
                             <span>{formatDuration(Math.max(0, endMs - startMs))}</span>
@@ -253,12 +251,10 @@ export function ComposerThreadContext({
                 <dl className="mb-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-xs tabular-nums">
                   {reasoningTokens !== undefined || (activity?.reasoning.count ?? 0) > 0 ? (
                     <>
-                      <dt>{gt("Reasoning")}</dt>
+                      <dt>{gt`Reasoning`}</dt>
                       <dd className="text-end">
                         {reasoningTokens !== undefined
-                          ? gt("{tokens} tokens", {
-                              tokens: reasoningTokens.toLocaleString(locale),
-                            })
+                          ? gt`${{ tokens: reasoningTokens.toLocaleString(locale) }} tokens`
                           : activity?.reasoning.count}
                         {activity &&
                           activity.reasoning.timed > 0 &&
@@ -268,7 +264,7 @@ export function ComposerThreadContext({
                   ) : null}
                   {activity && (
                     <>
-                      <dt>{gt("Tool calls")}</dt>
+                      <dt>{gt`Tool calls`}</dt>
                       <dd className="text-end">
                         {activity.tools.count}
                         {activity.tools.timed > 0 &&
@@ -294,16 +290,16 @@ export function ComposerThreadContext({
           >
             {total !== null && (
               <span className="whitespace-nowrap">
-                {gt("{tokens} tokens", { tokens: total.toLocaleString(locale) })}
+                {gt`${{ tokens: total.toLocaleString(locale) }} tokens`}
               </span>
             )}
             {!compact || cachePercent !== null ? (
               <span className="whitespace-nowrap">
-                {gt("Cache hit")} {cachePercent === null ? "–" : `${cachePercent}%`}
+                {gt`Cache hit`} {cachePercent === null ? "–" : `${cachePercent}%`}
               </span>
             ) : null}
             <span data-context-percent-pill="" className="whitespace-nowrap">
-              {gt("Context", { $context: "context window row label" })}{" "}
+              {gt({ context: "context window row label" })`Context`}{" "}
               {percent === null
                 ? (extensionUsed ?? (usage ? usage.usedTokens.toLocaleString(locale) : "–"))
                 : `${percent}%`}
@@ -317,21 +313,16 @@ export function ComposerThreadContext({
             width="md"
           >
             <div className="w-full p-4">
-              <PopoverTitle className="mb-3">{gt("Round token usage")}</PopoverTitle>
-              <p className="mb-1 text-xs font-semibold">{gt("Context window")}</p>
+              <PopoverTitle className="mb-3">{gt`Round token usage`}</PopoverTitle>
+              <p className="mb-1 text-xs font-semibold">{gt`Context window`}</p>
               <p className="text-xs text-muted-foreground tabular-nums">
                 {usage === null
                   ? extensionUsed === undefined
-                    ? gt("Not reported")
-                    : gt("{usedTokens} tokens used", { usedTokens: `≈${extensionUsed}` })
+                    ? gt`Not reported`
+                    : gt`${{ usedTokens: `≈${extensionUsed}` }} tokens used`
                   : usage.maxTokens == null
-                    ? gt("{usedTokens} tokens used", {
-                        usedTokens: usage.usedTokens.toLocaleString(locale),
-                      })
-                    : gt("{used} of {max} tokens", {
-                        used: usage.usedTokens.toLocaleString(locale),
-                        max: usage.maxTokens.toLocaleString(locale),
-                      })}
+                    ? gt`${{ usedTokens: usage.usedTokens.toLocaleString(locale) }} tokens used`
+                    : gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: usage.maxTokens.toLocaleString(locale) }} tokens`}
                 {percent === null ? null : ` · ${percent}%`}
               </p>
               {clampedPercent !== null && (
@@ -342,7 +333,7 @@ export function ComposerThreadContext({
                   aria-valuenow={clampedPercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label={gt("Context window")}
+                  aria-label={gt`Context window`}
                   className="mt-1.5 w-full"
                 >
                   <span
@@ -359,25 +350,25 @@ export function ComposerThreadContext({
                   <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
                     {input !== undefined ? (
                       <>
-                        <dt>{gt("Input")}</dt>
+                        <dt>{gt`Input`}</dt>
                         <dd>{input.toLocaleString(locale)}</dd>
                       </>
                     ) : null}
                     {output !== undefined ? (
                       <>
-                        <dt>{gt("Output")}</dt>
+                        <dt>{gt`Output`}</dt>
                         <dd>{output.toLocaleString(locale)}</dd>
                       </>
                     ) : null}
                     {cacheRead !== undefined ? (
                       <>
-                        <dt>{gt("Cache read")}</dt>
+                        <dt>{gt`Cache read`}</dt>
                         <dd>{cacheRead.toLocaleString(locale)}</dd>
                       </>
                     ) : null}
                     {cacheWrite !== undefined ? (
                       <>
-                        <dt>{gt("Cache write")}</dt>
+                        <dt>{gt`Cache write`}</dt>
                         <dd>{cacheWrite.toLocaleString(locale)}</dd>
                       </>
                     ) : null}
@@ -386,7 +377,7 @@ export function ComposerThreadContext({
               ) : null}
               {contextStatus ? (
                 <details className="mt-3 border-t pt-2 text-xs text-muted-foreground">
-                  <summary className="cursor-pointer">{gt("Diagnostics")}</summary>
+                  <summary className="cursor-pointer">{gt`Diagnostics`}</summary>
                   <p className="mt-2 break-words">{contextStatus}</p>
                 </details>
               ) : null}

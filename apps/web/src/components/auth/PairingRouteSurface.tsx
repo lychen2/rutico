@@ -99,11 +99,11 @@ export function PairingPendingSurface() {
   return (
     <StandalonePage>
       <StandalonePageHeader
-        context={gt("Device pairing")}
-        title={gt("Pairing with this environment")}
-        description={gt("Validating the pairing link and preparing your session.")}
+        context={gt`Device pairing`}
+        title={gt`Pairing with this environment`}
+        description={gt`Validating the pairing link and preparing your session.`}
       />
-      <PairingBridgeStrip leftLabel={gt("This browser")} rightLabel={gt("Environment")} active />
+      <PairingBridgeStrip leftLabel={gt`This browser`} rightLabel={gt`Environment`} active />
       <div className="mt-5 flex items-center gap-2.5 text-xs text-muted-foreground">
         <Spinner size="sm" tone="muted" />
         <span>
@@ -175,14 +175,14 @@ export function PairingRouteSurface({
   return (
     <StandalonePage>
       <StandalonePageHeader
-        context={gt("Device pairing")}
-        title={gt("Pair with this environment")}
+        context={gt`Device pairing`}
+        title={gt`Pair with this environment`}
         description={describeAuthGate(auth.bootstrapMethods, messages)}
       />
 
       <PairingBridgeStrip
-        leftLabel={gt("This browser")}
-        rightLabel={gt("Environment")}
+        leftLabel={gt`This browser`}
+        rightLabel={gt`Environment`}
         active={isSubmitting}
       />
 
@@ -199,7 +199,7 @@ export function PairingRouteSurface({
             disabled={isSubmitting}
             nativeInput
             onChange={(event) => setCredential(event.currentTarget.value)}
-            placeholder={gt("Paste a one-time token or pairing secret")}
+            placeholder={gt`Paste a one-time token or pairing secret`}
             spellCheck={false}
             value={credential}
           />
@@ -213,7 +213,7 @@ export function PairingRouteSurface({
 
         <div className="flex flex-wrap gap-2">
           <Button disabled={isSubmitting} size="sm" type="submit">
-            {isSubmitting ? gt("Pairing...") : gt("Continue")}
+            {isSubmitting ? gt`Pairing...` : gt`Continue`}
           </Button>
           <Button
             disabled={isSubmitting}
@@ -268,7 +268,7 @@ export function HostedPairingRouteSurface() {
   const submitHostedPairingRequest = async () => {
     if (!request) {
       setStatus("error");
-      setMessage(gt("This pairing link is missing its backend host or token."));
+      setMessage(gt`This pairing link is missing its backend host or token.`);
       setCanRetry(false);
       return;
     }
@@ -276,14 +276,14 @@ export function HostedPairingRouteSurface() {
     if (tokenSubmittedRef.current) {
       setStatus("error");
       setMessage(
-        gt("This one-time pairing token was already submitted. Request a new pairing link."),
+        gt`This one-time pairing token was already submitted. Request a new pairing link.`,
       );
       setCanRetry(false);
       return;
     }
 
     setStatus("pairing");
-    setMessage(gt("Connecting to this backend."));
+    setMessage(gt`Connecting to this backend.`);
     setCanRetry(false);
     tokenSubmittedRef.current = true;
     stripPairingTokenFromUrl();
@@ -296,8 +296,8 @@ export function HostedPairingRouteSurface() {
       setStatus("paired");
       setMessage(
         request.label
-          ? gt("{environment} is saved in this browser.", { environment: request.label })
-          : gt("The environment is saved in this browser."),
+          ? gt`${{ environment: request.label }} is saved in this browser.`
+          : gt`The environment is saved in this browser.`,
       );
       return;
     }
@@ -306,25 +306,22 @@ export function HostedPairingRouteSurface() {
     setStatus("error");
     setCanRetry(true);
     setMessage(
-      gt(
-        "{error} If the backend accepted this one-time token, request a new pairing link before retrying.",
-        { error: errorMessageFromUnknown(squashAtomCommandFailure(result)) },
-      ),
+      gt`${{ error: errorMessageFromUnknown(squashAtomCommandFailure(result)) }} If the backend accepted this one-time token, request a new pairing link before retrying.`,
     );
   };
 
   return (
     <StandalonePage>
       <StandalonePageHeader
-        context={gt("Device pairing")}
+        context={gt`Device pairing`}
         title={
           status === "paired"
-            ? gt("Backend paired")
+            ? gt`Backend paired`
             : status === "error"
-              ? gt("Pairing failed")
+              ? gt`Pairing failed`
               : status === "confirm"
-                ? gt("Add this backend?")
-                : gt("Pairing backend")
+                ? gt`Add this backend?`
+                : gt`Pairing backend`
         }
         description={message}
       />
@@ -332,8 +329,8 @@ export function HostedPairingRouteSurface() {
       {request ? (
         <>
           <PairingBridgeStrip
-            leftLabel={gt("This browser")}
-            rightLabel={request.label || gt("Target backend")}
+            leftLabel={gt`This browser`}
+            rightLabel={request.label || gt`Target backend`}
             active={status === "pairing"}
             paired={status === "paired"}
             failed={status === "error"}

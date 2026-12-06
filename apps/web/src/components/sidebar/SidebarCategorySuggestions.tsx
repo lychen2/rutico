@@ -88,7 +88,7 @@ export function SidebarCategorySuggestions({
   if (first === undefined || categories.length === 0) return null;
   return (
     <>
-      <SidebarHeaderIconButton label={gt("Suggest categories")} onClick={() => setOpen(true)}>
+      <SidebarHeaderIconButton label={gt`Suggest categories`} onClick={() => setOpen(true)}>
         <FolderSearchIcon aria-hidden />
       </SidebarHeaderIconButton>
       {open ? (
@@ -184,7 +184,7 @@ function CategorySuggestionDialog({
     controller.current = null;
     setPending(false);
     if (result._tag !== "Success") {
-      setError(gt("Could not get suggestions. Choose an available model and try again."));
+      setError(gt`Could not get suggestions. Choose an available model and try again.`);
       return;
     }
     setReview({
@@ -216,18 +216,16 @@ function CategorySuggestionDialog({
     >
       <DialogPopup className="w-full max-w-[560px] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{gt("Suggested categories")}</DialogTitle>
+          <DialogTitle>{gt`Suggested categories`}</DialogTitle>
           <DialogDescription>
-            {gt(
-              "Only thread titles and category names are sent to the model. Checked threads move when you confirm.",
-            )}
+            {gt`Only thread titles and category names are sent to the model. Checked threads move when you confirm.`}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 px-6 pb-4 text-sm">
           {!review ? (
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1">
-                {gt("Environment")}
+                {gt`Environment`}
                 <select
                   className="min-w-0 rounded-md border bg-background p-2"
                   value={environment}
@@ -248,7 +246,7 @@ function CategorySuggestionDialog({
                 </select>
               </label>
               <label className="grid min-w-0 gap-1">
-                {gt("Suggestion model")}
+                {gt`Suggestion model`}
                 <select
                   className="min-w-0 rounded-md border bg-background p-2"
                   value={selectedIndex}
@@ -261,7 +259,7 @@ function CategorySuggestionDialog({
                     setError(null);
                   }}
                 >
-                  <option value={-1}>{gt("Automatic (lowest known price)")}</option>
+                  <option value={-1}>{gt`Automatic (lowest known price)`}</option>
                   {choices.map(({ selection, label }, index) => (
                     <option
                       key={JSON.stringify([selection.instanceId, selection.model])}
@@ -275,10 +273,10 @@ function CategorySuggestionDialog({
             </div>
           ) : null}
           {pending ? (
-            <p role="status">{gt("Waiting for the model to classify these titles…")}</p>
+            <p role="status">{gt`Waiting for the model to classify these titles…`}</p>
           ) : null}
           {!permitted ? (
-            <p role="status">{gt("This environment does not allow model suggestions.")}</p>
+            <p role="status">{gt`This environment does not allow model suggestions.`}</p>
           ) : null}
           {error ? (
             <p role="alert" className="text-error">
@@ -286,7 +284,7 @@ function CategorySuggestionDialog({
             </p>
           ) : null}
           {review?.rows.length === 0 ? (
-            <p role="status">{gt("No matching categories were suggested.")}</p>
+            <p role="status">{gt`No matching categories were suggested.`}</p>
           ) : null}
           {review && review.rows.length > 0 ? (
             <div className="max-h-[50vh] divide-y overflow-y-auto rounded-xl border">
@@ -299,7 +297,7 @@ function CategorySuggestionDialog({
                   >
                     <input
                       type="checkbox"
-                      aria-label={gt("Include {title}", { title: row.title })}
+                      aria-label={gt`Include ${{ title: row.title }}`}
                       checked={row.checked && current}
                       disabled={!current}
                       onChange={(event) => updateRow(row.key, { checked: event.target.checked })}
@@ -309,7 +307,7 @@ function CategorySuggestionDialog({
                       <p className="text-xs text-muted-foreground">{row.reason}</p>
                     </div>
                     <select
-                      aria-label={gt("Category for {title}", { title: row.title })}
+                      aria-label={gt`Category for ${{ title: row.title }}`}
                       className="col-start-2 min-w-0 rounded-md border bg-background p-1 text-xs sm:col-start-auto"
                       value={activeCategoryIds.has(row.id) ? row.id : ""}
                       disabled={!current}
@@ -317,7 +315,7 @@ function CategorySuggestionDialog({
                     >
                       {!activeCategoryIds.has(row.id) ? (
                         <option value="" disabled>
-                          {gt("Select category")}
+                          {gt`Select category`}
                         </option>
                       ) : null}
                       {categories.map(({ id, name }) => (
@@ -337,24 +335,24 @@ function CategorySuggestionDialog({
             <span className="mr-auto text-xs text-muted-foreground">{review.model}</span>
           ) : null}
           <Button variant="outline" onClick={onClose}>
-            {gt("Cancel")}
+            {gt`Cancel`}
           </Button>
           {review ? (
             <Button
               disabled={checked.length === 0}
               onClick={() => {
                 if (onConfirm(checked.map(({ key, id }) => ({ key, id })))) onClose();
-                else setError(gt("Could not save sidebar categories"));
+                else setError(gt`Could not save sidebar categories`);
               }}
             >
-              {gt("Move {count} threads", { count: checked.length })}
+              {gt`Move ${{ count: checked.length }} threads`}
             </Button>
           ) : (
             <Button
               disabled={pending || !permitted || batch.length === 0 || choices.length === 0}
               onClick={() => void request()}
             >
-              {error ? gt("Retry") : gt("Get suggestions")}
+              {error ? gt`Retry` : gt`Get suggestions`}
             </Button>
           )}
         </DialogFooter>

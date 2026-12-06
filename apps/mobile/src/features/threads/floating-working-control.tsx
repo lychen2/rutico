@@ -1,7 +1,7 @@
 import type { SubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import { useIsFocused } from "@react-navigation/native";
 import { GlassContainer, GlassView } from "expo-glass-effect";
-import { useGT } from "gt-react-native";
+import { part, plural, useGT } from "gt-react-native";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated as RNAnimated,
@@ -342,6 +342,8 @@ export function FloatingWorkingControl(props: {
     ],
   }));
 
+  // Pressing "Scroll to end" hides it, so it must act on release, not press-in: React Native's
+  // responder stays on a view removed mid-touch, and the next tap (often Send) is lost.
   if (!hasCapsule && !props.showScrollToEnd) {
     return null;
   }
@@ -411,7 +413,7 @@ export function FloatingWorkingControl(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={extensionStatus.label}
-          accessibilityHint={gt("Shows the full Pi status")}
+          accessibilityHint={gt`Shows the full Pi status`}
           onPress={extensionStatus.onPress}
           onLayout={(event) => setExtensionWidth(settleWidth(event.nativeEvent.layout.width))}
           style={{ maxWidth: availableLabelWidth * 0.5 }}
@@ -464,8 +466,8 @@ export function FloatingWorkingControl(props: {
       {agents !== null ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("Open agents, {agents}", { agents: agents.accessibilityLabel })}
-          accessibilityHint={gt("Opens this turn's subagents")}
+          accessibilityLabel={gt`Open agents, ${{ agents: agents.accessibilityLabel }}`}
+          accessibilityHint={gt`Opens this turn's subagents`}
           onPress={props.onOpenAgents}
           onLayout={(event) => setAgentsWidth(settleWidth(event.nativeEvent.layout.width))}
           className="h-11 flex-row items-center gap-1.5 px-3 active:opacity-70"
@@ -480,10 +482,14 @@ export function FloatingWorkingControl(props: {
       {hasQueue && !capsuleExpanded ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("{count, plural, other {Open queue, {count} messages}}", {
-            count: props.queuedCount,
-          })}
-          accessibilityHint={gt("Opens queued messages to send now, edit, or remove")}
+          accessibilityLabel={gt`${plural(
+            { count: props.queuedCount },
+            {
+              one: part`Open queue, ${{ count: props.queuedCount }} message`,
+              other: part`Open queue, ${{ count: props.queuedCount }} messages`,
+            },
+          )}`}
+          accessibilityHint={gt`Opens queued messages to send now, edit, or remove`}
           onPress={props.onOpenQueue}
           onLayout={(event) => setQueueWidth(settleWidth(event.nativeEvent.layout.width))}
           style={{ maxWidth: Math.min(overlayWidth, windowWidth) * 0.45 }}
@@ -494,7 +500,12 @@ export function FloatingWorkingControl(props: {
           ) : null}
           <SymbolView name="list.number" size={13} tintColorClassName="accent-foreground" />
           <Text className="shrink font-t3-medium text-xs tabular-nums" numberOfLines={1}>
-            {gt("{count, plural, other {{count} queued}}", { count: props.queuedCount })}
+            {gt`${plural(
+              { count: props.queuedCount },
+              {
+                other: part`${{ count: props.queuedCount }} queued`,
+              },
+            )}`}
           </Text>
         </Pressable>
       ) : null}
@@ -502,7 +513,7 @@ export function FloatingWorkingControl(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
-            capsuleExpanded ? gt("Collapse status capsule") : gt("Expand status capsule")
+            capsuleExpanded ? gt`Collapse status capsule` : gt`Expand status capsule`
           }
           accessibilityState={{ expanded: capsuleExpanded }}
           hitSlop={6}
@@ -533,7 +544,7 @@ export function FloatingWorkingControl(props: {
         {agents !== null ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Open agents, {agents}", { agents: agents.accessibilityLabel })}
+            accessibilityLabel={gt`Open agents, ${{ agents: agents.accessibilityLabel }}`}
             onPress={() => {
               setExpandedWithHaptic(false);
               props.onOpenAgents();
@@ -542,7 +553,7 @@ export function FloatingWorkingControl(props: {
           >
             <View className="flex-row items-center gap-2">
               <CapsuleActivityHalo tone="primary" />
-              <Text className="font-t3-medium text-xs text-foreground">{gt("Active agents")}</Text>
+              <Text className="font-t3-medium text-xs text-foreground">{gt`Active agents`}</Text>
             </View>
             <View className="flex-row items-center gap-1.5">
               <Text className="font-t3-semibold text-xs tabular-nums text-foreground">
@@ -560,9 +571,10 @@ export function FloatingWorkingControl(props: {
         {hasQueue ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("{count, plural, other {Open queue, {count} messages}}", {
-              count: props.queuedCount,
-            })}
+            accessibilityLabel={gt`${plural(
+              { count: props.queuedCount },
+              { other: part`Open queue, ${{ count: props.queuedCount }} messages` },
+            )}`}
             onPress={() => {
               setExpandedWithHaptic(false);
               props.onOpenQueue();
@@ -572,7 +584,10 @@ export function FloatingWorkingControl(props: {
             <View className="flex-row items-center gap-2">
               <SymbolView name="list.number" size={13} tintColorClassName="accent-foreground" />
               <Text className="font-t3-medium text-xs tabular-nums text-foreground">
-                {gt("{count, plural, other {{count} queued}}", { count: props.queuedCount })}
+                {gt`${plural(
+                  { count: props.queuedCount },
+                  { other: part`${{ count: props.queuedCount }} queued` },
+                )}`}
               </Text>
             </View>
             <SymbolView
@@ -600,7 +615,7 @@ export function FloatingWorkingControl(props: {
                   tintColorClassName="accent-foreground"
                 />
                 <Text className="font-t3-medium text-xs tabular-nums text-foreground">
-                  {gt("Devices ({count})", { count: props.devicePreview.count })}
+                  {gt`Devices (${{ count: props.devicePreview.count }})`}
                 </Text>
               </Pressable>
             ) : null}
@@ -619,7 +634,7 @@ export function FloatingWorkingControl(props: {
                   tintColorClassName="accent-foreground"
                 />
                 <Text className="font-t3-medium text-xs tabular-nums text-foreground">
-                  {gt("Browser ({count})", { count: props.browserPreview.count })}
+                  {gt`Browser (${{ count: props.browserPreview.count }})`}
                 </Text>
               </Pressable>
             ) : null}
@@ -747,7 +762,7 @@ export function FloatingWorkingControl(props: {
           >
             <View className="relative">
               <ControlPill
-                accessibilityLabel={gt("Scroll to end")}
+                accessibilityLabel={gt`Scroll to end`}
                 activateOnPressIn
                 className="h-11 w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
                 disabled={!props.showScrollToEnd}
@@ -775,7 +790,7 @@ export function FloatingWorkingControl(props: {
       ) : (
         <View className="relative">
           <ControlPill
-            accessibilityLabel={gt("Scroll to end")}
+            accessibilityLabel={gt`Scroll to end`}
             activateOnPressIn
             className="h-11 w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
             icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
@@ -1012,7 +1027,7 @@ function ScrollToEndButton(props: {
   return (
     <View className="relative">
       <ControlPill
-        accessibilityLabel={gt("Scroll to end")}
+        accessibilityLabel={gt`Scroll to end`}
         activateOnPressIn
         className="h-11 w-11 bg-transparent"
         disabled={props.disabled}

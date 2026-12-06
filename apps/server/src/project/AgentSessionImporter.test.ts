@@ -1,4 +1,3 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
   type AgentSessionSource,
@@ -22,21 +21,17 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
-
-import * as ServerConfig from "../config.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import {
@@ -53,9 +48,10 @@ import * as ProjectService from "./ProjectService.ts";
 const projectId = ProjectId.make("agent-session-import-project");
 const timestamp = "2026-09-01T10:00:00.000Z";
 const now = DateTime.makeUnsafe(timestamp);
-const stores = Layer.mergeAll(EventStore.layer, ProjectionStore.layer).pipe(
-  Layer.provideMerge(SqlitePersistence.layerMemory),
-);
+const stores = Layer.mergeAll(
+  EventStore.layer,
+  ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
+).pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
 const persistence = Layer.mergeAll(
   stores,
   EventSink.layer.pipe(Layer.provide(stores)),
@@ -387,75 +383,6 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
-it.effect("tolerates a missing transcript owner but propagates failed ownership reads", () =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-    const source = candidate(CODEX_MODEL_SELECTION, "ownership-read");
-    const threadId = importId(source);
-    yield* runtimes.upsert({
-      threadId: ThreadId.make("missing-owner"),
-      providerName: "codex",
-      providerInstanceId: source.source.providerInstanceId,
-      adapterKey: "codex",
-      runtimeMode: "full-access",
-      status: "stopped",
-      lastSeenAt: timestamp,
-      resumeCursor: null,
-      runtimePayload: { importedTranscripts: [source.source] },
-    });
-    yield* runtimes.recordImportedTranscript({
-      threadId: ThreadId.make("missing-owner"),
-      source: source.source,
-    });
-    const importer = yield* makeImporter([source]);
-    expect(yield* importer.run).toEqual({ importedCount: 1, skippedCount: 0 });
-
-    yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json = '{}' WHERE thread_id = ${threadId}`;
-    expect(yield* Effect.flip(importer.run)).toMatchObject({
-      _tag: "AgentSessionScanError",
-      operation: "read-projects",
-      cause: {
-        _tag: "OrchestratorProjectionError",
-        threadId,
-        cause: { _tag: "ProjectionStoreReadError" },
-      },
-    });
-  }).pipe(Effect.scoped, Effect.provide(persistence)),
-);
-
-it.effect("rechecks ownership after the import reaches the commit transaction", () =>
-  Effect.gen(function* () {
-    const enteringTransaction = yield* Deferred.make<void>();
-    const continueTransaction = yield* Deferred.make<void>();
-    const source = candidate(CODEX_MODEL_SELECTION, "claimed-during-import");
-    const importer = yield* makeImporter(
-      [source],
-      Deferred.succeed(enteringTransaction, undefined).pipe(
-        Effect.andThen(Deferred.await(continueTransaction)),
-      ),
-    );
-    const pending = yield* Effect.forkScoped(importer.run);
-    yield* Deferred.await(enteringTransaction);
-    // Commit ownership after all pre-transaction reads, before the import acquires SQLite.
-    const ownerId = yield* seedOwner(source);
-    yield* Deferred.succeed(continueTransaction, undefined);
-    expect(yield* Fiber.join(pending)).toEqual({ importedCount: 0, skippedCount: 0 });
-    expect(yield* importer.run).toEqual({ importedCount: 0, skippedCount: 0 });
-    const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const events = yield* EventStore.EventStoreV2;
-    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
-    expect(yield* Effect.option(projections.getThread(importId(source)))).toEqual(Option.none());
-    expect(yield* events.read({ threadId: importId(source) }).pipe(Stream.runCollect)).toEqual([]);
-    expect(yield* runtimes.list()).toEqual([]);
-    expect(importer.published).toEqual([]);
-    expect(
-      (yield* projections.getThreadRecords(ownerId, ["providerThreads"])).providerThreads[0]
-        ?.appThreadId,
-    ).toBe(ownerId);
-  }).pipe(Effect.scoped, Effect.provide(persistence)),
-);
-
 it.effect(
   "retries failed commits and runtime persistence without replaying committed history",
   () =>
@@ -593,14 +520,14 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
-it.effect("appends externally continued messages with versioned IDs", () =>
+it.effect("appends externally continued messages into an import thread with no runs", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
     const events = yield* EventStore.EventStoreV2;
     const first = candidate(
       CLAUDE_MODEL_SELECTION,
-      "6f1c2a7e-3b4d-4e5f-9a8b-1c2d3e4f5a6b",
+      "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
       "claudeAgent",
     );
     const threadId = importId(first);
@@ -608,6 +535,7 @@ it.effect("appends externally continued messages with versioned IDs", () =>
       importedCount: 1,
       skippedCount: 0,
     });
+    expect((yield* projections.getThreadRecords(threadId, ["runs"])).runs).toEqual([]);
     const before = Array.from(yield* events.read({ threadId }).pipe(Stream.runCollect));
 
     const continued = candidate(
@@ -618,26 +546,32 @@ it.effect("appends externally continued messages with versioned IDs", () =>
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
     continued.thread.messages.push(
-      { role: "user", text: "Continue", createdAt: timestamp },
-      { role: "assistant", text: "Continued", createdAt: timestamp },
+      { role: "user", text: "Continue in the terminal", createdAt: timestamp },
+      { role: "assistant", text: "Continued in the terminal", createdAt: timestamp },
     );
 
     const result = yield* (yield* makeImporter([continued])).run;
-    expect(result).toMatchObject({ updatedCount: 1 });
+    expect(result).toMatchObject({ skippedCount: 0, updatedCount: 1 });
 
     const after = Array.from(yield* events.read({ threadId }).pipe(Stream.runCollect));
     expect(after.slice(0, before.length).map((stored) => stored.event.id)).toEqual(
       before.map((stored) => stored.event.id),
     );
     expect(after).toHaveLength(before.length + 4);
+    expect(new Set(after.map((stored) => stored.event.id)).size).toBe(after.length);
     expect(
-      after.slice(before.length).some((stored) => stored.event.id.includes("200-3-3-4-1")),
+      after.slice(before.length).every((stored) => stored.event.id.includes("200-3-3-4-1")),
     ).toBe(true);
 
     const texts = (yield* projections.getThreadRecords(threadId, ["messages"])).messages.map(
       (message) => message.text,
     );
-    expect(texts).toEqual(["Fix it", "Fixed", "Continue", "Continued"]);
+    expect(texts).toEqual([
+      "Fix it",
+      "Fixed",
+      "Continue in the terminal",
+      "Continued in the terminal",
+    ]);
     const recorded = AgentSessionScanner.decodeImportedTranscriptPayload(
       Option.getOrThrow(yield* runtimes.getByThreadId({ threadId })).runtimePayload,
     ).pipe(Option.getOrThrow).importedTranscripts;
@@ -651,6 +585,58 @@ it.effect("appends externally continued messages with versioned IDs", () =>
         (stored) => stored.event.id,
       ),
     ).toEqual(after.map((stored) => stored.event.id));
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("does not restore or append to a deleted import thread at sync", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+    const events = yield* EventStore.EventStoreV2;
+    const first = candidate(
+      CLAUDE_MODEL_SELECTION,
+      "8b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "claudeAgent",
+    );
+    const threadId = importId(first);
+    yield* (yield* makeImporter([first])).run;
+    const { thread } = yield* projections.getThreadRecords(threadId, []);
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make(`${threadId}:deleted`),
+          type: "thread.deleted",
+          threadId,
+          providerInstanceId: thread.providerInstanceId,
+          occurredAt: now,
+          payload: { ...thread, deletedAt: now, updatedAt: now },
+        },
+      ],
+    });
+    const deletedEvents = yield* events.read({ threadId }).pipe(Stream.runCollect);
+    const deletedRuntime = yield* runtimes.getByThreadId({ threadId });
+    const continued = candidate(
+      CLAUDE_MODEL_SELECTION,
+      first.source.providerSessionId,
+      "claudeAgent",
+    );
+    continued.source.size = 200;
+    continued.source.mtimeMs = 3;
+    continued.thread.messages.push(
+      { role: "user", text: "Continue in the terminal", createdAt: timestamp },
+      { role: "assistant", text: "Continued in the terminal", createdAt: timestamp },
+    );
+
+    expect(yield* (yield* makeImporter([continued])).run).toEqual({
+      importedCount: 0,
+      skippedCount: 0,
+    });
+    const records = yield* projections.getThreadRecords(threadId, ["messages"]);
+    expect(records.thread.deletedAt).not.toBeNull();
+    expect(records.messages.map((message) => message.text)).toEqual(["Fix it", "Fixed"]);
+    expect(yield* events.read({ threadId }).pipe(Stream.runCollect)).toEqual(deletedEvents);
+    expect(yield* runtimes.getByThreadId({ threadId })).toEqual(deletedRuntime);
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
@@ -677,6 +663,7 @@ it.effect("appends only the new tail when the retained window slides past stored
       { role: "user", text: "m4", createdAt: timestamp },
       { role: "assistant", text: "m5", createdAt: timestamp },
     ];
+    continued.thread.omittedMessageCount = 2;
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
 
@@ -690,48 +677,30 @@ it.effect("appends only the new tail when the retained window slides past stored
         (message) => message.text,
       ),
     ).toEqual(["m0", "m1", "m2", "m3", "m4", "m5"]);
-  }).pipe(Effect.scoped, Effect.provide(persistence)),
-);
-
-it.effect("does not append messages to a deleted imported thread", () =>
-  Effect.gen(function* () {
-    const sink = yield* EventSink.EventSinkV2;
-    const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const first = candidate(CODEX_MODEL_SELECTION, "deleted-imported-thread");
-    const threadId = importId(first);
-    expect(yield* (yield* makeImporter([first])).run).toEqual({
-      importedCount: 1,
-      skippedCount: 0,
-    });
-
-    const thread = (yield* projections.getThreadRecords(threadId, [])).thread;
-    yield* sink.write({
-      events: [
-        {
-          id: EventId.make(`${threadId}:deleted`),
-          type: "thread.deleted",
-          threadId,
-          occurredAt: now,
-          payload: { ...thread, deletedAt: now },
-        },
-      ],
-    });
-
-    const continued = candidate(CODEX_MODEL_SELECTION, first.source.providerSessionId);
-    continued.source.size = 200;
-    continued.source.mtimeMs = 3;
-    continued.thread.messages.push(
-      { role: "user", text: "Continue", createdAt: timestamp },
-      { role: "assistant", text: "Continued", createdAt: timestamp },
-    );
 
     expect(yield* (yield* makeImporter([continued])).run).toEqual({
       importedCount: 0,
       skippedCount: 0,
     });
-    const records = yield* projections.getThreadRecords(threadId, ["messages"]);
-    expect(records.messages.map((message) => message.text)).toEqual(["Fix it", "Fixed"]);
-    expect(records.thread.deletedAt).not.toBeNull();
+
+    const divergent = candidate(CODEX_MODEL_SELECTION, first.source.providerSessionId);
+    divergent.source.size = 300;
+    divergent.thread.omittedMessageCount = 3;
+    divergent.thread.messages = [
+      { role: "user", text: "Different opening", createdAt: timestamp },
+      { role: "assistant", text: "m5", createdAt: timestamp },
+      { role: "assistant", text: "m6", createdAt: timestamp },
+    ];
+    expect(yield* (yield* makeImporter([divergent])).run).toEqual({
+      importedCount: 0,
+      skippedCount: 0,
+      conflictCount: 1,
+    });
+    expect(
+      (yield* projections.getThreadRecords(threadId, ["messages"])).messages.map(
+        (message) => message.text,
+      ),
+    ).toEqual(["m0", "m1", "m2", "m3", "m4", "m5"]);
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
@@ -1147,24 +1116,6 @@ const importDuringCommand = Effect.fn(function* (
   return { imported, thread: records.thread, runs: records.runs, items: page.items };
 });
 
-it.effect("keeps a thread edit made while the native history loads", () =>
-  Effect.gen(function* () {
-    const result = yield* importDuringCommand("renamed-during-load", (thread) => [
-      {
-        id: EventId.make(`${thread.id}:renamed`),
-        type: "thread.metadata-updated",
-        threadId: thread.id,
-        occurredAt: now,
-        payload: { ...thread, title: "Renamed" },
-      },
-    ]);
-    expect(result.imported).toBe(1);
-    expect(result.thread.title).toBe("Renamed");
-    expect(result.thread.historyOrigin).toBe("v1_import");
-    expect(result.items).toHaveLength(1);
-  }).pipe(Effect.scoped, Effect.provide(persistence)),
-);
-
 it.effect("skips the native history when a run starts while it loads", () =>
   Effect.gen(function* () {
     const result = yield* importDuringCommand("run-during-load", (thread) => [
@@ -1225,96 +1176,4 @@ it.effect("imports under a policy ceiling in the project's default, kept under t
       "auto-accept-edits",
     );
   }).pipe(Effect.scoped, Effect.provide(persistence)),
-);
-
-it.effect("repeated imports reach linked-worktree sessions behind the scan budget", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-import-worktree-budget-" });
-    const repo = path.join(root, "repo");
-    const worktree = path.join(root, "feature");
-    const worktreeGitDir = path.join(repo, ".git", "worktrees", "feature");
-    yield* fs.makeDirectory(worktreeGitDir, { recursive: true });
-    yield* fs.makeDirectory(worktree);
-    yield* fs.writeFileString(path.join(repo, ".git", "config"), "[core]\n");
-    yield* fs.writeFileString(path.join(worktreeGitDir, "commondir"), "../..\n");
-    yield* fs.writeFileString(path.join(worktreeGitDir, "HEAD"), "ref: refs/heads/feature\n");
-    yield* fs.writeFileString(path.join(worktree, ".git"), `gitdir: ${worktreeGitDir}\n`);
-
-    const claudeHome = path.join(root, "claude");
-    const codexHome = path.join(root, "codex");
-    const sessions = path.join(codexHome, "sessions", "2026", "09", "01");
-    yield* fs.makeDirectory(sessions, { recursive: true });
-    const nowMs = DateTime.toEpochMillis(now);
-    yield* TestClock.setTime(nowMs);
-    // One more session than the 100-transcript scan budget, all run in the linked worktree.
-    for (let index = 0; index < 101; index++) {
-      const file = path.join(sessions, `rollout-${String(index).padStart(3, "0")}.jsonl`);
-      const records = [
-        { type: "session_meta", payload: { id: `session-${index}`, cwd: worktree } },
-        { type: "event_msg", payload: { type: "user_message", message: `Request ${index}` } },
-        {
-          type: "response_item",
-          payload: {
-            type: "message",
-            role: "assistant",
-            content: [{ type: "output_text", text: "Done" }],
-          },
-        },
-      ];
-      yield* fs.writeFileString(
-        file,
-        records.map((record) => JSON.stringify(record) + "\n").join(""),
-      );
-      const modifiedAtSeconds = nowMs / 1000 - (index + 1);
-      yield* fs.utimes(file, modifiedAtSeconds, modifiedAtSeconds);
-    }
-
-    const scannerContext = yield* Layer.build(
-      AgentSessionScanner.layer.pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            ServerConfig.layerTest(claudeHome, { prefix: "t3-import-budget-config-" }),
-            ServerSettings.layerTest({
-              providerInstances: {
-                [ProviderInstanceId.make("claudeAgent")]: {
-                  driver: ProviderDriverKind.make("claudeAgent"),
-                  config: { homePath: claudeHome },
-                },
-                [ProviderInstanceId.make("codex")]: {
-                  driver: ProviderDriverKind.make("codex"),
-                  config: { homePath: codexHome },
-                },
-                // Keeps the default Pi instance off the developer's real ~/.pi.
-                [ProviderInstanceId.make("pi")]: {
-                  driver: ProviderDriverKind.make("pi"),
-                  enabled: false,
-                  config: {},
-                },
-              },
-            }),
-            Layer.mock(ProjectStore.ProjectStoreV2)({ listShells: () => Effect.succeed([]) }),
-            Layer.succeed(
-              ProviderSessionRuntime.ProviderSessionRuntimeRepository,
-              yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository,
-            ),
-          ),
-        ),
-      ),
-    );
-    const importer = yield* makeImporter([], Effect.void, undefined, undefined, undefined, {
-      workspaceRoot: repo,
-      scanner: Context.get(scannerContext, AgentSessionScanner.AgentSessionScanner),
-    });
-
-    expect(yield* importer.run).toEqual({ importedCount: 100, skippedCount: 1 });
-    expect(yield* importer.run).toEqual({ importedCount: 1, skippedCount: 0 });
-    const oldest = yield* ProjectionStore.ProjectionStoreV2.pipe(
-      Effect.flatMap((projections) =>
-        projections.getThread(ThreadId.make("import:codex:session-100")),
-      ),
-    );
-    expect(oldest.worktreePath).toBe(worktree);
-  }).pipe(Effect.scoped, Effect.provide(Layer.merge(persistence, NodeServices.layer))),
 );

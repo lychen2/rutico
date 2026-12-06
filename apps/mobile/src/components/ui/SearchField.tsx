@@ -18,6 +18,8 @@ export interface SearchFieldProps {
   readonly placeholder: string;
   readonly value: string;
   readonly onChangeText: (value: string) => void;
+  readonly onSubmit?: () => void;
+  readonly onClear?: () => void;
 }
 
 export function SearchField({
@@ -28,10 +30,27 @@ export function SearchField({
   placeholder,
   value,
   onChangeText,
+  onSubmit,
+  onClear,
 }: SearchFieldProps) {
   const { scale, mediumIconSize } = useAndroidControlSizing();
   const [focused, setFocused] = useState(false);
 
+  // The owner's query can reach this field several commits after a keystroke. Show the native
+  // text locally and skip `value`s this field sent itself, so a late one cannot rewrite the field.
+  const [field, setField] = useState({ text: value, value, sent: [] as string[] });
+  if (field.value !== value) {
+    const echo = field.sent.indexOf(value);
+    setField(
+      echo === -1
+        ? { text: value, value, sent: [] }
+        : { text: field.text, value, sent: field.sent.slice(echo + 1) },
+    );
+  }
+  const changeText = (text: string) => {
+    setField((current) => ({ ...current, text, sent: [...current.sent, text] }));
+    onChangeText(text);
+  };
   return (
     <View
       className={cn(
@@ -63,12 +82,13 @@ export function SearchField({
         selectionHandleColorClassName="accent-focus"
         className="min-w-0 flex-1 font-sans text-base text-foreground"
         style={{ minHeight: Math.max(48, 42 * scale), paddingVertical: 7 * scale }}
-        value={value}
-        onChangeText={onChangeText}
+        value={field.text}
+        onChangeText={changeText}
+        onSubmitEditing={onSubmit}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       />
-      {value.length > 0 ? (
+      {field.text.length > 0 ? (
         <Animated.View entering={CLEAR_BUTTON_ENTERING} exiting={CLEAR_BUTTON_EXITING}>
           <Pressable
             accessibilityLabel={clearAccessibilityLabel}
@@ -77,7 +97,8 @@ export function SearchField({
             className="active:opacity-60"
             onPress={() => {
               void Haptics.selectionAsync().catch(() => undefined);
-              onChangeText("");
+              onClear?.();
+              changeText("");
               inputRef.current?.focus();
             }}
           >
