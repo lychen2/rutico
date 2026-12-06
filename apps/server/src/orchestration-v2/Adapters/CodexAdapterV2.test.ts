@@ -2737,6 +2737,104 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
+  it.effect("stops a partial proposed plan when its turn is interrupted", () =>
+    Effect.gen(function* () {
+      const nativeThreadId = "partial-plan-thread";
+      const nativeTurnId = "partial-plan-turn";
+      const prompt = "Plan the change.";
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "partial-plan-interrupted",
+          entries: [
+            ...codexReplayPreamble({
+              nativeThreadId,
+              nativeTurnId,
+              prompt,
+              interactionMode: "plan",
+            }),
+            {
+              type: "emit_inbound",
+              label: "plan started",
+              frame: {
+                method: "item/started",
+                params: {
+                  threadId: nativeThreadId,
+                  turnId: nativeTurnId,
+                  item: { type: "plan", id: "probe-plan", text: "" },
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              label: "plan delta",
+              frame: {
+                method: "item/plan/delta",
+                params: {
+                  threadId: nativeThreadId,
+                  turnId: nativeTurnId,
+                  itemId: "probe-plan",
+                  delta: "Partial plan",
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              label: "turn interrupted",
+              frame: {
+                method: "turn/completed",
+                params: {
+                  threadId: nativeThreadId,
+                  turn: makeCodexReplayTurn({ id: nativeTurnId, status: "interrupted" }),
+                },
+              },
+            },
+          ],
+        }),
+      );
+      const turnInput = makeCodexTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now: yield* DateTime.now,
+        attemptId: RunAttemptId.make("partial-plan-attempt"),
+        text: prompt,
+      });
+      yield* harness.runtime.startTurn({
+        ...turnInput,
+        runtimePolicy: { ...turnInput.runtimePolicy, interactionMode: "plan" },
+      });
+      yield* harness.firstTerminal;
+      assert.equal(harness.terminalEvents()[0]?.status, "interrupted");
+      const planItems = harness.events.flatMap((event) =>
+        event.type === "turn_item.updated" && event.turnItem.type === "proposed_plan"
+          ? [event.turnItem]
+          : [],
+      );
+      const planNodes = harness.events.flatMap((event) =>
+        event.type === "node.updated" && event.node.kind === "plan" ? [event.node] : [],
+      );
+      const lastItem = planItems.at(-1);
+      const lastNode = planNodes.at(-1);
+      assert.deepInclude(lastItem, {
+        markdown: "Partial plan",
+        status: "interrupted",
+        streaming: false,
+      });
+      assert.isNotNull(lastItem?.completedAt);
+      assert.equal(lastNode?.status, "interrupted");
+      assert.isNotNull(lastNode?.completedAt);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect.each(["before", "after"] as const)(
     "rejects a previous run's native turn when it completes %s the new start response",
     (completionOrder) =>
@@ -6964,6 +7062,100 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ),
         ),
       ),
+  );
+
+  it.effect.each([false, true])("marks a reply cut off by Stop interrupted (image: %s)", (image) =>
+    Effect.gen(function* () {
+      const scenario = "codex-stopped-reply";
+      const base = finalAnswerTranscript(scenario, [
+        { id: "status", text: "Checking the files", phase: "commentary", streamed: true },
+        { id: "probe-reply", text: "Partial reply", streamed: true },
+      ]);
+      const [threadId, turnId] = [`native-${scenario}-thread`, `native-${scenario}-turn`];
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario,
+          entries: [
+            ...base.entries.slice(0, -2),
+            ...(image
+              ? [
+                  {
+                    type: "emit_inbound" as const,
+                    frame: {
+                      method: "item/completed",
+                      params: {
+                        threadId,
+                        turnId,
+                        item: {
+                          type: "imageGeneration",
+                          id: "image",
+                          status: "completed",
+                          result: "aW1n",
+                          savedPath: "/tmp/a.png",
+                        },
+                      },
+                    },
+                  },
+                ]
+              : []),
+            {
+              type: "emit_inbound",
+              frame: {
+                method: "turn/completed",
+                params: {
+                  threadId,
+                  turn: makeCodexReplayTurn({ id: turnId, status: "interrupted" }),
+                },
+              },
+            },
+          ],
+        }),
+      );
+      yield* harness.runtime.startTurn(
+        makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-codex-stopped-reply"),
+          text: "Reply with the requested recovery marker.",
+        }),
+      );
+      yield* harness.awaitTerminal(1);
+      const finalState = (id: string) => {
+        const item = harness.events
+          .flatMap((event) =>
+            event.type === "turn_item.updated" && event.turnItem.type === "assistant_message"
+              ? [event.turnItem]
+              : [],
+          )
+          .findLast((turnItem) => turnItem.nativeItemRef?.nativeId === id);
+        const node = harness.events
+          .flatMap((event) => (event.type === "node.updated" ? [event.node] : []))
+          .findLast((candidate) => candidate.nativeItemRef?.nativeId === id);
+        return [item?.text, item?.streaming, item?.status, node?.status];
+      };
+      assert.deepEqual(finalState("status"), [
+        "Checking the files",
+        false,
+        "completed",
+        "completed",
+      ]);
+      assert.deepEqual(finalState("probe-reply"), [
+        image ? "Partial reply\n\n![](</tmp/a.png>)" : "Partial reply",
+        false,
+        "interrupted",
+        "interrupted",
+      ]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
   );
 
   it.effect.each([

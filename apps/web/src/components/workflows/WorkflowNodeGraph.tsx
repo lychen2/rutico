@@ -2,6 +2,7 @@ import type { WorkflowBeat, WorkflowFeedRow } from "@t3tools/client-runtime/work
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { useGT } from "gt-react";
 
+import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import { cn } from "../../lib/utils";
 import {
   buildWorkflowNodeGraphLayout,
@@ -81,9 +82,22 @@ export function WorkflowNodeGraph({
     return null;
   }
 
+  const nodeToneByKey = new Map(layout.nodes.map((node) => [node.key, node.tone] as const));
+  const connectedKeys = new Set<string>();
+  if (selectedKey !== null) {
+    connectedKeys.add(selectedKey);
+    for (const edge of layout.edges) {
+      if (edge.fromKey === selectedKey || edge.toKey === selectedKey) {
+        connectedKeys.add(edge.fromKey);
+        connectedKeys.add(edge.toKey);
+      }
+    }
+  }
+
   return (
     <div
       data-slot="workflow-node-graph"
+      data-has-selection={selectedKey !== null ? "true" : "false"}
       aria-label={gt("Workflow node graph")}
       className="workflow-node-canvas relative overflow-x-auto rounded-xl border border-border/80 bg-background/70"
     >
@@ -95,40 +109,57 @@ export function WorkflowNodeGraph({
         }}
       >
         <svg
+          ref={observeVisibleAnimation}
           aria-hidden="true"
           width={layout.width}
           height={layout.height}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="pointer-events-none absolute inset-0 overflow-visible"
         >
-          {layout.edges.map((edge) => (
-            <path
-              key={edge.id}
-              d={edge.d}
-              fill="none"
-              strokeWidth={edge.tone === "active" ? 2 : 1.5}
-              strokeLinecap="round"
-              className={cn(
-                "transition-[stroke,stroke-width] duration-150",
-                edge.tone === "active"
-                  ? "stroke-kawaii-pink"
-                  : edge.tone === "done"
-                    ? "stroke-kawaii-mint/70"
-                    : "stroke-border",
-              )}
-            />
-          ))}
+          {layout.edges.map((edge) => {
+            const isConnected =
+              selectedKey === null || edge.fromKey === selectedKey || edge.toKey === selectedKey;
+            const isExecutingFlow =
+              nodeToneByKey.get(edge.fromKey) === "working" ||
+              nodeToneByKey.get(edge.toKey) === "working";
+            return (
+              <path
+                key={edge.id}
+                d={edge.d}
+                fill="none"
+                strokeWidth={
+                  edge.tone === "active" || (selectedKey !== null && isConnected) ? 2 : 1.5
+                }
+                strokeLinecap="round"
+                data-workflow-graph-edge={edge.tone}
+                data-workflow-graph-edge-flow={isExecutingFlow ? "true" : undefined}
+                data-edge-connected={isConnected ? "true" : "false"}
+                className={cn(
+                  "transition-[stroke,stroke-width,opacity] duration-180 ease-out",
+                  !isConnected && "opacity-35",
+                  edge.tone === "active"
+                    ? "stroke-kawaii-pink"
+                    : edge.tone === "done"
+                      ? "stroke-kawaii-mint/75"
+                      : "stroke-border",
+                )}
+              />
+            );
+          })}
         </svg>
 
         {layout.nodes.map((item) => {
           const isSelected = selectedKey === item.key;
+          const isConnected = selectedKey === null || connectedKeys.has(item.key);
           return (
             <button
               key={item.key}
               type="button"
               data-slot="workflow-graph-node"
               data-node-key={item.key}
+              data-node-tone={item.tone}
               data-selected={isSelected ? "true" : "false"}
+              data-connected={isConnected ? "true" : "false"}
               aria-pressed={isSelected}
               onClick={() => onPick(item.key)}
               style={{
@@ -138,10 +169,11 @@ export function WorkflowNodeGraph({
                 height: `${WORKFLOW_GRAPH_NODE_HEIGHT}px`,
               }}
               className={cn(
-                "group absolute flex cursor-pointer flex-col justify-between rounded-xl border bg-card px-3 py-2 text-start outline-none transition-[border-color,background-color] duration-150 hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "group absolute flex cursor-pointer flex-col justify-between rounded-xl border bg-card px-3 py-2 text-start outline-none transition-[border-color,background-color,transform,opacity] duration-180 ease-(--spring-snappy) hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
+                !isConnected && "opacity-65 hover:opacity-100",
                 isSelected
-                  ? "border-kawaii-pink shadow-sm ring-2 ring-inset ring-kawaii-pink/25"
-                  : "border-border/90 shadow-xs",
+                  ? "-translate-y-0.5 border-kawaii-pink shadow-sm ring-2 ring-inset ring-kawaii-pink/25"
+                  : "border-border/90 shadow-xs active:scale-[0.985]",
               )}
             >
               {item.hasInPort ? (

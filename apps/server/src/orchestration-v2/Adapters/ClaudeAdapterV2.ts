@@ -31,6 +31,7 @@ import {
   addClaudeLedgerUsage,
   claudeLedgerDelta,
   claudeModelLedger,
+  claudeReportedContextWindow,
   claudeReportedContextWindows,
   normalizeClaudeTurnTokenUsage,
   type ClaudeLedgerUsage,
@@ -5645,6 +5646,7 @@ interface ActiveClaudeTurnContext {
       string,
       { readonly startedAt: DateTime.Utc; readonly ordinal: number; text: string }
     >;
+    cutOff?: boolean;
   };
   // Snapshots repeat message_start input, sometimes as zeros, so only fill gaps in streamed usage.
   // Compaction clears usage without forgetting the root request.
@@ -6227,7 +6229,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   const reportedContextWindows = new Map<string, number>();
   const claudeContextWindow = (modelSelection: ModelSelection): number | null =>
     resolveClaudeCatalogContextWindowTokens(modelCatalog, modelSelection) ??
-    reportedContextWindows.get(
+    claudeReportedContextWindow(
+      reportedContextWindows,
       compileClaudeModelSelection(modelSelection, modelCatalog).apiModelId,
     ) ??
     null;
@@ -9984,7 +9987,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   title: "Thinking",
                   text: update.text,
                   streaming: !update.completed,
-                  status: update.completed ? "completed" : "running",
+                  status: !update.completed
+                    ? "running"
+                    : context.reasoning.cutOff === true
+                      ? "interrupted"
+                      : "completed",
                   startedAt: block.startedAt,
                   completedAt: update.completed ? now : null,
                   updatedAt: now,
@@ -10063,6 +10070,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         // Streamed text no snapshot will complete ends where the stream stopped.
         const cutOffStreamedText = Effect.fnUntraced(function* (context: ActiveClaudeTurnContext) {
+          context.reasoning.cutOff = true;
+          yield* reasoningDeltas.flushTurn(context.nativeTurnId);
+          context.reasoning.cutOff = false;
           for (const item of context.assistant.streamItems.values()) item.status = "interrupted";
           yield* assistantDeltas.flushTurn(context.nativeTurnId);
         });
@@ -10120,6 +10130,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           context: ActiveClaudeTurnContext,
           messageId: MessageId,
           status: "pending" | "completed" | "cancelled",
+          atPromptStart = false,
         ) =>
           emitProviderEvent({
             type: "steer.updated",
@@ -10128,6 +10139,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             runId: context.input.runId,
             messageId,
             status,
+            ...(atPromptStart ? { atPromptStart: true } : {}),
           });
 
         // A held result's usage joins the steered segments once another result settles the turn.
@@ -10168,7 +10180,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             context.pendingSteers.delete(uuid);
             // Claude now answers this steer, and that answer's result ends the turn.
             absorbHeldResult(context);
-            yield* emitSteerStatus(context, steer.messageId, "completed");
+            // A result echo arrives after the reply, too late to use as its start position.
+            yield* emitSteerStatus(
+              context,
+              steer.messageId,
+              "completed",
+              message.type !== "result",
+            );
           }
           // Claude removed the steer before reading it. Its item stays pending, so the orchestrator
           // sends it as the next turn once this run ends.
@@ -10224,8 +10242,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             connectingTurn = undefined;
             yield* reportStartupPhase(undefined);
           }
-          yield* reasoningDeltas.flushTurn(input.context.nativeTurnId);
           if (input.status === "completed") {
+            yield* reasoningDeltas.flushTurn(input.context.nativeTurnId);
             yield* assistantDeltas.flushTurn(input.context.nativeTurnId);
           } else {
             yield* cutOffStreamedText(input.context);

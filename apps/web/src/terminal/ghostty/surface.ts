@@ -958,6 +958,7 @@ export class GhosttyTerminalSurface {
     const ratio = window.devicePixelRatio || 1;
     const pixelWidth = Math.max(1, Math.round(width * ratio));
     const pixelHeight = Math.max(1, Math.round(height * ratio));
+    const coalescing = this.isResizeCoalescing();
     let shouldRender = false;
     // First fit must install DPR even if backing size matches the canvas default.
     if (
@@ -984,15 +985,22 @@ export class GhosttyTerminalSurface {
       grid.cols !== this.measuredCols ||
       grid.rows !== this.measuredRows ||
       !this.resizeNotified ||
-      (this.pendingCoalescedResize && !this.isResizeCoalescing())
+      (this.pendingCoalescedResize && !coalescing)
     ) {
       this.measuredCols = grid.cols;
       this.measuredRows = grid.rows;
       this.notifyResize();
     }
     if (this.applyGrid()) shouldRender = true;
-    // Repaint synchronously before paint so resize never stretches the old backing store.
-    if (shouldRender || this.forceFullRender) this.renderFrame();
+    if (shouldRender || this.forceFullRender) {
+      if (coalescing && this.canvasConfigured && this.resizeNotified) {
+        // Coalesce intermediate drag/snap frames onto rAF instead of synchronous full repaints.
+        this.requestRender();
+      } else {
+        // Repaint synchronously before paint so normal resize never stretches the old backing store.
+        this.renderFrame();
+      }
+    }
     return true;
   }
 

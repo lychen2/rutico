@@ -663,6 +663,7 @@ export function UsagePage() {
                   showingKept={showingKept}
                   metric={metric === "tokens" ? "tokens" : "cost"}
                   selectedEnvironments={selectedEnvironments}
+                  shownEnvironments={shown?.environments ?? selectedEnvironments}
                   hiddenProviders={hiddenProviders}
                   refreshingUsage={refreshingUsage}
                   showChatGptSharing={showChatGptSharing}
@@ -702,6 +703,7 @@ function UsageOverview({
   showingKept,
   metric,
   selectedEnvironments,
+  shownEnvironments,
   hiddenProviders,
   refreshingUsage,
   showChatGptSharing,
@@ -723,6 +725,7 @@ function UsageOverview({
   readonly showingKept: boolean;
   readonly metric: "tokens" | "cost";
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
+  readonly shownEnvironments: readonly EnvironmentUsageStatus[];
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
@@ -820,7 +823,7 @@ function UsageOverview({
   );
   if (apple) {
     const scopedEnvironments = scopeUsageEnvironments(
-      selectedEnvironments,
+      shownEnvironments,
       hiddenProviders,
       selectedProvider,
     );

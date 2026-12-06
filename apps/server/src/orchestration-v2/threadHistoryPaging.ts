@@ -20,9 +20,37 @@ export const THREAD_HISTORY_PAGE_POLICY = {
   maxEncodedBytes: 1_048_576,
 } as const;
 
+export const COMPACT_THREAD_HISTORY_PAGE_POLICY = {
+  maxUserTurns: 4,
+  maxItems: 50,
+  maxTurnItems: 150,
+  maxEncodedBytes: 262_144,
+} as const;
+
 export const THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT = 150;
 
-export const OLDER_THREAD_USER_TURN_LIMIT = 20;
+/** Compact clients (e.g. mobile) fold any completed work segment with 2+ items behind one anchor. */
+export const COMPACT_THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT = 1;
+
+const OLDER_THREAD_USER_TURN_LIMIT = 20;
+const COMPACT_OLDER_THREAD_USER_TURN_LIMIT = 8;
+
+export function resolveThreadHistoryProfile(compact?: boolean) {
+  const policy = compact === true ? COMPACT_THREAD_HISTORY_PAGE_POLICY : THREAD_HISTORY_PAGE_POLICY;
+  const inlineWorkItemLimit =
+    compact === true
+      ? COMPACT_THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT
+      : THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT;
+  const olderUserTurnLimit =
+    compact === true ? COMPACT_OLDER_THREAD_USER_TURN_LIMIT : OLDER_THREAD_USER_TURN_LIMIT;
+  return {
+    policy,
+    inlineWorkItemLimit,
+    snapshotRowLimit: policy.maxItems + 2,
+    turnRowLimit: policy.maxTurnItems,
+    olderUserTurnLimit,
+  };
+}
 
 export function isConversationHistoryItem(item: Pick<OrchestrationV2TurnItem, "type">): boolean {
   return !["command_execution", "reasoning", "file_change", "dynamic_tool"].includes(item.type);
@@ -221,7 +249,10 @@ export function isFoldableWorkItem(item: HistoryRow["item"]): boolean {
   );
 }
 
-export function deferWorkHistoryRows<Row extends HistoryRow>(items: ReadonlyArray<Row>): Row[] {
+export function deferWorkHistoryRows<Row extends HistoryRow>(
+  items: ReadonlyArray<Row>,
+  inlineWorkItemLimit: number = THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT,
+): Row[] {
   const blocked = new Set(
     items.flatMap(({ item }) =>
       item.runId != null &&
@@ -247,7 +278,7 @@ export function deferWorkHistoryRows<Row extends HistoryRow>(items: ReadonlyArra
   const omitted = new Set<Row>();
   const anchors = new Map<Row, Row>();
   for (const group of groups.values()) {
-    if (group.length <= THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT) continue;
+    if (group.length <= inlineWorkItemLimit) continue;
     const first = group[0]!;
     const last = group.at(-1)!;
     for (const row of group.slice(1)) omitted.add(row);

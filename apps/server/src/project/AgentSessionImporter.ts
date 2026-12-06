@@ -16,6 +16,7 @@ import {
   TurnItemId,
   type AgentSessionImportInput,
   type AgentSessionImportResult,
+  type AgentSessionImportSource,
   type OrchestrationV2AppThread,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
@@ -109,13 +110,65 @@ type HistoryMessage = Omit<AgentSessionScanner.AgentSessionThreadMessage, "role"
   readonly role: AgentSessionScanner.AgentSessionThreadMessage["role"] | "reasoning";
 };
 
+type ComparedImportMessage = {
+  readonly role: string;
+  readonly text: string;
+};
+
+function isStrictHistoryPrefix(
+  stored: ReadonlyArray<ComparedImportMessage>,
+  incoming: ReadonlyArray<ComparedImportMessage>,
+): boolean {
+  return (
+    stored.length <= incoming.length &&
+    stored.every(
+      (message, index) =>
+        message.role === incoming[index]?.role && message.text === incoming[index]?.text,
+    )
+  );
+}
+
+function findImportAppendStart(
+  stored: ReadonlyArray<ComparedImportMessage>,
+  incoming: ReadonlyArray<ComparedImportMessage>,
+): number | null {
+  if (isStrictHistoryPrefix(stored, incoming)) return stored.length;
+  if (stored.length === 0 || incoming.length < 2) return null;
+  for (let overlap = Math.min(stored.length, incoming.length - 1); overlap > 0; overlap--) {
+    const tail = stored.slice(stored.length - overlap);
+    const head = incoming.slice(1, 1 + overlap);
+    if (
+      tail.every(
+        (message, index) =>
+          message.role === head[index]?.role && message.text === head[index]?.text,
+      )
+    ) {
+      return overlap + 1;
+    }
+  }
+  return null;
+}
+
+function importSourceVersion(source: AgentSessionImportSource): string {
+  return [
+    source.size,
+    source.mtimeMs ?? "null",
+    source.device,
+    String(source.inode ?? "null"),
+    source.birthtimeMs ?? "null",
+  ].join("-");
+}
+
 function messageEvents(input: {
   readonly threadId: ThreadId;
   readonly index: number;
   readonly message: HistoryMessage;
+  readonly idVersion?: string;
 }): ReadonlyArray<OrchestrationV2DomainEvent> {
   const ordinal = input.index + 1;
-  const suffix = String(input.index).padStart(6, "0");
+  const suffix = `${input.idVersion === undefined ? "" : `${input.idVersion}-`}${String(
+    input.index,
+  ).padStart(6, "0")}`;
   const messageId = MessageId.make(`${input.threadId}:${suffix}`);
   const turnItemId = TurnItemId.make(
     `${IMPORT_EVENT_PREFIX}:turn-item:${input.threadId}:${suffix}`,
@@ -266,6 +319,8 @@ const make = Effect.gen(function* () {
     const importedThreadIds = new Set<ThreadId>();
     let importedCount = 0;
     let skippedCount = 0;
+    let updatedCount = 0;
+    let conflictCount = 0;
 
     yield* Stream.runForEach(outcomes, (outcome) =>
       Effect.gen(function* () {
@@ -321,36 +376,79 @@ const make = Effect.gen(function* () {
             { onConflict: "ignore" },
           );
           const existing = yield* Effect.option(
-            orchestrator.getThreadRecords(threadId, ["messages"]),
+            orchestrator.getThreadRecords(threadId, ["messages", "runs"]),
           );
           if (Option.isSome(existing)) {
-            if (existing.value.thread.projectId !== input.projectId) {
-              return yield* new AgentSessionThreadProjectConflictError({
-                threadId,
-                expectedProjectId: input.projectId,
-                actualProjectId: existing.value.thread.projectId,
-              });
-            }
-            if (existing.value.thread.historyOrigin !== "v1_import") {
-              return yield* new AgentSessionThreadModifiedError({ threadId });
-            }
-            // A transcript can change after the import, so record it only when the
-            // thread already holds exactly its messages.
-            const stored = existing.value.messages;
-            if (
-              stored.length !== thread.messages.length ||
-              stored.some(
-                (message, index) =>
-                  message.role !== thread.messages[index]?.role ||
-                  message.text !== thread.messages[index]?.text,
-              )
+            const checkExisting = Effect.fn("checkExistingV1Import")(function* (
+              records: typeof existing.value,
             ) {
-              return false;
+              if (records.thread.projectId !== input.projectId) {
+                return yield* new AgentSessionThreadProjectConflictError({
+                  threadId,
+                  expectedProjectId: input.projectId,
+                  actualProjectId: records.thread.projectId,
+                });
+              }
+              if (records.thread.historyOrigin !== "v1_import") {
+                return yield* new AgentSessionThreadModifiedError({ threadId });
+              }
+              if (records.thread.deletedAt !== null) {
+                return { _tag: "deleted" } as const;
+              }
+              if (records.runs.length > 0) {
+                return { _tag: "conflict" } as const;
+              }
+              const appendStart = findImportAppendStart(records.messages, thread.messages);
+              if (appendStart === null) {
+                return { _tag: "conflict" } as const;
+              }
+              return appendStart === thread.messages.length
+                ? ({ _tag: "unchanged" } as const)
+                : ({ _tag: "append", appendStart } as const);
+            });
+            const currentAttempt = yield* checkExisting(existing.value);
+            if (currentAttempt._tag === "conflict" || currentAttempt._tag === "deleted") {
+              return currentAttempt;
             }
-            yield* persistRuntime;
-            yield* runtimes.recordImportedTranscript({ threadId, source });
-            importedThreadIds.add(threadId);
-            return null;
+            if (currentAttempt._tag === "unchanged") {
+              yield* persistRuntime;
+              yield* runtimes.recordImportedTranscript({ threadId, source });
+              importedThreadIds.add(threadId);
+              return currentAttempt;
+            }
+            return yield* threadCommands.withLock(
+              threadId,
+              Effect.gen(function* () {
+                const locked = yield* Effect.option(
+                  orchestrator.getThreadRecords(threadId, ["messages", "runs"]),
+                );
+                if (Option.isNone(locked)) return { _tag: "conflict" } as const;
+                const attempt = yield* checkExisting(locked.value);
+                if (attempt._tag === "conflict" || attempt._tag === "deleted") return attempt;
+                if (attempt._tag === "unchanged") {
+                  yield* persistRuntime;
+                  yield* runtimes.recordImportedTranscript({ threadId, source });
+                  importedThreadIds.add(threadId);
+                  return attempt;
+                }
+                const storedLength = locked.value.messages.length;
+                const idVersion = importSourceVersion(source);
+                yield* eventSink.write({
+                  events: thread.messages.slice(attempt.appendStart).flatMap((message, offset) =>
+                    messageEvents({
+                      threadId,
+                      index: storedLength + offset,
+                      message,
+                      idVersion,
+                    }),
+                  ),
+                });
+                yield* persistRuntime;
+                yield* runtimes.recordImportedTranscript({ threadId, source });
+                importedThreadIds.add(threadId);
+                return { _tag: "updated" } as const;
+              }),
+            );
           }
 
           const model = thread.model ?? DEFAULT_MODEL_BY_PROVIDER[driver] ?? DEFAULT_MODEL;
@@ -473,29 +571,38 @@ const make = Effect.gen(function* () {
               },
             ],
           });
-          if (committed.length === 0) return null;
+          if (committed.length === 0) return { _tag: "unchanged" } as const;
           yield* persistRuntime;
           yield* runtimes.recordImportedTranscript({ threadId, source });
-          return true;
+          return { _tag: "imported" } as const;
         }).pipe(
           Effect.catch((cause) =>
             Effect.logWarning("Could not import an agent session", {
               provider: outcome.thread.source,
               sessionId: outcome.thread.providerSessionId,
               cause,
-            }).pipe(Effect.as(false)),
+            }).pipe(Effect.as({ _tag: "skipped" } as const)),
           ),
         );
-        if (imported === true) {
+        if (imported._tag === "imported") {
           importedThreadIds.add(threadId);
           importedCount += 1;
-        } else if (imported === false) {
+        } else if (imported._tag === "updated") {
+          updatedCount += 1;
+        } else if (imported._tag === "skipped") {
           skippedCount += 1;
+        } else if (imported._tag === "conflict") {
+          conflictCount += 1;
         }
       }),
     );
 
-    return { importedCount, skippedCount } satisfies AgentSessionImportResult;
+    return {
+      importedCount,
+      skippedCount,
+      ...(updatedCount > 0 ? { updatedCount } : {}),
+      ...(conflictCount > 0 ? { conflictCount } : {}),
+    } satisfies AgentSessionImportResult;
   });
 
   /**

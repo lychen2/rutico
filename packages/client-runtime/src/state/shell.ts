@@ -157,6 +157,12 @@ function canResumeFrom(
 
 type HttpShellOutcome =
   | { readonly kind: "snapshot"; readonly projectIdentities: string | undefined }
+  /** Fetched while a socket resume was active; apply only if the socket requests a snapshot. */
+  | {
+      readonly kind: "pending-snapshot";
+      readonly snapshot: ShellSnapshotLoader.ShellHttpSnapshot;
+      readonly identity: ShellOriginIdentity | null;
+    }
   /** The server can replay from the rows the client holds. */
   | { readonly kind: "resumable" }
   | { readonly kind: "failed" };
@@ -438,14 +444,22 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
   const applyItems = Effect.fn("EnvironmentShellState.applyItems")(function* (
     entries: ReadonlyArray<readonly [RpcSession, OrchestrationV2ShellStreamItem]>,
   ) {
-    // Read under the lock: items buffered across a session change must not land on the
-    // rows the next session loaded.
-    const subscription = yield* Ref.get(activeSubscription);
-    yield* applyLocked(
-      entries.flatMap(([session, item]) => (session === subscription?.session ? [item] : [])),
-      subscription?.identity ?? null,
+    const cancelEarly = yield* snapshotWriteLock.withPermit(
+      Effect.gen(function* () {
+        // Read under the lock: items buffered across a session change must not land on the
+        // rows the next session loaded.
+        const subscription = yield* Ref.get(activeSubscription);
+        const items = entries.flatMap(([session, item]) =>
+          session === subscription?.session ? [item] : [],
+        );
+        yield* applyLocked(items, subscription?.identity ?? null);
+        // Once the socket delivers any live or replay item, an unclaimed early HTTP load
+        // is no longer needed; keep it alive only if the server replied `snapshot-required`.
+        return items.some((item) => item.kind !== "snapshot-required");
+      }),
     );
-  }, snapshotWriteLock.withPermit);
+    if (cancelEarly) yield* cancelUnclaimedEarlyLoad;
+  });
 
   const stateScope = yield* Effect.scope;
   // Each full snapshot supersedes the previous one's fill; links from an older snapshot must
@@ -517,24 +531,36 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
   const applyHttpSnapshot = Effect.fnUntraced(function* (
     loaded: ShellSnapshotLoader.ShellHttpSnapshot,
     identity: ShellOriginIdentity | null,
+    options?: { readonly onlyBeforeSocket?: boolean },
   ) {
+    if (options?.onlyBeforeSocket !== true) yield* cancelActiveFill;
     const { projectIdentities: _identities, ...deferred } = loaded;
-    yield* cancelActiveFill;
-    const previous = yield* SubscriptionRef.get(state);
-    const snapshot = reuseUnchangedThreadShells(
-      Option.getOrNull(previous.snapshot),
-      withoutDeferredPullRequests(deferred),
+    const applied = yield* snapshotWriteLock.withPermit(
+      Effect.gen(function* () {
+        if (options?.onlyBeforeSocket === true && (yield* Ref.get(activeSubscription)) !== null) {
+          return false;
+        }
+        const previous = yield* SubscriptionRef.get(state);
+        const snapshot = reuseUnchangedThreadShells(
+          Option.getOrNull(previous.snapshot),
+          withoutDeferredPullRequests(deferred),
+        );
+        const pendingLinkIds = new Set(
+          deferred.loadPullRequests === undefined
+            ? []
+            : deferred.threads.map((thread) => thread.id),
+        );
+        yield* applyLocked([{ kind: "snapshot", snapshot }], identity, pendingLinkIds);
+        return true;
+      }),
     );
-    const pendingLinkIds = new Set(
-      deferred.loadPullRequests === undefined ? [] : deferred.threads.map((thread) => thread.id),
-    );
-    yield* snapshotWriteLock.withPermit(
-      applyLocked([{ kind: "snapshot", snapshot }], identity, pendingLinkIds),
-    );
+    if (!applied) return false;
+    if (options?.onlyBeforeSocket === true) yield* cancelActiveFill;
     const current = yield* SubscriptionRef.get(state);
     if (Option.isSome(current.snapshot)) {
       yield* fillDeferredPullRequests(deferred, current.snapshot.value);
     }
+    return true;
   }, Effect.uninterruptible);
 
   /**
@@ -544,6 +570,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
   const loadOverHttp = Effect.fn("EnvironmentShellState.loadOverHttp")(function* (
     prepared: PreparedConnection,
     identity: ShellOriginIdentity | null,
+    options?: { readonly onlyBeforeSocket?: boolean },
   ) {
     const held = yield* SubscriptionRef.get(state);
     const resumeFrom =
@@ -559,7 +586,14 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     });
     if (Option.isNone(answer)) return { kind: "failed" } satisfies HttpShellOutcome;
     if ("resumable" in answer.value) return { kind: "resumable" } satisfies HttpShellOutcome;
-    yield* applyHttpSnapshot(answer.value, identity);
+    const applied = yield* applyHttpSnapshot(answer.value, identity, options);
+    if (!applied) {
+      return {
+        kind: "pending-snapshot",
+        snapshot: answer.value,
+        identity,
+      } satisfies HttpShellOutcome;
+    }
     return {
       kind: "snapshot",
       projectIdentities: answer.value.projectIdentities,
@@ -570,6 +604,16 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
   // connection is prepared, while the socket opens and the config downloads. The subscription
   // claims that load, and reloads when the live config disagrees with the descriptor.
   const earlyLoad = yield* SynchronizedRef.make<EarlyShellLoad | null>(null);
+  const cancelUnclaimedEarlyLoad = SynchronizedRef.updateEffect(
+    earlyLoad,
+    Effect.fnUntraced(function* (current) {
+      if (current !== null && !current.claimed) {
+        yield* Fiber.interrupt(current.fiber);
+        return { ...current, claimed: true };
+      }
+      return current;
+    }),
+  ).pipe(Effect.uninterruptible);
   const useEarlyLoad = (prepared: PreparedConnection | null, claim: boolean) =>
     SynchronizedRef.modifyEffect(
       earlyLoad,
@@ -586,8 +630,10 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         const identity = descriptorShellIdentity(prepared?.descriptor);
         if (prepared === null || identity === null) return [null, null] as const;
         // Items a closed session still has in flight must not land on the rows this loads.
-        yield* Ref.set(activeSubscription, null);
-        const fiber = yield* loadOverHttp(prepared, identity).pipe(Effect.forkIn(stateScope));
+        yield* snapshotWriteLock.withPermit(Ref.set(activeSubscription, null));
+        const fiber = yield* loadOverHttp(prepared, identity, {
+          onlyBeforeSocket: true,
+        }).pipe(Effect.forkIn(stateScope));
         const next: EarlyShellLoad = { prepared, identity, fiber, claimed: claim };
         return [next, next] as const;
       }),
@@ -597,24 +643,29 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
       Effect.uninterruptible,
     );
   /**
-   * The subscription waits for the early load, so its answer is applied before the socket
-   * moves the rows on. Held rows that can resume wait a limited time only: after that the
-   * load is ended, so a late answer applies nothing, and the socket resumes them.
+   * The subscription waits for the early load when rows cannot resume. Held rows that can
+   * resume do not wait on or cancel an in-flight HTTP request: if the socket resumes, the
+   * first socket frame cancels it; if the socket answers `snapshot-required`, the reload
+   * awaits this same in-flight HTTP snapshot instead of starting a second one.
    */
   const awaitEarlyLoad = Effect.fnUntraced(function* (
-    early: EarlyShellLoad,
+    prepared: PreparedConnection | null,
     identity: ShellOriginIdentity | null,
   ) {
     const resumable =
       Option.isSome((yield* SubscriptionRef.get(state)).snapshot) &&
       canResumeFrom(yield* Ref.get(origin), identity, yield* Clock.currentTimeMillis);
-    if (!resumable) return yield* Fiber.await(early.fiber);
+    if (!resumable) {
+      const early = yield* useEarlyLoad(prepared, true);
+      if (early === null) return null;
+      return { early, exit: yield* Fiber.await(early.fiber) } as const;
+    }
+    const early = yield* useEarlyLoad(prepared, false);
+    if (early === null) return null;
     const alreadyDone = early.fiber.pollUnsafe();
-    if (alreadyDone !== undefined) return alreadyDone;
-    // The socket is already open and local rows have a valid resumable cursor, so cancel
-    // the in-flight HTTP probe and let the socket resume immediately.
-    yield* Fiber.interrupt(early.fiber);
-    return yield* Fiber.await(early.fiber);
+    if (alreadyDone === undefined) return null;
+    yield* useEarlyLoad(prepared, true);
+    return { early, exit: alreadyDone } as const;
   });
 
   yield* SubscriptionRef.changes(supervisor.prepared).pipe(
@@ -650,22 +701,27 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
           omitIdleSubagents: false,
           omitOlderSettled: false,
         };
-        const early = yield* useEarlyLoad(
+        const earlyResult = yield* awaitEarlyLoad(
           Option.getOrNull(yield* SubscriptionRef.get(supervisor.prepared)),
-          true,
+          identity,
         );
-        const earlyExit = early === null ? null : yield* awaitEarlyLoad(early, identity);
         // Rows the descriptor's flags or build loaded are not kept when the live config differs:
         // their origin then cannot resume, so the load below replaces them.
-        let loaded =
-          early !== null &&
-          earlyExit !== null &&
-          Exit.isSuccess(earlyExit) &&
+        let loaded: HttpShellOutcome | null =
+          earlyResult !== null &&
+          Exit.isSuccess(earlyResult.exit) &&
           identity !== null &&
-          sameShellIdentity(early.identity, identity)
-            ? earlyExit.value
+          sameShellIdentity(earlyResult.early.identity, identity)
+            ? earlyResult.exit.value
             : null;
-        yield* Ref.set(activeSubscription, { session, identity });
+        if (loaded?.kind === "pending-snapshot") {
+          yield* applyHttpSnapshot(loaded.snapshot, loaded.identity);
+          loaded = {
+            kind: "snapshot",
+            projectIdentities: loaded.snapshot.projectIdentities,
+          };
+        }
+        yield* snapshotWriteLock.withPermit(Ref.set(activeSubscription, { session, identity }));
         yield* Ref.set(awaitingCompletion, true);
         yield* setSynchronizing;
 

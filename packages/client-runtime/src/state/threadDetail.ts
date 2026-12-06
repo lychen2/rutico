@@ -389,11 +389,16 @@ export function createEnvironmentThreadDetailAtoms<E>(
   // Holds while only streamed assistant text moves, so the timeline re-renders on structure;
   // each streaming message reads its text through assistantMessageTextAtom.
   const timelineVisibleTurnItemsAtomFamily = Atom.family((key: string) => {
-    let previous = EMPTY_VISIBLE_TURN_ITEMS;
+    let lastCompared = EMPTY_VISIBLE_TURN_ITEMS;
+    let lastPublished = EMPTY_VISIBLE_TURN_ITEMS;
     return Atom.make((get) => {
       const next = get(visibleTurnItemsAtomFamily(key));
-      if (!sameApartFromStreamedAssistantText(previous, next)) previous = next;
-      return previous;
+      // Compare against the latest array so consecutive single-row replacements keep the O(1) fast path.
+      if (!sameApartFromStreamedAssistantText(lastCompared, next)) {
+        lastPublished = next;
+      }
+      lastCompared = next;
+      return lastPublished;
     }).pipe(
       Atom.setIdleTTL(0),
       Atom.withLabel(`environment-thread-timeline-visible-turn-items:${key}`),
@@ -404,10 +409,26 @@ export function createEnvironmentThreadDetailAtoms<E>(
     const separator = key.lastIndexOf("\u0000");
     const thread = key.slice(0, separator);
     const itemId = key.slice(separator + 1);
+    let lastIndex = -1;
     return Atom.make((get) => {
-      const item = get(visibleTurnItemsAtomFamily(thread)).find(
-        (visibleItem) => visibleItem.item.id === itemId,
-      )?.item;
+      const rows = get(visibleTurnItemsAtomFamily(thread));
+      let matched = lastIndex >= 0 && lastIndex < rows.length ? rows[lastIndex] : undefined;
+      if (matched?.item.id !== itemId) {
+        matched = undefined;
+        // Streaming assistant messages live near the tail, so scan backward first.
+        for (let index = rows.length - 1; index >= 0; index -= 1) {
+          const candidate = rows[index]!;
+          if (candidate.item.id === itemId) {
+            matched = candidate;
+            lastIndex = index;
+            break;
+          }
+        }
+        if (matched === undefined) {
+          lastIndex = -1;
+        }
+      }
+      const item = matched?.item;
       return item?.type === "assistant_message" ? item.text : null;
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-assistant-message-text:${key}`));
   });

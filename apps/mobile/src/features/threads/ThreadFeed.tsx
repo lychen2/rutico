@@ -229,6 +229,7 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
+import { useAssistantMessageText } from "../../state/use-thread-detail";
 import { Menu } from "../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
@@ -2836,69 +2837,30 @@ function renderFeedEntry(
       );
     }
 
-    if (renderedText.trim().length === 0 && attachments.length === 0) {
-      return null;
-    }
-
-    const assistantLaunchKey = `${props.threadId}:assistant:${message.id}`;
     return (
-      <AssistantMessageLaunchRow
-        launchKey={assistantLaunchKey}
-        eligible={isFreshTimestamp(message.createdAt)}
-        className={cn(
-          showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
-            ? "mb-5 px-1"
-            : "mb-1 px-1",
-          hasWideBlock && "w-full",
-        )}
-      >
-        {renderedText.trim().length > 0 ? (
-          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-            <AssistantMarkdownContent
-              markdown={renderedText}
-              environmentId={props.environmentId}
-              citationSource={{ threadId: props.threadId, messageId: message.id }}
-              onCiteAssistantText={props.onCiteAssistantText}
-              markdownStyles={styles}
-              linkHandlers={props.markdownLinkHandlers}
-              reply={message.projectedItem}
-              onUseArtifactTemplate={props.onUseArtifactTemplate}
-              renderImage={props.renderMarkdownImage}
-              skills={props.skills}
-            />
-          </MarkdownImageAvailableWidthContext>
-        ) : null}
-        <MessageAttachmentList
-          attachments={attachments}
-          environmentId={props.environmentId}
-          onPressPreview={props.onPressPreview}
-          onPlaybackStart={props.onPlaybackStart}
-        />
-        {showAssistantMeta ? (
-          <View className="mt-1 flex-row items-center gap-1">
-            <CopyTextButton
-              accessibilityLabel={m(msg("Copy message"))}
-              text={renderedText}
-              tintColor={iconSubtleColor}
-              buttonSize={props.replyActionSize.button}
-              iconSize={props.replyActionSize.icon}
-            />
-            {message.projectedItem ? (
-              <AssistantForkButton
-                environmentId={props.environmentId}
-                iconColor={iconSubtleColor}
-                buttonSize={props.replyActionSize.button}
-                iconSize={props.replyActionSize.icon}
-                projectedItem={message.projectedItem}
-                sourceTitle={props.threadTitle}
-              />
-            ) : null}
-            <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-              {timestampLabel}
-            </Text>
-          </View>
-        ) : null}
-      </AssistantMessageLaunchRow>
+      <AssistantMessageFeedRow
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        threadTitle={props.threadTitle}
+        message={message}
+        initialText={renderedText}
+        attachments={attachments}
+        showAssistantMeta={showAssistantMeta}
+        failedRunIds={props.failedRunIds}
+        markdownContentWidth={props.markdownContentWidth}
+        styles={styles}
+        timestampLabel={timestampLabel}
+        iconSubtleColor={iconSubtleColor}
+        replyActionSize={props.replyActionSize}
+        skills={props.skills}
+        markdownLinkHandlers={props.markdownLinkHandlers}
+        renderMarkdownImage={props.renderMarkdownImage}
+        onCiteAssistantText={props.onCiteAssistantText}
+        onUseArtifactTemplate={props.onUseArtifactTemplate}
+        onPressPreview={props.onPressPreview}
+        onPlaybackStart={props.onPlaybackStart}
+        m={m}
+      />
     );
   }
 
@@ -2922,6 +2884,102 @@ function renderFeedEntry(
       renderReasoning={props.renderReasoning}
       onPressPreview={props.onPressPreview}
     />
+  );
+}
+
+function AssistantMessageFeedRow(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly threadTitle: string;
+  readonly message: Extract<ThreadFeedEntry, { type: "message" }>["message"];
+  readonly initialText: string;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
+  readonly showAssistantMeta: boolean;
+  readonly failedRunIds: ReadonlySet<RunId>;
+  readonly markdownContentWidth: number;
+  readonly styles: MarkdownStyleSet;
+  readonly timestampLabel: string;
+  readonly iconSubtleColor: ColorValue;
+  readonly replyActionSize: { readonly button: number; readonly icon: number };
+  readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
+  readonly markdownLinkHandlers: MarkdownLinkHandlers;
+  readonly renderMarkdownImage: MarkdownImageRenderer;
+  readonly onCiteAssistantText?: ThreadFeedProps["onCiteAssistantText"];
+  readonly onUseArtifactTemplate?: ThreadFeedProps["onUseArtifactTemplate"];
+  readonly onPressPreview: (source: FilePreviewSource) => void;
+  readonly onPlaybackStart: () => void;
+  readonly m: ReturnType<typeof useMessages>;
+}) {
+  const { message, attachments, showAssistantMeta, iconSubtleColor, m } = props;
+  // The feed holds streaming assistant rows steady while only their text grows.
+  const liveText = useAssistantMessageText(
+    message.streaming ? scopeThreadRef(props.environmentId, props.threadId) : null,
+    message.projectedItem?.item.id,
+  );
+  const renderedText = liveText ?? props.initialText;
+  if (renderedText.trim().length === 0 && attachments.length === 0) {
+    return null;
+  }
+  const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
+  const assistantLaunchKey = `${props.threadId}:assistant:${message.id}`;
+  return (
+    <AssistantMessageLaunchRow
+      launchKey={assistantLaunchKey}
+      eligible={isFreshTimestamp(message.createdAt)}
+      className={cn(
+        showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
+          ? "mb-5 px-1"
+          : "mb-1 px-1",
+        hasWideBlock && "w-full",
+      )}
+    >
+      {renderedText.trim().length > 0 ? (
+        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+          <AssistantMarkdownContent
+            markdown={renderedText}
+            environmentId={props.environmentId}
+            citationSource={{ threadId: props.threadId, messageId: message.id }}
+            onCiteAssistantText={props.onCiteAssistantText}
+            markdownStyles={props.styles}
+            linkHandlers={props.markdownLinkHandlers}
+            reply={message.projectedItem}
+            onUseArtifactTemplate={props.onUseArtifactTemplate}
+            renderImage={props.renderMarkdownImage}
+            skills={props.skills}
+          />
+        </MarkdownImageAvailableWidthContext>
+      ) : null}
+      <MessageAttachmentList
+        attachments={attachments}
+        environmentId={props.environmentId}
+        onPressPreview={props.onPressPreview}
+        onPlaybackStart={props.onPlaybackStart}
+      />
+      {showAssistantMeta ? (
+        <View className="mt-1 flex-row items-center gap-1">
+          <CopyTextButton
+            accessibilityLabel={m(msg("Copy message"))}
+            text={renderedText}
+            tintColor={iconSubtleColor}
+            buttonSize={props.replyActionSize.button}
+            iconSize={props.replyActionSize.icon}
+          />
+          {message.projectedItem ? (
+            <AssistantForkButton
+              environmentId={props.environmentId}
+              iconColor={iconSubtleColor}
+              buttonSize={props.replyActionSize.button}
+              iconSize={props.replyActionSize.icon}
+              projectedItem={message.projectedItem}
+              sourceTitle={props.threadTitle}
+            />
+          ) : null}
+          <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+            {props.timestampLabel}
+          </Text>
+        </View>
+      ) : null}
+    </AssistantMessageLaunchRow>
   );
 }
 

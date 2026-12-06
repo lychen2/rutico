@@ -13222,5 +13222,16 @@
   "131e7c2a70d640ef": "Steg",
   "26fc27a13373b050": "Layout för arbetsflödeskörning",
   "aa90cd4448fcf0ac": "Lista",
-  "a126db710e768f79": "Graf"
+  "a126db710e768f79": "Graf",
+  "5807c08e225c6b3d": "Ladda ned",
+  "0d50b5bfe7151ece": "Det gick inte att ladda ned filen",
+  "fd551a92f829316d": "Tills vidare",
+  "8363b914aade0bdc": "Maximera panelen ({shortcut})",
+  "6f9f7ac334779864": "Återställ panelens storlek ({shortcut})",
+  "d454bfdeea6f1129": "Öppna förhandsvisning",
+  "c40bb6e8d7ad5568": "Couldn't open the folder picker",
+  "c7f8c4c950ab5a22": "Attach files or a folder",
+  "4b560e8031503fc3": "Attach files or a folder",
+  "5f1018e6ac1d0b37": "Files…",
+  "5170ee5a3814cc69": "Folder…"
 }

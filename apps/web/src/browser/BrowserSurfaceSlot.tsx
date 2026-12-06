@@ -17,6 +17,46 @@ export function pulseBrowserSurfaceGeometrySync(durationMs = 280): void {
   }
 }
 
+const GEOMETRY_TRANSITION_PROPERTIES = new Set([
+  "all",
+  "width",
+  "height",
+  "min-width",
+  "max-width",
+  "min-height",
+  "max-height",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "inset",
+  "inset-inline",
+  "inset-block",
+  "margin",
+  "margin-left",
+  "margin-right",
+  "margin-top",
+  "margin-bottom",
+  "padding",
+  "padding-left",
+  "padding-right",
+  "padding-top",
+  "padding-bottom",
+  "transform",
+  "translate",
+  "scale",
+  "flex",
+  "flex-basis",
+  "grid-template-columns",
+  "grid-template-rows",
+]);
+
+function isGeometryTransitionEvent(event: Event): boolean {
+  const propertyName =
+    "propertyName" in event && typeof event.propertyName === "string" ? event.propertyName : "";
+  return !propertyName || GEOMETRY_TRANSITION_PROPERTIES.has(propertyName.toLowerCase());
+}
+
 export function BrowserSurfaceSlot(props: {
   readonly tabId: string;
   readonly visible: boolean;
@@ -75,6 +115,30 @@ export function BrowserSurfaceSlot(props: {
       }
     };
 
+    let coalescedFrameId: number | null = null;
+    const scheduleUpdate = () => {
+      if (syncFrameId !== null || coalescedFrameId !== null) return;
+      coalescedFrameId = window.requestAnimationFrame(() => {
+        coalescedFrameId = null;
+        update();
+      });
+    };
+
+    const onWindowScroll = (event: Event) => {
+      const target = event.target;
+      // Ignore scrolling in unrelated panes (e.g. the chat timeline beside a stationary preview).
+      if (
+        target !== null &&
+        target !== document &&
+        target !== window &&
+        target instanceof Node &&
+        !target.contains(element)
+      ) {
+        return;
+      }
+      scheduleUpdate();
+    };
+
     const tickSync = () => {
       syncFrameId = null;
       update();
@@ -86,19 +150,27 @@ export function BrowserSurfaceSlot(props: {
     const startSyncWindow = (durationMs: number) => {
       const nextUntil = performance.now() + durationMs;
       if (nextUntil > syncUntil) syncUntil = nextUntil;
+      if (coalescedFrameId !== null) {
+        window.cancelAnimationFrame(coalescedFrameId);
+        coalescedFrameId = null;
+      }
       if (syncFrameId === null) {
         syncFrameId = window.requestAnimationFrame(tickSync);
       }
     };
 
-    const onTransitionRun = () => startSyncWindow(340);
-    const onTransitionDone = () => {
+    const onTransitionRun = (event: Event) => {
+      if (!isGeometryTransitionEvent(event)) return;
+      startSyncWindow(340);
+    };
+    const onTransitionDone = (event: Event) => {
+      if (!isGeometryTransitionEvent(event)) return;
       syncUntil = 0;
       if (syncFrameId !== null) {
         window.cancelAnimationFrame(syncFrameId);
         syncFrameId = null;
       }
-      update();
+      scheduleUpdate();
     };
 
     updateRef.current = update;
@@ -111,9 +183,9 @@ export function BrowserSurfaceSlot(props: {
     if (panel) observed.push(panel);
     // Sidebar width changes move the slot without changing its size or column offset.
     observed.push(...document.querySelectorAll('[data-slot="sidebar-gap"]'));
-    const stopObserving = observeResize(observed, update);
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
+    const stopObserving = observeResize(observed, scheduleUpdate);
+    window.addEventListener("resize", scheduleUpdate);
+    window.addEventListener("scroll", onWindowScroll, { capture: true, passive: true });
     element.addEventListener("transitionrun", onTransitionRun);
     element.addEventListener("transitionend", onTransitionDone);
     element.addEventListener("transitioncancel", onTransitionDone);
@@ -122,10 +194,11 @@ export function BrowserSurfaceSlot(props: {
     panel?.addEventListener("transitioncancel", onTransitionDone);
     return () => {
       geometrySyncListeners.delete(startSyncWindow);
+      if (coalescedFrameId !== null) window.cancelAnimationFrame(coalescedFrameId);
       if (syncFrameId !== null) window.cancelAnimationFrame(syncFrameId);
       stopObserving();
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("scroll", onWindowScroll, true);
       element.removeEventListener("transitionrun", onTransitionRun);
       element.removeEventListener("transitionend", onTransitionDone);
       element.removeEventListener("transitioncancel", onTransitionDone);

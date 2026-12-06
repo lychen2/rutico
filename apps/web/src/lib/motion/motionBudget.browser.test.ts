@@ -9,7 +9,12 @@ import browserDeviceToolbarSource from "~/browser/BrowserDeviceToolbar.tsx?raw";
 import hostedBrowserWebviewSource from "~/browser/HostedBrowserWebview.tsx?raw";
 import chatViewSource from "~/components/ChatView.tsx?raw";
 import composerBannerSource from "~/components/chat/ComposerBanner.tsx?raw";
+import composerSurfaceSource from "~/components/chat/ComposerSurface.tsx?raw";
+import taskPlanCapsuleCssSource from "~/components/chat/taskPlanCapsule.module.css?raw";
+import threadDetailsCardSource from "~/components/chat/ThreadDetailsCard.tsx?raw";
+import threadOmpTodoCssSource from "~/components/chat/threadOmpTodo.css?raw";
 import timelineOverlaysSource from "~/components/chat/TimelineOverlays.tsx?raw";
+import limitsV9CssSource from "~/components/usage/limitsV9.css?raw";
 import virtualTablePreviewSource from "~/components/files/VirtualTablePreview.tsx?raw";
 import threadPreviewMiniPlayerSource from "~/components/preview/ThreadPreviewMiniPlayer.tsx?raw";
 import zoomIndicatorSource from "~/components/preview/ZoomIndicator.tsx?raw";
@@ -45,7 +50,9 @@ const AUDITED_HOT_PATH_SOURCES = [
     source: sidebarFolderDropSource,
   },
   { path: "apps/web/src/components/ChatView.tsx", source: chatViewSource },
+  { path: "apps/web/src/components/chat/ComposerSurface.tsx", source: composerSurfaceSource },
   { path: "apps/web/src/components/chat/ComposerBanner.tsx", source: composerBannerSource },
+  { path: "apps/web/src/components/chat/ThreadDetailsCard.tsx", source: threadDetailsCardSource },
   { path: "apps/web/src/components/chat/TimelineOverlays.tsx", source: timelineOverlaysSource },
   {
     path: "apps/web/src/components/search/ProjectContentSearchDialog.tsx",
@@ -76,6 +83,12 @@ const WAVE2_MODULAR_STYLESHEETS = [
   { path: "apps/web/src/styles/desktop-linux.css", source: desktopLinuxCssSource },
   { path: "apps/web/src/styles/shell-motion.css", source: shellMotionCssSource },
   { path: "apps/web/src/styles/pairing-motion.css", source: pairingMotionCssSource },
+  { path: "apps/web/src/components/chat/threadOmpTodo.css", source: threadOmpTodoCssSource },
+  {
+    path: "apps/web/src/components/chat/taskPlanCapsule.module.css",
+    source: taskPlanCapsuleCssSource,
+  },
+  { path: "apps/web/src/components/usage/limitsV9.css", source: limitsV9CssSource },
 ] as const;
 
 const SPRING_TOKEN_NAMES: ReadonlyArray<SpringPresetName> = [
@@ -127,8 +140,8 @@ function createEl<K extends keyof HTMLElementTagNameMap>(
 }
 
 describe("Wave 5 motion budget & zero hot-path backdrop-filter gate (C137)", () => {
-  it("keeps all 13 audited hot-path Web source files and 7 Wave 2 stylesheets free of backdrop-blur regressions", () => {
-    expect(AUDITED_HOT_PATH_SOURCES).toHaveLength(13);
+  it("keeps all 15 audited hot-path Web source files and 10 hot-path stylesheets free of backdrop-blur regressions", () => {
+    expect(AUDITED_HOT_PATH_SOURCES).toHaveLength(15);
     for (const entry of AUDITED_HOT_PATH_SOURCES) {
       const hits = findActiveBackdropBlurMatches(entry.source);
       expect(hits, `Unexpected backdrop-blur regression in ${entry.path}`).toEqual([]);

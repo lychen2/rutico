@@ -44,7 +44,11 @@ import {
   subscriptionRetryDelay,
 } from "../rpc/client.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
-import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
+import {
+  applyOrchestrationV2ProjectionEvent,
+  createProjectionBatchDraftContext,
+  type ProjectionBatchDraftContext,
+} from "./orchestrationV2Projection.ts";
 import { THREAD_SNAPSHOT_IDLE_TTL_MS } from "./threadRetention.ts";
 import { followStreamInEnvironment } from "./runtime.ts";
 import * as ThreadHistoryController from "./threadHistoryController.ts";
@@ -251,6 +255,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   const cache = yield* Persistence.EnvironmentCacheStore;
   const snapshotLoader = yield* ThreadSnapshotLoader.ThreadSnapshotLoader;
+  const compactSnapshot = snapshotLoader.compactSnapshot === true;
   const historyController = yield* Effect.serviceOption(
     ThreadHistoryController.ThreadHistoryController,
   );
@@ -599,6 +604,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     const applyEvent = (
       current: EnvironmentThreadState,
       item: EventItem,
+      batchDrafts?: ProjectionBatchDraftContext,
     ): readonly [EventApplyResult, EnvironmentThreadState] => {
       if (current.status === "deleted") {
         return [{ _tag: "noop" }, current];
@@ -615,12 +621,16 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
 
       // Incomplete progressive windows only (hasMore or open cursor). Do not
       // use expanded: it remains true after the last page as a cache marker.
-      const partial =
-        current.history.hasMoreHistory || current.history.historyCursor !== null
-          ? {
-              partialTimeline: true as const,
-              latestLocalTurnOrdinal: current.history.latestLocalTurnOrdinal,
-            }
+      const isPartialTimeline =
+        current.history.hasMoreHistory || current.history.historyCursor !== null;
+      const partial = isPartialTimeline
+        ? {
+            partialTimeline: true as const,
+            latestLocalTurnOrdinal: current.history.latestLocalTurnOrdinal,
+            ...(batchDrafts !== undefined ? { batchDrafts } : {}),
+          }
+        : batchDrafts !== undefined
+          ? { batchDrafts }
           : undefined;
       const next = applyOrchestrationV2ProjectionEvent(current.data.value, item.event, partial);
       if (next === null || next === current.data.value) {
@@ -628,7 +638,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       }
 
       let history = current.history;
-      if (partial !== undefined && item.event.type === "turn-item.updated") {
+      if (isPartialTimeline && item.event.type === "turn-item.updated") {
         const ordinal = item.event.payload.ordinal;
         const watermark = history.latestLocalTurnOrdinal;
         if (watermark === null || ordinal > watermark) {
@@ -649,9 +659,10 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     const result = yield* SubscriptionRef.modify(
       state,
       (current): readonly [EventApplyResult, EnvironmentThreadState] => {
+        const batchDrafts = fresh.length > 1 ? createProjectionBatchDraftContext() : undefined;
         let result: EventApplyResult = { _tag: "noop" };
         for (const item of fresh) {
-          const [applied, next] = applyEvent(current, item);
+          const [applied, next] = applyEvent(current, item, batchDrafts);
           current = next;
           if (applied._tag !== "noop") result = applied;
           if (applied._tag === "delete") break;
@@ -864,6 +875,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
             cursor: requestCursor,
             throughEntryId: workAnchorId ?? throughEntryId,
             view,
+            compactSnapshot: compactSnapshot && workAnchorId === undefined,
             signer: dpopSigner,
             remoteAuthorization,
           }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient.value), Effect.result);
@@ -1190,6 +1202,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
                 acceptDeferredWork: true as const,
                 acceptCompactTurnItems: true as const,
                 acceptCompactIds: true as const,
+                ...(compactSnapshot ? { compactSnapshot: true as const } : {}),
               }
             : {}),
           acceptDedupedBodies: true as const,

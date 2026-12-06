@@ -1104,16 +1104,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const firstBufferedTop =
       firstBufferedIndex == null ? undefined : state.positionAtIndex(firstBufferedIndex);
     const viewport = listRef.current?.getScrollableNode() ?? undefined;
-    // Cached row positions exclude the header and pending scroll adjustments.
+    // Batch every layout read before mutating strip dataset attributes to prevent read-after-write thrash.
     const scroll =
       firstBufferedRow && viewport && firstBufferedTop !== undefined
         ? firstBufferedTop +
           viewport.getBoundingClientRect().top -
           firstBufferedRow.getBoundingClientRect().top
         : state.scroll;
+    const isAtExactEnd =
+      viewport !== undefined &&
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1;
     const visibleRange = resolveTimelineMinimapVisibleRange({ ...state, scroll });
     for (const [index, item] of minimapItems.entries()) {
       const strip = minimapStripMap.get(item.id);
+      if (!strip) continue;
       const inView = isTimelineMinimapTurnVisible(
         item.rowIndex,
         minimapItems[index + 1]?.rowIndex,
@@ -1122,7 +1126,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       );
       const next = inView ? "true" : "false";
       // Avoid dirtying style state on every scroll tick for unchanged strips.
-      if (strip && strip.dataset.inView !== next) {
+      if (strip.dataset.inView !== next) {
         strip.dataset.inView = next;
       }
     }
@@ -1143,10 +1147,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       current === nextCurrentIndex ? current : nextCurrentIndex,
     );
     // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
-    setMinimapAtEnd(
-      viewport !== undefined &&
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
-    );
+    setMinimapAtEnd(isAtExactEnd);
   });
 
   const minimapRefreshFrameRef = useRef<number | null>(null);

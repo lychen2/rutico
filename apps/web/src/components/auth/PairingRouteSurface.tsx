@@ -2,7 +2,7 @@ import { Alert, AlertDescription } from "../ui/alert";
 import type { AuthSessionState } from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { CheckIcon, GlobeIcon, MonitorIcon, ShieldCheckIcon } from "lucide-react";
+import { CheckIcon, GlobeIcon, MonitorIcon, ShieldCheckIcon, Unlink2Icon } from "lucide-react";
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { connectPairing } from "../../connection/onboarding";
@@ -27,14 +27,19 @@ function PairingBridgeStrip({
   rightLabel,
   active,
   paired = false,
+  failed = false,
 }: {
   readonly leftLabel: string;
   readonly rightLabel: string;
   readonly active: boolean;
   readonly paired?: boolean;
+  readonly failed?: boolean;
 }) {
   return (
-    <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
+    <div
+      data-pairing-bridge-state={paired ? "paired" : failed ? "failed" : active ? "active" : "idle"}
+      className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5"
+    >
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background text-foreground">
           <GlobeIcon className="size-3.5" aria-hidden />
@@ -48,6 +53,13 @@ function PairingBridgeStrip({
             className="flex size-5 items-center justify-center rounded-full bg-success text-white"
           >
             <CheckIcon className="size-3" strokeWidth={2.5} />
+          </span>
+        ) : failed ? (
+          <span
+            data-slot="pairing-failed-badge"
+            className="flex size-5 items-center justify-center rounded-full border border-destructive/40 bg-destructive/15 text-destructive"
+          >
+            <Unlink2Icon className="size-3" strokeWidth={2.2} />
           </span>
         ) : (
           <>
@@ -324,6 +336,7 @@ export function HostedPairingRouteSurface() {
             rightLabel={request.label || gt("Target backend")}
             active={status === "pairing"}
             paired={status === "paired"}
+            failed={status === "error"}
           />
           <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-border/70 bg-background/60 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
             <ShieldCheckIcon

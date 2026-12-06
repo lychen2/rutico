@@ -107,18 +107,47 @@ function getElectronPlatformClassNames(
 
 let cachedLinuxWindowState: LinuxWindowState | null = null;
 const linuxWindowStateListeners = new Set<() => void>();
-let stopLinuxWindowStateBridge: (() => void) | null = null;
-let stopLinuxWindowWcoListener: (() => void) | null = null;
+let stopSharedLinuxWindowStateBridge: (() => void) | null = null;
+let stopSharedLinuxWindowWcoListener: (() => void) | null = null;
+let sharedLinuxWindowSyncRefCount = 0;
 let documentLinuxWindowSyncActive = false;
+
+function sameLinuxWindowState(
+  left: LinuxWindowState | null,
+  right: LinuxWindowState | null,
+): boolean {
+  if (left === right) return true;
+  if (left === null || right === null) return false;
+  return (
+    left.maximized === right.maximized &&
+    left.fullscreen === right.fullscreen &&
+    left.linuxDesktop === right.linuxDesktop &&
+    left.isTilingWm === right.isTilingWm &&
+    left.hasNativeWco === right.hasNativeWco &&
+    left.overlayHeight === right.overlayHeight
+  );
+}
+
+function setDatasetIfChanged(root: HTMLElement, key: string, value: string | undefined): void {
+  if (value === undefined) {
+    if (root.dataset[key] !== undefined) delete root.dataset[key];
+    return;
+  }
+  if (root.dataset[key] !== value) {
+    root.dataset[key] = value;
+  }
+}
 
 function applyLinuxWindowStateAttributes(root: HTMLElement, state: LinuxWindowState | null): void {
   if (state === null) {
-    delete root.dataset.windowMaximized;
-    delete root.dataset.windowFullscreen;
-    delete root.dataset.linuxDesktop;
-    delete root.dataset.linuxTilingWm;
-    delete root.dataset.linuxHasNativeWco;
-    root.style.removeProperty("--linux-overlay-height");
+    setDatasetIfChanged(root, "windowMaximized", undefined);
+    setDatasetIfChanged(root, "windowFullscreen", undefined);
+    setDatasetIfChanged(root, "linuxDesktop", undefined);
+    setDatasetIfChanged(root, "linuxTilingWm", undefined);
+    setDatasetIfChanged(root, "linuxHasNativeWco", undefined);
+    if (root.style.getPropertyValue("--linux-overlay-height") !== "") {
+      root.style.removeProperty("--linux-overlay-height");
+    }
     return;
   }
   const overlay = getWindowControlsOverlay();
@@ -130,16 +159,15 @@ function applyLinuxWindowStateAttributes(root: HTMLElement, state: LinuxWindowSt
     state.overlayHeight > 0
       ? state.overlayHeight
       : LINUX_TITLEBAR_OVERLAY_HEIGHT;
-  root.dataset.windowMaximized = state.maximized ? "true" : "false";
-  root.dataset.windowFullscreen = state.fullscreen ? "true" : "false";
-  if (state.linuxDesktop) {
-    root.dataset.linuxDesktop = state.linuxDesktop;
-  } else {
-    delete root.dataset.linuxDesktop;
+  setDatasetIfChanged(root, "windowMaximized", state.maximized ? "true" : "false");
+  setDatasetIfChanged(root, "windowFullscreen", state.fullscreen ? "true" : "false");
+  setDatasetIfChanged(root, "linuxDesktop", state.linuxDesktop || undefined);
+  setDatasetIfChanged(root, "linuxTilingWm", state.isTilingWm === true ? "true" : "false");
+  setDatasetIfChanged(root, "linuxHasNativeWco", hasNativeWco ? "true" : "false");
+  const nextHeight = `${overlayHeight}px`;
+  if (root.style.getPropertyValue("--linux-overlay-height") !== nextHeight) {
+    root.style.setProperty("--linux-overlay-height", nextHeight);
   }
-  root.dataset.linuxTilingWm = state.isTilingWm === true ? "true" : "false";
-  root.dataset.linuxHasNativeWco = hasNativeWco ? "true" : "false";
-  root.style.setProperty("--linux-overlay-height", `${overlayHeight}px`);
 }
 
 function readInitialLinuxWindowState(): LinuxWindowState | null {
@@ -153,14 +181,64 @@ function readInitialLinuxWindowState(): LinuxWindowState | null {
   }
 }
 
+function resolveEffectiveLinuxWindowState(state: LinuxWindowState | null): LinuxWindowState | null {
+  if (state === null) return null;
+  const overlay = getWindowControlsOverlay();
+  const hasDomWco = overlay !== null && overlay.visible;
+  const hasNativeWco = hasDomWco || state.hasNativeWco === true;
+  if (state.hasNativeWco === hasNativeWco) return state;
+  return { ...state, hasNativeWco };
+}
+
 function notifyLinuxWindowState(next: LinuxWindowState | null): void {
-  cachedLinuxWindowState = next;
+  const effective = resolveEffectiveLinuxWindowState(next);
+  const changed = !sameLinuxWindowState(cachedLinuxWindowState, effective);
+  if (changed) {
+    cachedLinuxWindowState = effective;
+  }
   if (typeof document !== "undefined") {
-    applyLinuxWindowStateAttributes(document.documentElement, next);
+    applyLinuxWindowStateAttributes(document.documentElement, effective);
   }
-  for (const listener of linuxWindowStateListeners) {
-    listener();
+  if (changed) {
+    for (const listener of linuxWindowStateListeners) {
+      listener();
+    }
   }
+}
+
+function retainSharedLinuxWindowSubscriptions(): () => void {
+  sharedLinuxWindowSyncRefCount += 1;
+  if (sharedLinuxWindowSyncRefCount === 1 && typeof window !== "undefined") {
+    if (cachedLinuxWindowState === null) {
+      cachedLinuxWindowState = resolveEffectiveLinuxWindowState(readInitialLinuxWindowState());
+    }
+    const bridge = window.desktopBridge;
+    if (typeof bridge?.onLinuxWindowStateChange === "function") {
+      stopSharedLinuxWindowStateBridge = bridge.onLinuxWindowStateChange((state) => {
+        notifyLinuxWindowState(state);
+      });
+    }
+    stopSharedLinuxWindowWcoListener = onWindowControlsOverlayGeometryChange(() => {
+      // Re-resolve against raw bridge state so toggling DOM WCO false -> true or true -> false updates snapshot identity.
+      const latest = readInitialLinuxWindowState() ?? cachedLinuxWindowState;
+      notifyLinuxWindowState(latest);
+    });
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    sharedLinuxWindowSyncRefCount = Math.max(0, sharedLinuxWindowSyncRefCount - 1);
+    if (sharedLinuxWindowSyncRefCount === 0) {
+      stopSharedLinuxWindowStateBridge?.();
+      stopSharedLinuxWindowStateBridge = null;
+      stopSharedLinuxWindowWcoListener?.();
+      stopSharedLinuxWindowWcoListener = null;
+      if (!documentLinuxWindowSyncActive) {
+        cachedLinuxWindowState = null;
+      }
+    }
+  };
 }
 
 function syncDocumentLinuxWindowState(): () => void {
@@ -168,53 +246,24 @@ function syncDocumentLinuxWindowState(): () => void {
     return () => {};
   }
   documentLinuxWindowSyncActive = true;
-  const bridge = window.desktopBridge;
-  notifyLinuxWindowState(readInitialLinuxWindowState());
-  const unsubscribe =
-    typeof bridge?.onLinuxWindowStateChange === "function"
-      ? bridge.onLinuxWindowStateChange((state) => {
-          notifyLinuxWindowState(state);
-        })
-      : undefined;
-  const unsubscribeWco = onWindowControlsOverlayGeometryChange(() => {
-    notifyLinuxWindowState(cachedLinuxWindowState);
-  });
+  const releaseShared = retainSharedLinuxWindowSubscriptions();
+  notifyLinuxWindowState(cachedLinuxWindowState ?? readInitialLinuxWindowState());
   return () => {
     documentLinuxWindowSyncActive = false;
-    unsubscribe?.();
-    unsubscribeWco();
+    releaseShared();
     applyLinuxWindowStateAttributes(document.documentElement, null);
-    cachedLinuxWindowState = null;
+    if (sharedLinuxWindowSyncRefCount === 0) {
+      cachedLinuxWindowState = null;
+    }
   };
 }
 
 function subscribeLinuxWindowState(listener: () => void): () => void {
   linuxWindowStateListeners.add(listener);
-  if (linuxWindowStateListeners.size === 1 && typeof window !== "undefined") {
-    if (cachedLinuxWindowState === null) {
-      cachedLinuxWindowState = readInitialLinuxWindowState();
-    }
-    const bridge = window.desktopBridge;
-    if (typeof bridge?.onLinuxWindowStateChange === "function") {
-      stopLinuxWindowStateBridge = bridge.onLinuxWindowStateChange((state) => {
-        notifyLinuxWindowState(state);
-      });
-    }
-    stopLinuxWindowWcoListener = onWindowControlsOverlayGeometryChange(() => {
-      notifyLinuxWindowState(cachedLinuxWindowState);
-    });
-  }
+  const releaseShared = retainSharedLinuxWindowSubscriptions();
   return () => {
     linuxWindowStateListeners.delete(listener);
-    if (linuxWindowStateListeners.size === 0) {
-      stopLinuxWindowStateBridge?.();
-      stopLinuxWindowStateBridge = null;
-      stopLinuxWindowWcoListener?.();
-      stopLinuxWindowWcoListener = null;
-      if (!documentLinuxWindowSyncActive) {
-        cachedLinuxWindowState = null;
-      }
-    }
+    releaseShared();
   };
 }
 

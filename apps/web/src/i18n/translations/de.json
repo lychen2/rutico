@@ -13215,5 +13215,16 @@
   "131e7c2a70d640ef": "Schritt",
   "26fc27a13373b050": "Workflow-Ausführungsansicht",
   "aa90cd4448fcf0ac": "Liste",
-  "a126db710e768f79": "Graph"
+  "a126db710e768f79": "Graph",
+  "5807c08e225c6b3d": "Herunterladen",
+  "0d50b5bfe7151ece": "Datei konnte nicht heruntergeladen werden",
+  "fd551a92f829316d": "Unbegrenzt",
+  "8363b914aade0bdc": "Panel maximieren ({shortcut})",
+  "6f9f7ac334779864": "Panelgröße wiederherstellen ({shortcut})",
+  "d454bfdeea6f1129": "Vorschau öffnen",
+  "c40bb6e8d7ad5568": "Couldn't open the folder picker",
+  "c7f8c4c950ab5a22": "Attach files or a folder",
+  "4b560e8031503fc3": "Attach files or a folder",
+  "5f1018e6ac1d0b37": "Files…",
+  "5170ee5a3814cc69": "Folder…"
 }

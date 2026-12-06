@@ -128,6 +128,7 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
   readonly loadCached?: ReturnType<Persistence.EnvironmentCacheStore["Service"]["loadThread"]>;
   readonly saveThread?: Persistence.EnvironmentCacheStore["Service"]["saveThread"];
   readonly historyPaging?: "enabled" | "no-http" | "no-controller";
+  readonly compactSnapshot?: true;
   readonly socketSnapshots?: true;
   readonly initialConfig?: Effect.Effect<object>;
   readonly historyHttpClient?: HttpClient.HttpClient;
@@ -148,6 +149,7 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
   const lastRequestCompletionMarker = yield* Ref.make(false);
   const lastAcceptBoundedSnapshot = yield* Ref.make<true | undefined>(undefined);
   const lastAcceptCompactTurnItems = yield* Ref.make<true | undefined>(undefined);
+  const lastCompactSnapshot = yield* Ref.make<true | undefined>(undefined);
   const wakeups = yield* Queue.unbounded<ConnectionWakeups.ConnectionWakeup>();
   const savedThreads = yield* Ref.make<ReadonlyArray<OrchestrationV2ThreadDetailSnapshot>>([]);
   const removedThreads = yield* Ref.make<ReadonlyArray<ThreadId>>([]);
@@ -170,6 +172,7 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
       readonly requestCompletionMarker?: true;
       readonly acceptBoundedSnapshot?: true;
       readonly acceptCompactTurnItems?: true;
+      readonly compactSnapshot?: true;
     }) =>
       Stream.unwrap(
         Effect.all([
@@ -177,6 +180,7 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
           Ref.set(lastRequestCompletionMarker, input.requestCompletionMarker === true),
           Ref.set(lastAcceptBoundedSnapshot, input.acceptBoundedSnapshot),
           Ref.set(lastAcceptCompactTurnItems, input.acceptCompactTurnItems),
+          Ref.set(lastCompactSnapshot, input.compactSnapshot),
         ]).pipe(
           Effect.andThen(SubscriptionRef.updateAndGet(subscriptionCount, (count) => count + 1)),
           Effect.map(
@@ -201,6 +205,7 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
     Option.some(PREPARED),
   );
   const snapshotLoader = ThreadSnapshotLoader.ThreadSnapshotLoader.of({
+    ...(options?.compactSnapshot === true ? { compactSnapshot: true } : {}),
     load: (_prepared, threadId) =>
       Ref.updateAndGet(loaderCalls, (count) => count + 1).pipe(
         Effect.map((count) =>
@@ -310,6 +315,7 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
     lastRequestCompletionMarker,
     lastAcceptBoundedSnapshot,
     lastAcceptCompactTurnItems,
+    lastCompactSnapshot,
     supervisorState,
     supervisorSession,
     savedThreads,
@@ -1321,6 +1327,54 @@ describe("EnvironmentThreads", () => {
         ).toBe(true);
         expect(views).toEqual(["conversation", null]);
       }),
+    );
+
+    it.effect(
+      "forwards compactSnapshot on subscribe and older history pages but not work pages",
+      () =>
+        Effect.gen(function* () {
+          const anchor = {
+            ...command("anchor", "completed", 0, 2),
+            deferredWork: { cursor: "work-cursor", itemCount: 5, lastOrdinal: 5 },
+          };
+          const requests: Array<{
+            readonly view: string | null;
+            readonly compact: string | null;
+          }> = [];
+          const harness = yield* makeHarness({
+            compactSnapshot: true,
+            cached: cachedItem(anchor),
+            cachedHistory: { historyCursor: "older", hasMoreHistory: true },
+            historyHttpClient: HttpClient.make((request, url) => {
+              requests.push({
+                view: url.searchParams.get("view"),
+                compact: url.searchParams.get("compactSnapshot"),
+              });
+              return Effect.succeed(
+                historyPage(
+                  request,
+                  [
+                    localRow(
+                      url.searchParams.get("view") === "work"
+                        ? command("work-item", "completed", 0, 3)
+                        : message("turn_start", "user", "opener", 0),
+                      0,
+                    ),
+                  ],
+                  null,
+                ),
+              );
+            }),
+          });
+          yield* awaitSubscriptionCount(harness, 1);
+          expect(yield* Ref.get(harness.lastCompactSnapshot)).toBe(true);
+          expect(yield* harness.loadEarlier()).toEqual({ _tag: "loaded" });
+          expect(yield* harness.loadWork(anchor.id)).toEqual({ _tag: "loaded" });
+          expect(requests).toEqual([
+            { view: null, compact: "1" },
+            { view: "work", compact: null },
+          ]);
+        }),
     );
 
     // A fork's parent row keeps its own source; the child's Stop must not touch it.

@@ -173,14 +173,20 @@ function SettingsContentLayout() {
               <AppRouteModalClose />
             </div>
           </header>
-          <div key={`${contentScopeKey}:${restoreSignal}`} className="min-h-0 flex flex-1 flex-col">
+          <div className="min-h-0 flex flex-1 flex-col">
             <SettingsScopeBoundary pathname={pathname}>
               <div
                 key={pathname}
                 data-slot="settings-route-stage"
                 className="flex min-h-0 flex-1 flex-col"
               >
-                <Outlet />
+                <div
+                  key={`${contentScopeKey}:${restoreSignal}`}
+                  data-slot="settings-scope-stage"
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <Outlet />
+                </div>
               </div>
             </SettingsScopeBoundary>
           </div>

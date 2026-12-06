@@ -60,6 +60,7 @@ function RollingDigit({
     const timing = getSpringWaapiTiming("snappy");
     const direction = numericValue >= prev.numericValue ? 1 : -1;
     const enterY = direction >= 0 ? "0.72em" : "-0.72em";
+    node.style.willChange = "transform, opacity";
     const animation = node.animate(
       [
         { opacity: 0.2, transform: `translate3d(0, ${enterY}, 0)` },
@@ -71,17 +72,22 @@ function RollingDigit({
       },
     );
     animationRef.current = animation;
-    return () => {
-      animation.cancel();
+    const clearHint = () => {
       if (animationRef.current === animation) {
+        node.style.willChange = "";
         animationRef.current = null;
       }
+    };
+    animation.addEventListener("finish", clearHint, { once: true });
+    return () => {
+      animation.cancel();
+      clearHint();
     };
   }, [char, numericValue]);
 
   return (
     <span data-slot="animated-number-reel" className="inline-flex overflow-hidden align-top">
-      <span ref={digitRef} className="inline-block will-change-transform">
+      <span ref={digitRef} className="inline-block">
         {char}
       </span>
     </span>

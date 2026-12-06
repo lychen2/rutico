@@ -13210,5 +13210,16 @@
   "131e7c2a70d640ef": "Paso",
   "26fc27a13373b050": "Diseño de ejecución del flujo",
   "aa90cd4448fcf0ac": "Lista",
-  "a126db710e768f79": "Grafo"
+  "a126db710e768f79": "Grafo",
+  "5807c08e225c6b3d": "Descargar",
+  "0d50b5bfe7151ece": "No se pudo descargar el archivo",
+  "fd551a92f829316d": "Indefinidamente",
+  "8363b914aade0bdc": "Maximizar el panel ({shortcut})",
+  "6f9f7ac334779864": "Restaurar el tamaño del panel ({shortcut})",
+  "d454bfdeea6f1129": "Abrir vista previa",
+  "c40bb6e8d7ad5568": "Couldn't open the folder picker",
+  "c7f8c4c950ab5a22": "Attach files or a folder",
+  "4b560e8031503fc3": "Attach files or a folder",
+  "5f1018e6ac1d0b37": "Files…",
+  "5170ee5a3814cc69": "Folder…"
 }

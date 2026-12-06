@@ -1562,6 +1562,44 @@ describe("environment shell cold start", () => {
     }),
   );
 
+  it.effect(
+    "reuses the in-flight early HTTP snapshot when the socket responds with snapshot-required",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeColdStart(
+          { ...RECENT_ORIGIN, ...FAMILY_FLAGS },
+          { serverResumes: false, holdLoads: true },
+        );
+        expect(yield* Queue.take(h.loadOptions)).toEqual({
+          ...FAMILY_FLAGS,
+          resumeFrom: CACHED_SEQUENCE,
+        });
+        const claimed = yield* Deferred.make<void>();
+        yield* h.connect(FAMILY_CONFIG, claimed);
+        yield* Deferred.await(claimed);
+        const first = yield* Queue.take(h.subscriptions);
+        expect(first.input).toMatchObject({
+          afterSequence: CACHED_SEQUENCE,
+          httpSnapshotFallback: true,
+        });
+
+        // The socket rejects the stale cursor; reload must reuse the already in-flight HTTP load.
+        yield* Queue.offer(first.events, { kind: "snapshot-required" });
+        yield* h.releaseLoads;
+        const second = yield* Queue.take(h.subscriptions);
+        expect(second.input).toMatchObject({
+          afterSequence: HTTP_SEQUENCE,
+          knownProjectIdentities: "identities-1",
+        });
+        expect(second.input).not.toHaveProperty("httpSnapshotFallback");
+        expect(yield* Queue.size(h.loadOptions)).toBe(0);
+        expect(yield* Ref.get(h.httpLoads)).toBe(1);
+
+        yield* Queue.offer(second.events, { kind: "synchronized" });
+        yield* h.liveAt(HTTP_SEQUENCE);
+      }),
+  );
+
   it.effect("drops the load of a connection that ended and waits for the next one", () =>
     Effect.gen(function* () {
       const h = yield* makeColdStart(undefined, { serverResumes: false, holdLoads: true });

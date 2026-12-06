@@ -168,11 +168,34 @@
     animation: workflow-pane-enter var(--duration-fluid) var(--spring-spatial) both;
   }
 
+  /* Wave C / U22-U23: Living WorkflowNodeGraph Bezier pulse & topological node settle */
+  [data-workflow-graph-edge-flow="true"] {
+    stroke-dasharray: 10 6;
+    animation: workflow-graph-edge-pulse 900ms linear infinite;
+    animation-play-state: var(--visible-animation-state, paused);
+  }
+
+  [data-slot="workflow-graph-node"] {
+    @starting-style {
+      opacity: 0;
+      transform: translate3d(-8px, 0, 0) scale(0.97);
+    }
+  }
+
   @starting-style {
     [data-workflow-beat-enter="true"] {
       opacity: 0;
       transform: translate3d(-6px, 4px, 0);
     }
+  }
+}
+
+@keyframes workflow-graph-edge-pulse {
+  from {
+    stroke-dashoffset: 16;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
@@ -672,7 +695,6 @@ html[data-palette-dragging="true"] [data-slot="thread-context-drag-ghost"] .drag
 
 [data-slot="sidebar-container"] {
   transform: translate3d(0, 0, 0);
-  will-change: transform;
 }
 
 [data-slot="sidebar"][data-side="left"][data-collapsible="offcanvas"]
@@ -686,9 +708,7 @@ html[data-palette-dragging="true"] [data-slot="thread-context-drag-ghost"] .drag
 }
 
 [data-panel-animations="true"] [data-slot="sidebar-container"] {
-  transition:
-    transform var(--panel-animation-duration, 240ms) var(--spring-spatial),
-    width var(--panel-animation-duration, 240ms) var(--spring-spatial);
+  transition: transform var(--panel-animation-duration, 240ms) var(--spring-spatial);
 }
 
 [data-slot="sidebar-rail"][data-snapped="true"]::after {

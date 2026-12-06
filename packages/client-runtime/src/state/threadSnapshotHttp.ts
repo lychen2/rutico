@@ -22,6 +22,7 @@ export type ThreadSnapshotLoadResult =
 export class ThreadSnapshotLoader extends Context.Service<
   ThreadSnapshotLoader,
   {
+    readonly compactSnapshot?: boolean;
     readonly load: (
       prepared: PreparedConnection,
       threadId: ThreadId,

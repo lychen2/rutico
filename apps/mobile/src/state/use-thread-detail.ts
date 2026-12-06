@@ -2,15 +2,23 @@ import { useAtomValue } from "@effect/atom-react";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
+import {
+  EMPTY_ENVIRONMENT_THREAD_STATE,
+  type EnvironmentThreadState,
+  type EnvironmentThreadStatus,
+  type ThreadHistoryMeta,
+} from "@t3tools/client-runtime/state/threads";
 import type {
   EnvironmentId,
   OrchestrationV2ThreadProjection,
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
 
-import { environmentThreadDetails, useEnvironmentThread } from "./threads";
+import { scopedThreadKey } from "../lib/scopedEntities";
+import { environmentThreadDetails, environmentThreads, useEnvironmentThread } from "./threads";
 import { useThreadSelection } from "./use-thread-selection";
 
 const EMPTY_THREAD_PROJECTION_ATOM = Atom.make<EnvironmentThread | null>(null).pipe(
@@ -22,6 +30,61 @@ const EMPTY_THREAD_STRUCTURE_ATOM = Atom.make<EnvironmentThreadStructure | null>
 const EMPTY_VISIBLE_TURN_ITEMS_ATOM = Atom.make<
   OrchestrationV2ThreadProjection["visibleTurnItems"]
 >(Object.freeze([])).pipe(Atom.withLabel("mobile-thread-visible-turn-items:empty"));
+const EMPTY_ASSISTANT_MESSAGE_TEXT_ATOM = Atom.make<string | null>(null).pipe(
+  Atom.withLabel("mobile-thread-assistant-message-text:empty"),
+);
+
+export interface ThreadDetailStatusSummary {
+  readonly status: EnvironmentThreadStatus;
+  readonly error: Option.Option<string>;
+  readonly history: ThreadHistoryMeta;
+  readonly hasData: boolean;
+  readonly cacheRead: boolean;
+}
+
+const EMPTY_THREAD_DETAIL_STATUS: ThreadDetailStatusSummary = Object.freeze({
+  status: EMPTY_ENVIRONMENT_THREAD_STATE.status,
+  error: EMPTY_ENVIRONMENT_THREAD_STATE.error,
+  history: EMPTY_ENVIRONMENT_THREAD_STATE.history,
+  hasData: false,
+  cacheRead: false,
+});
+
+const EMPTY_THREAD_DETAIL_STATUS_ATOM = Atom.make<ThreadDetailStatusSummary>(
+  EMPTY_THREAD_DETAIL_STATUS,
+).pipe(Atom.withLabel("mobile-thread-detail-status:empty"));
+
+const threadDetailStatusAtomFamily = Atom.family((key: string) => {
+  const separator = key.indexOf(":");
+  const environmentId = key.slice(0, separator) as EnvironmentId;
+  const threadId = key.slice(separator + 1) as ThreadId;
+  let previous: ThreadDetailStatusSummary = EMPTY_THREAD_DETAIL_STATUS;
+  return Atom.make((get): ThreadDetailStatusSummary => {
+    const state = AsyncResult.getOrElse(
+      get(environmentThreads.stateAtom(environmentId, threadId)),
+      () => EMPTY_ENVIRONMENT_THREAD_STATE,
+    ) as EnvironmentThreadState;
+    const hasData = Option.isSome(state.data);
+    const cacheRead = state !== EMPTY_ENVIRONMENT_THREAD_STATE;
+    if (
+      previous.status === state.status &&
+      previous.error === state.error &&
+      previous.history === state.history &&
+      previous.hasData === hasData &&
+      previous.cacheRead === cacheRead
+    ) {
+      return previous;
+    }
+    previous = {
+      status: state.status,
+      error: state.error,
+      history: state.history,
+      hasData,
+      cacheRead,
+    };
+    return previous;
+  }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`mobile-thread-detail-status:${key}`));
+});
 
 export interface ThreadDetailTarget {
   readonly environmentId: EnvironmentId | null;
@@ -33,6 +96,18 @@ export function useSelectedThreadDetailState() {
   return useEnvironmentThread(
     selectedThreadDetailRef?.environmentId ?? null,
     selectedThreadDetailRef?.threadId ?? null,
+  );
+}
+
+/** Holds stable through streamed text updates; changes only on sync/history/presence transitions. */
+export function useSelectedThreadDetailStatus(): ThreadDetailStatusSummary {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  return useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_THREAD_DETAIL_STATUS_ATOM
+      : threadDetailStatusAtomFamily(
+          scopedThreadKey(selectedThreadDetailRef.environmentId, selectedThreadDetailRef.threadId),
+        ),
   );
 }
 
@@ -83,6 +158,27 @@ export function useSelectedThreadVisibleTurnItems(): OrchestrationV2ThreadProjec
     environmentId: selectedThreadDetailRef?.environmentId ?? null,
     threadId: selectedThreadDetailRef?.threadId ?? null,
   });
+}
+
+/** Visible turn items held through streamed assistant text; pair with `useAssistantMessageText`. */
+export function useSelectedThreadTimelineVisibleTurnItems(): OrchestrationV2ThreadProjection["visibleTurnItems"] {
+  const { selectedThreadDetailRef } = useThreadSelection();
+  return useAtomValue(
+    selectedThreadDetailRef === null
+      ? EMPTY_VISIBLE_TURN_ITEMS_ATOM
+      : environmentThreadDetails.timelineVisibleTurnItemsAtom(selectedThreadDetailRef),
+  );
+}
+
+export function useAssistantMessageText(
+  ref: ScopedThreadRef | null,
+  itemId: string | null | undefined,
+): string | null {
+  return useAtomValue(
+    ref === null || !itemId
+      ? EMPTY_ASSISTANT_MESSAGE_TEXT_ATOM
+      : environmentThreadDetails.assistantMessageTextAtom(ref, itemId),
+  );
 }
 
 const EMPTY_WORKTREE_PATH_ATOM = Atom.make<string | null>(null);

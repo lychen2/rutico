@@ -9,13 +9,14 @@ import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodi
 import {
   buildBoundedThreadProjection,
   type BoundedProjectionResult,
+  type ThreadHistoryPagePolicy,
 } from "./threadHistoryPaging.ts";
 import {
   capProjectionCheckpointFilesForWire,
   projectThreadProjectionForWire,
 } from "./WireProjection.ts";
 
-export const THREAD_RESUME_MAX_REPLAY_EVENTS = 128;
+export const THREAD_RESUME_MAX_REPLAY_EVENTS = 512;
 
 export const THREAD_RESUME_MAX_REPLAY_ENCODED_BYTES = 1_048_576;
 
@@ -68,6 +69,7 @@ export function boundedSnapshotResponseFields(input: {
 export function buildBoundedThreadStreamSnapshot(input: {
   readonly snapshotSequence: number;
   readonly projection: OrchestrationV2ThreadProjection;
+  readonly policy?: ThreadHistoryPagePolicy | undefined;
   readonly compactTurnItems?: boolean;
   readonly dedupeBodies?: boolean;
   readonly compactIds?: boolean;
@@ -75,6 +77,7 @@ export function buildBoundedThreadStreamSnapshot(input: {
   const bounded = buildBoundedThreadProjection({
     snapshotSequence: input.snapshotSequence,
     projection: projectThreadProjectionForWire(input.projection),
+    ...(input.policy === undefined ? {} : { policy: input.policy }),
   });
   return {
     kind: "snapshot",

@@ -108,6 +108,7 @@ import {
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
 import { markdownImageGallery } from "./chat/markdownImageGallery";
 import { type MediaActionSource } from "./media/MediaActions";
+import { useFileDownload } from "./files/useFileDownload";
 import { resolveProtocolRelativeMediaUrl } from "./media/mediaContent";
 import {
   revealInFileExplorerLabelForKind,
@@ -660,6 +661,7 @@ function useChatMarkdownState(
   const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
   const isClientHost = useAtomValue(clientHostEnvironmentAtom(environmentId));
   const remoteOpen = useRemoteOpenResolution(environmentId);
+  const downloadFile = useFileDownload(environmentId);
   const canUseShellActions =
     canOperateHost &&
     canUseMarkdownFileShellActions(environmentId, remoteOpen.state.mode, remoteOpen.isResolved);
@@ -1078,6 +1080,15 @@ function useChatMarkdownState(
             : undefined
         }
         revealLabel={revealInFileManagerLabel}
+        onDownload={
+          downloadFile && cwd && !isAppBundle
+            ? () =>
+                downloadFile(
+                  cwd,
+                  resolveHostPath().then(({ absolutePath }) => absolutePath),
+                )
+            : undefined
+        }
         onOpenInBrowser={
           threadRef &&
           canOperatePreview &&
@@ -2196,32 +2207,46 @@ function ChatMarkdown({
     extensions === NO_EXTENSIONS &&
     !props.onTaskListChange;
   const splitBlocks = isStreamSplitEligible ? splitMarkdownBlocks(text) : null;
+  const activeTailLength =
+    splitBlocks === null ? text.length : (splitBlocks[splitBlocks.length - 1]?.length ?? 0);
+  const confirmedPrefixLength = text.length - activeTailLength;
   const needsWholeDocThrottle =
-    isStreamSplitEligible && splitBlocks === null && text.length > WHOLE_DOC_STREAM_THROTTLE_CHARS;
-  const [throttledWholeDocText, setThrottledWholeDocText] = useState(text);
+    isStreamSplitEligible && activeTailLength > WHOLE_DOC_STREAM_THROTTLE_CHARS;
+  const [throttledStreamState, setThrottledStreamState] = useState<{
+    readonly text: string;
+    readonly blocks: ReadonlyArray<string> | null;
+  }>(() => ({ text, blocks: splitBlocks }));
   const lastWholeDocCommitRef = useRef(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- coalesces whole-document streaming reparses when document-wide Markdown syntax prevents incremental block splitting
+  // Only reuse a throttled snapshot when it already covers every confirmed prefix block before
+  // the current long tail, so append-only streams never jump backwards across paragraph boundaries.
+  const canUseThrottledSnapshot =
+    needsWholeDocThrottle &&
+    throttledStreamState.text.length >= WHOLE_DOC_STREAM_THROTTLE_CHARS &&
+    throttledStreamState.text.length > confirmedPrefixLength &&
+    text.startsWith(throttledStreamState.text);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- coalesces whole-document or long-fence streaming reparses so open code blocks do not rescan on every token
   useEffect(() => {
     if (!needsWholeDocThrottle) return;
-    if (throttledWholeDocText === text) return;
+    if (throttledStreamState.text === text) return;
     const elapsed = performance.now() - lastWholeDocCommitRef.current;
-    const delay = Math.max(0, WHOLE_DOC_STREAM_THROTTLE_MS - elapsed);
+    // Seed immediately whenever entering a new long tail after a short paragraph.
+    const delay =
+      throttledStreamState.text.length <= confirmedPrefixLength ||
+      !text.startsWith(throttledStreamState.text)
+        ? 0
+        : Math.max(0, WHOLE_DOC_STREAM_THROTTLE_MS - elapsed);
     const timer = window.setTimeout(() => {
       lastWholeDocCommitRef.current = performance.now();
-      setThrottledWholeDocText(text);
+      setThrottledStreamState({ text, blocks: splitBlocks });
     }, delay);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [needsWholeDocThrottle, throttledWholeDocText, text]);
+  }, [confirmedPrefixLength, needsWholeDocThrottle, splitBlocks, text, throttledStreamState.text]);
 
-  const renderedText =
-    needsWholeDocThrottle &&
-    throttledWholeDocText.length >= WHOLE_DOC_STREAM_THROTTLE_CHARS &&
-    text.startsWith(throttledWholeDocText)
-      ? throttledWholeDocText
-      : text;
-  const streamingBlocks = isStreamSplitEligible ? (splitBlocks ?? [renderedText]) : null;
+  const renderedText = canUseThrottledSnapshot ? throttledStreamState.text : text;
+  const renderedSplitBlocks = canUseThrottledSnapshot ? throttledStreamState.blocks : splitBlocks;
+  const streamingBlocks = isStreamSplitEligible ? (renderedSplitBlocks ?? [renderedText]) : null;
   const { componentState, handleCopy, markdownRef, localMediaPreview, closeLocalMediaPreview } =
     useChatMarkdownState({ text: renderedText, inline, ...props }, streamingBlocks);
   const Root = inline ? "span" : "div";

@@ -746,6 +746,7 @@ export const make = Effect.gen(function* () {
     ),
     Effect.orElseSucceed(() => DEFAULT_CLIENT_SETTINGS.glassOpacity),
   );
+  const clock = yield* Clock.Clock;
   const context = yield* Effect.context<DesktopWindowRuntimeServices>();
   const runFork = Effect.runForkWith(context);
   const runPromise = Effect.runPromiseWith(context);
@@ -946,6 +947,8 @@ export const make = Effect.gen(function* () {
       window.setAutoHideCursor(false);
     }
     let boundsPersistFiber: Fiber.Fiber<void, never> | undefined;
+    let boundsPersistDueAtNanos = 0n;
+    const boundsPersistDebounceNanos = BigInt(MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS) * 1_000_000n;
     let pendingBoundsPersistFiber: Fiber.Fiber<void, never> | undefined;
     let boundsPersistenceEnabled = persistedBounds === null || restoredPersistedBounds;
     let lastPersistableState: {
@@ -1005,31 +1008,41 @@ export const make = Effect.gen(function* () {
       return pendingBoundsPersistFiber;
     };
     const scheduleBoundsPersist = () => {
-      const state = readPersistableState();
-      if (
-        !boundsPersistenceEnabled &&
-        (state === null ||
+      if (!boundsPersistenceEnabled) {
+        const state = readPersistableState();
+        if (
+          state === null ||
           (fallbackWindowBounds !== null &&
             windowBoundsEqual(state.bounds, fallbackWindowBounds) &&
-            state.isMaximized === fallbackWindowMaximized))
-      ) {
+            state.isMaximized === fallbackWindowMaximized)
+        ) {
+          return;
+        }
+        boundsPersistenceEnabled = true;
+      } else {
+        // Keep lastPersistableState fresh for minimize fallback without churning fibers.
+        readPersistableState();
+      }
+      boundsPersistDueAtNanos = clock.monotonicTimeNanosUnsafe() + boundsPersistDebounceNanos;
+      if (boundsPersistFiber !== undefined) {
         return;
       }
-      boundsPersistenceEnabled = true;
-      if (boundsPersistFiber !== undefined) {
-        const fiber = boundsPersistFiber;
-        boundsPersistFiber = undefined;
-        runFork(Fiber.interrupt(fiber));
-      }
+      // Single reusable monotonic deadline fiber avoids interrupting/forking a fiber on every WM drag pixel.
       boundsPersistFiber = runFork(
-        Effect.sleep(MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              boundsPersistFiber = undefined;
-              void persistCurrentBounds();
-            }),
-          ),
-        ),
+        Effect.gen(function* () {
+          while (true) {
+            const nowNanos = clock.monotonicTimeNanosUnsafe();
+            const remainingNanos = boundsPersistDueAtNanos - nowNanos;
+            if (remainingNanos > 0n) {
+              const remainingMs = Number((remainingNanos + 999_999n) / 1_000_000n);
+              yield* Effect.sleep(remainingMs);
+              continue;
+            }
+            break;
+          }
+          boundsPersistFiber = undefined;
+          void persistCurrentBounds();
+        }),
       );
     };
     const clearBoundsPersist = () => {

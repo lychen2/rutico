@@ -46,7 +46,7 @@ import { toolCallDiff } from "../lib/toolCallDiff";
 import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
 import { revisionedQuery } from "~/state/revisionedQuery";
 import { cn } from "~/lib/utils";
-import { getSpringWaapiTiming, prefersReducedMotion } from "~/lib/motion/springs";
+import { prefersReducedMotion } from "~/lib/motion/springs";
 import {
   type DiffPanelSelection,
   resolveToolCallDiffTarget,
@@ -292,17 +292,11 @@ export default function DiffPanel({
     const node = diffViewportRef.current;
     if (!node || typeof node.animate !== "function" || prefersReducedMotion()) return;
     layoutTransitionAnimRef.current?.cancel();
-    const timing = getSpringWaapiTiming("snappy");
-    layoutTransitionAnimRef.current = node.animate(
-      [
-        { opacity: 0.72, transform: "scale(0.994)" },
-        { opacity: 1, transform: "scale(1)" },
-      ],
-      {
-        duration: Math.min(180, timing.duration),
-        easing: timing.easing,
-      },
-    );
+    // Keep code at 1:1 full scale while acknowledging the stacked <-> split swap with a brief crisp opacity settle.
+    layoutTransitionAnimRef.current = node.animate([{ opacity: 0.92 }, { opacity: 1 }], {
+      duration: 130,
+      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+    });
   };
   // The open commit menu keeps the list it opened with, so rows do not move under the pointer.
   const [openCommitMenu, setOpenCommitMenu] = useState<ReviewBranchCommitsResult | null>(null);

@@ -73,7 +73,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { useSelectedThreadDetailState } from "../../state/use-thread-detail";
+import {
+  useQuietThreadStructure,
+  useSelectedThreadDetailStatus,
+  type ThreadDetailStatusSummary,
+} from "../../state/use-thread-detail";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
 import {
@@ -100,10 +104,7 @@ import { useThreadComposerState } from "../../state/use-thread-composer-state";
 import { resolveMergeBackTargetThreadId } from "@t3tools/client-runtime/state/thread-relationships";
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
 import { threadEnvironment } from "../../state/threads";
-import {
-  EMPTY_ENVIRONMENT_THREAD_STATE,
-  threadErrorText,
-} from "@t3tools/client-runtime/state/threads";
+import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { useProjects } from "../../state/entities";
 import {
   projectThreadContentPresentation,
@@ -280,8 +281,8 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     selectedThread === null
       ? null
       : scopedThreadKey(selectedThread.environmentId, selectedThread.id);
-  const selectedThreadDetailState = useSelectedThreadDetailState();
-  const detailError = selectedThreadDetailState.error;
+  const selectedThreadDetailStatus = useSelectedThreadDetailStatus();
+  const detailError = selectedThreadDetailStatus.error;
   const [errorBeforeConnected, setErrorBeforeConnected] = useState(() =>
     routeConnectionState === "connected" ? Option.none<string>() : detailError,
   );
@@ -309,7 +310,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     // ThreadRouteContent draws its own inspector header so it can show the sync status.
     return (
       <InspectorHeaderShownContext value={props.inspectorPresentation !== undefined}>
-        <ThreadRouteContent {...props} selectedThreadDetailState={selectedThreadDetailState} />
+        <ThreadRouteContent {...props} selectedThreadDetailStatus={selectedThreadDetailStatus} />
       </InspectorHeaderShownContext>
     );
   }
@@ -317,13 +318,11 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   const stillHydrating = threadRouteIsHydrating({
     isLoadingConnections: !connectionsReady,
     environmentRegistered: routeEnvironmentRuntime !== null,
-    localCacheRead:
-      routeEnvironmentShellState.cacheRead &&
-      selectedThreadDetailState !== EMPTY_ENVIRONMENT_THREAD_STATE,
+    localCacheRead: routeEnvironmentShellState.cacheRead && selectedThreadDetailStatus.cacheRead,
     connectionState: routeConnectionState,
     shellStatus: routeEnvironmentShellState.status,
     shellHasError: routeEnvironmentShellState.hasError,
-    detailStatus: selectedThreadDetailState.status,
+    detailStatus: selectedThreadDetailStatus.status,
     detailHasError: threadDetailErrorIsCurrent({
       connectionState: routeConnectionState,
       error: detailError,
@@ -340,7 +339,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     !props.inspectorPresentation &&
     threadRouteOpensDraft({
       connectionState: routeConnectionState,
-      detailStatus: selectedThreadDetailState.status,
+      detailStatus: selectedThreadDetailStatus.status,
     })
   ) {
     return <UnavailableThreadDraftRedirect environmentId={environmentId} />;
@@ -364,7 +363,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
 
 function ThreadRouteContent(
   props: ThreadRouteScreenProps & {
-    readonly selectedThreadDetailState: ReturnType<typeof useSelectedThreadDetailState>;
+    readonly selectedThreadDetailStatus: ThreadDetailStatusSummary;
   },
 ) {
   const gt = useGT();
@@ -392,8 +391,8 @@ function ThreadRouteContent(
     selectedThread?.environmentId ?? null,
     AuthTerminalOperateScope,
   );
-  const selectedThreadDetailState = props.selectedThreadDetailState;
-  const selectedThreadDetail = Option.getOrNull(selectedThreadDetailState.data);
+  const selectedThreadDetailStatus = props.selectedThreadDetailStatus;
+  const selectedThreadDetail = useQuietThreadStructure(selectedThreadDetailRef)?.projection ?? null;
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const startSideChat = useStartSideChat();
   const composer = useThreadComposerState({ startSideChat });
@@ -440,7 +439,7 @@ function ThreadRouteContent(
     reportFailure: false,
   });
   const historyControls = (() => {
-    const history = selectedThreadDetailState.history;
+    const history = selectedThreadDetailStatus.history;
     if (!selectedThread) {
       return undefined;
     }
@@ -1007,9 +1006,9 @@ function ThreadRouteContent(
     creationState !== null
       ? THREAD_CONTENT_READY
       : projectThreadContentPresentation({
-          hasDetail: selectedThreadDetail !== null,
-          detailError: Option.getOrNull(selectedThreadDetailState.error),
-          detailDeleted: selectedThreadDetailState.status === "deleted",
+          hasDetail: selectedThreadDetailStatus.hasData,
+          detailError: Option.getOrNull(selectedThreadDetailStatus.error),
+          detailDeleted: selectedThreadDetailStatus.status === "deleted",
           connectionState: routeConnectionState,
           resolve: m,
         });
@@ -1033,9 +1032,9 @@ function ThreadRouteContent(
   const threadSyncLabel =
     creationState === null
       ? threadSyncStatusLabel(
-          selectedThreadDetailState.status,
+          selectedThreadDetailStatus.status,
           contentPresentation.kind,
-          Option.isSome(selectedThreadDetailState.error),
+          Option.isSome(selectedThreadDetailStatus.error),
           m,
         )
       : null;

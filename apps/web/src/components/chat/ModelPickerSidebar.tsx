@@ -1,11 +1,13 @@
 import { Toolbar } from "@base-ui/react/toolbar";
 import { type ProviderInstanceId } from "@t3tools/contracts";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { msg, T, useMessages } from "gt-react";
-import { StarIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, StarIcon } from "lucide-react";
+import { Button } from "../ui/button";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useSharedIndicator } from "~/lib/motion/useSharedIndicator";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "../../i18n/messages";
 import {
@@ -68,9 +70,11 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   const { horizontal } = props;
   const rowClassName = horizontal ? HORIZONTAL_PROVIDER_ROW_CLASS_NAME : PROVIDER_ROW_CLASS_NAME;
   const tooltipSide = horizontal ? "top" : PICKER_TOOLTIP_SIDE;
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
   const providerIndicatorRef = useRef<HTMLSpanElement | null>(null);
+  const [scrollPosition, setScrollPosition] = useState<"fit" | "start" | "middle" | "end">("fit");
 
   useSharedIndicator({
     containerRef: railRef,
@@ -81,6 +85,39 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     maxSquash: 0.14,
     axis: horizontal ? "x" : "y",
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- matches horizontal tab paging controls to measured widths and native scroll position
+  useLayoutEffect(() => {
+    if (!horizontal) {
+      setScrollPosition("fit");
+      return;
+    }
+    const row = rowRef.current;
+    const strip = stripRef.current;
+    const rail = railRef.current;
+    if (!row || !strip || !rail) return;
+
+    const measure = () => {
+      // Compare with the whole row so the paging buttons never cause their own overflow.
+      if (rail.scrollWidth <= row.clientWidth) setScrollPosition("fit");
+      else if (strip.scrollLeft <= 1) setScrollPosition("start");
+      else if (strip.scrollWidth - strip.clientWidth - strip.scrollLeft <= 1)
+        setScrollPosition("end");
+      else setScrollPosition("middle");
+    };
+
+    const stopObserving = observeResize([row, strip, rail], measure);
+    strip.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => {
+      stopObserving();
+      strip.removeEventListener("scroll", measure);
+    };
+  }, [horizontal, props.instanceEntries.length, showFavorites]);
+
+  const pageTabs = (direction: number) => {
+    const strip = stripRef.current;
+    if (strip) strip.scrollBy({ left: direction * strip.clientWidth });
+  };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the newly selected provider button into view without resetting manual scroll on other renders
   useLayoutEffect(() => {
     const strip = stripRef.current;
@@ -102,9 +139,10 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
 
   return (
     <Toolbar.Root
+      ref={rowRef}
       className={cn(
         "shrink-0 overflow-hidden bg-muted/30",
-        horizontal ? "w-full border-b border-border/70" : "w-11 sm:w-36",
+        horizontal ? "flex w-full items-center border-b border-border/70" : "w-11 sm:w-36",
       )}
       data-model-picker-sidebar="true"
       aria-label={m(msg("Providers"))}
@@ -112,8 +150,9 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
       onKeyDownCapture={(event) => {
         if (!horizontal || (event.key !== "Home" && event.key !== "End")) return;
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        const buttons =
-          event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>(
+          "[data-model-picker-provider] button:not(:disabled)",
+        );
         const button = event.key === "Home" ? buttons[0] : buttons[buttons.length - 1];
         if (!button) return;
         event.preventDefault();
@@ -130,9 +169,10 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
       <div
         className={
           horizontal
-            ? "overflow-x-auto overscroll-x-contain [scrollbar-width:thin]"
+            ? "min-w-0 flex-1 overflow-x-auto overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             : "h-full overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         }
+        data-model-picker-tab-viewport={horizontal ? "true" : undefined}
         ref={stripRef}
         onFocus={(event) => {
           if (horizontal && event.target instanceof HTMLButtonElement) {
@@ -284,6 +324,30 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
           })}
         </div>
       </div>
+      {horizontal && scrollPosition !== "fit" ? (
+        <div className="flex shrink-0 items-center gap-0.5 border-s border-border/70 px-1">
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={m(msg("Scroll tabs left"))}
+            disabled={scrollPosition === "start"}
+            onClick={() => pageTabs(-1)}
+          >
+            <ChevronLeftIcon className="size-3.5" aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={m(msg("Scroll tabs right"))}
+            disabled={scrollPosition === "end"}
+            onClick={() => pageTabs(1)}
+          >
+            <ChevronRightIcon className="size-3.5" aria-hidden />
+          </Button>
+        </div>
+      ) : null}
     </Toolbar.Root>
   );
 });

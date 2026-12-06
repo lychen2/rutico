@@ -20,6 +20,7 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
   readonly cursor: string;
   readonly throughEntryId?: string | undefined;
   readonly view?: "conversation" | "activity" | "work" | undefined;
+  readonly compactSnapshot?: boolean | undefined;
   readonly signer: Option.Option<ManagedRelay.ManagedRelayDpopSigner["Service"]>;
   readonly remoteAuthorization?: Option.Option<RemoteEnvironmentAuthorization["Service"]>;
   readonly timeoutMs?: number;
@@ -30,6 +31,9 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
       cursor: input.cursor,
       compactIds: "1",
       ...(input.throughEntryId === undefined ? { deferWork: "1" } : {}),
+      ...(input.compactSnapshot === true && input.throughEntryId === undefined
+        ? { compactSnapshot: "1" }
+        : {}),
       ...(input.view === undefined ? {} : { view: input.view }),
       ...(input.throughEntryId === undefined ? {} : { throughEntryId: input.throughEntryId }),
     },

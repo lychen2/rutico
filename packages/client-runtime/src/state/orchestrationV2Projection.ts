@@ -19,9 +19,28 @@ import {
   isOrchestrationV2TurnItemVisible,
 } from "@t3tools/shared/orchestrationV2Timeline";
 
+export interface ProjectionBatchDraftContext {
+  readonly clonedArrays: WeakSet<ReadonlyArray<unknown>>;
+  readonly originalArrayOf: WeakMap<ReadonlyArray<unknown>, ReadonlyArray<unknown>>;
+  readonly replacedIndexOf: WeakMap<ReadonlyArray<unknown>, number | "multi">;
+}
+
+/**
+ * Batch-local copy-on-write tracker so a single RPC burst clones each touched
+ * history array at most once while preserving exact single-index replacement hints.
+ */
+export function createProjectionBatchDraftContext(): ProjectionBatchDraftContext {
+  return {
+    clonedArrays: new WeakSet(),
+    originalArrayOf: new WeakMap(),
+    replacedIndexOf: new WeakMap(),
+  };
+}
+
 export type ApplyOrchestrationV2ProjectionEventOptions = {
   readonly partialTimeline?: boolean;
   readonly latestLocalTurnOrdinal?: number | null;
+  readonly batchDrafts?: ProjectionBatchDraftContext;
 };
 
 // Only this exact pair differs at one index. Both keys are weak so hints
@@ -42,7 +61,21 @@ function replaceProjectionArrayItem<T>(
   items: ReadonlyArray<T>,
   index: number,
   item: T,
+  batchDrafts?: ProjectionBatchDraftContext,
 ): ReadonlyArray<T> {
+  if (batchDrafts?.clonedArrays.has(items)) {
+    // Already cloned inside this unpublished batch: mutate in place to avoid O(B*N) copies.
+    (items as T[])[index] = item;
+    const prevIndex = batchDrafts.replacedIndexOf.get(items);
+    if (prevIndex !== index) {
+      batchDrafts.replacedIndexOf.set(items, "multi");
+      const original = batchDrafts.originalArrayOf.get(items);
+      if (original !== undefined) {
+        arrayReplacements.get(original)?.delete(items);
+      }
+    }
+    return items;
+  }
   const next = items.slice();
   next[index] = item;
   let replacements = arrayReplacements.get(items);
@@ -51,6 +84,11 @@ function replaceProjectionArrayItem<T>(
     arrayReplacements.set(items, replacements);
   }
   replacements.set(next, index);
+  if (batchDrafts !== undefined) {
+    batchDrafts.clonedArrays.add(next);
+    batchDrafts.originalArrayOf.set(next, items);
+    batchDrafts.replacedIndexOf.set(next, index);
+  }
   return next;
 }
 
@@ -199,6 +237,7 @@ function upsertVisibleTurnItem(
   item: OrchestrationV2TurnItem,
   partialTimeline: boolean,
   latestLocalTurnOrdinal: number | null | undefined,
+  batchDrafts?: ProjectionBatchDraftContext,
 ): OrchestrationV2ThreadProjection["visibleTurnItems"] {
   const rows = projection.visibleTurnItems;
   // Streamed updates land on the newest rows. Item ids are unique, so the
@@ -220,7 +259,12 @@ function upsertVisibleTurnItem(
   ) {
     if (previous.item === item) return rows;
     if (previous.item.ordinal === item.ordinal) {
-      return replaceProjectionArrayItem(rows, index, { ...next, position: previous.position });
+      return replaceProjectionArrayItem(
+        rows,
+        index,
+        { ...next, position: previous.position },
+        batchDrafts,
+      );
     }
   }
   if (
@@ -436,8 +480,8 @@ export function applyOrchestrationV2ProjectionEvent(
       while (itemIndex >= 0 && projection.turnItems[itemIndex]!.id !== payload.id) {
         itemIndex -= 1;
       }
-      const deferredWork =
-        itemIndex === -1 ? undefined : projection.turnItems[itemIndex]?.deferredWork;
+      const previous = itemIndex === -1 ? undefined : projection.turnItems[itemIndex];
+      const deferredWork = previous?.deferredWork;
       if (deferredWork !== undefined) payload = { ...payload, deferredWork };
       if (
         partialTimeline &&
@@ -449,11 +493,15 @@ export function applyOrchestrationV2ProjectionEvent(
       const turnItems =
         itemIndex === -1
           ? [...projection.turnItems, payload]
-          : replaceProjectionArrayItem(projection.turnItems, itemIndex, payload);
+          : replaceProjectionArrayItem(
+              projection.turnItems,
+              itemIndex,
+              payload,
+              options?.batchDrafts,
+            );
       const next = { ...base, turnItems };
       // Only interrupt requests can change another item's visibility. Streaming
       // text/tool updates must not recheck every row against every run.
-      const previous = itemIndex === -1 ? undefined : projection.turnItems[itemIndex];
       const visible =
         payload.type === "run_interrupt_request" || previous?.type === "run_interrupt_request"
           ? { ...next, visibleTurnItems: activeVisibleTurnItems(next) }
@@ -461,7 +509,13 @@ export function applyOrchestrationV2ProjectionEvent(
       return {
         ...next,
         visibleTurnItems: shouldShowLocalTurnItem(next, payload)
-          ? upsertVisibleTurnItem(visible, payload, partialTimeline, latestLocalTurnOrdinal)
+          ? upsertVisibleTurnItem(
+              visible,
+              payload,
+              partialTimeline,
+              latestLocalTurnOrdinal,
+              options?.batchDrafts,
+            )
           : removeVisibleItem(visible.visibleTurnItems, payload.id),
       };
     }

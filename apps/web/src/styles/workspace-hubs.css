@@ -408,6 +408,27 @@
   }
 }
 
+@keyframes settings-scope-refresh {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="settings-scope-stage"] {
+    animation: settings-scope-refresh 130ms ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="settings-scope-stage"] {
+    animation: none;
+  }
+}
+
 @keyframes settings-breadcrumb-enter {
   from {
     opacity: 0;

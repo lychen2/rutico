@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from "react";
 
+import { observeResize } from "~/lib/observeResize";
 import { REDUCED_MOTION_QUERY } from "./springs";
 
 const FINE_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
@@ -25,6 +26,11 @@ export function useSpecularPointer(ref: RefObject<HTMLElement | null>): void {
     let pendingX = 0;
     let pendingY = 0;
     let active = false;
+    let cachedRect: DOMRect | null = null;
+
+    const invalidateRect = () => {
+      cachedRect = null;
+    };
 
     const flush = () => {
       rafId = null;
@@ -35,6 +41,7 @@ export function useSpecularPointer(ref: RefObject<HTMLElement | null>): void {
 
     const clear = () => {
       active = false;
+      cachedRect = null;
       if (rafId !== null) {
         win.cancelAnimationFrame(rafId);
         rafId = null;
@@ -42,12 +49,17 @@ export function useSpecularPointer(ref: RefObject<HTMLElement | null>): void {
       element.removeAttribute("data-specular-active");
     };
 
+    const onPointerEnter = () => {
+      if (!finePointer.matches || reducedMotion.matches) return;
+      cachedRect = element.getBoundingClientRect();
+    };
+
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === "touch" || !finePointer.matches || reducedMotion.matches) {
         if (active) clear();
         return;
       }
-      const rect = element.getBoundingClientRect();
+      const rect = (cachedRect ??= element.getBoundingClientRect());
       pendingX = event.clientX - rect.left;
       pendingY = event.clientY - rect.top;
       if (!active) {
@@ -63,15 +75,24 @@ export function useSpecularPointer(ref: RefObject<HTMLElement | null>): void {
       if (!finePointer.matches || reducedMotion.matches) clear();
     };
 
+    const stopObservingResize = observeResize(element, invalidateRect);
+
+    element.addEventListener("pointerenter", onPointerEnter, { passive: true });
     element.addEventListener("pointermove", onPointerMove, { passive: true });
     element.addEventListener("pointerleave", clear, { passive: true });
+    win.addEventListener("resize", invalidateRect, { passive: true });
+    win.addEventListener("scroll", invalidateRect, { capture: true, passive: true });
     finePointer.addEventListener("change", onMediaChange);
     reducedMotion.addEventListener("change", onMediaChange);
 
     return () => {
       clear();
+      stopObservingResize();
+      element.removeEventListener("pointerenter", onPointerEnter);
       element.removeEventListener("pointermove", onPointerMove);
       element.removeEventListener("pointerleave", clear);
+      win.removeEventListener("resize", invalidateRect);
+      win.removeEventListener("scroll", invalidateRect, true);
       finePointer.removeEventListener("change", onMediaChange);
       reducedMotion.removeEventListener("change", onMediaChange);
     };

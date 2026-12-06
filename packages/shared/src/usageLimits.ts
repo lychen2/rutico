@@ -5,6 +5,7 @@ import {
   type ProjectId,
   resolveProjectProviderInstanceEnabled,
   type UsageLimitsReport,
+  type ProviderDriverKind,
   type ProviderInstanceId,
   type ProviderConsumeResetCreditInput,
   type ServerProviderSlashCommand,
@@ -1255,11 +1256,194 @@ export function needsAutomaticUsageLimitsRefresh(
   });
 }
 
+export interface QuotaAccount {
+  readonly id: string;
+  readonly driver: ProviderDriverKind;
+  readonly label: string;
+  readonly alias: string;
+  readonly limits: ServerProviderUsageLimits | undefined;
+  readonly connected: boolean;
+  readonly failed: boolean;
+  /** What to call this login: its instance name when the driver has several, else the driver. */
+  readonly title: string;
+  /** The instance name, empty when it only repeats the driver or is an e-mail. */
+  readonly name: string;
+  readonly instances: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly instanceId: ProviderInstanceId;
+  }>;
+}
+
+type QuotaAccountPresentations = ReadonlyMap<
+  EnvironmentId,
+  LimitPresentations extends ReadonlyMap<EnvironmentId, infer P>
+    ? P & { readonly connection: { readonly phase: string } }
+    : never
+>;
+
+const QUOTA_ACCOUNT_LABELS: Readonly<Record<string, string>> = {
+  codex: "Codex",
+  claudeAgent: "Claude",
+  antigravity: "Antigravity",
+  cursor: "Cursor",
+  grok: "Grok",
+  opencode: "OpenCode",
+};
+
+function quotaInstanceName(displayName: string | null | undefined, driverLabel: string): string {
+  const name = displayName?.trim() ?? "";
+  return name.includes("@") || name.toLowerCase() === driverLabel.toLowerCase() ? "" : name;
+}
+
+function quotaPreferenceId(value: string): string {
+  let hash = 14695981039346656037n;
+  for (let i = 0; i < value.length; i++) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(value.charCodeAt(i))) * 1099511628211n);
+  }
+  return hash.toString(36);
+}
+
+export function quotaAccounts(presentations: QuotaAccountPresentations): readonly QuotaAccount[] {
+  // Failed probes can retain usable cached windows. Unsupported accounts cannot.
+  const cached = new Map(
+    [...presentations].map(([id, p]) => [
+      id,
+      {
+        ...p,
+        serverConfig: p.serverConfig && {
+          ...p.serverConfig,
+          providers: p.serverConfig.providers.map((provider) =>
+            provider.usageLimits?.unavailable?.reason === "probeFailed" &&
+            provider.usageLimits.windows.length
+              ? { ...provider, usageLimits: { ...provider.usageLimits, unavailable: undefined } }
+              : provider,
+          ),
+          usageLimitSources: p.serverConfig.usageLimitSources?.map((source) => ({
+            ...source,
+            accounts: source.accounts.map((account) =>
+              account.usageLimits.unavailable?.reason === "probeFailed" &&
+              account.usageLimits.windows.length
+                ? { ...account, usageLimits: { ...account.usageLimits, unavailable: undefined } }
+                : account,
+            ),
+          })),
+        },
+      },
+    ]),
+  );
+  const known = collectLimitAccounts(cached);
+  const nativeLogins = [...presentations].flatMap(([id, p]) =>
+    (p.serverConfig?.providers ?? []).map((provider) => ({
+      key: `${id}:${provider.instanceId}`,
+      provider,
+    })),
+  );
+  const accounts: QuotaAccount[] = known.map((account) => {
+    const related = [...presentations].filter(
+      ([id, p]) =>
+        account.environments.some((e) => e.environmentId === id) ||
+        p.serverConfig?.usageLimitSources?.some(
+          (source) =>
+            account.key.startsWith(`${id}:${source.id}:`) ||
+            (!!source.endpoint && account.key.startsWith(`${source.endpoint}:`)),
+        ),
+    );
+    const failed = related.some(
+      ([id, p]) =>
+        p.serverConfig?.providers.some(
+          (provider) =>
+            provider.driver === account.driver &&
+            ((provider.usageLimits?.credentialFingerprint ===
+              account.limits.credentialFingerprint &&
+              !!account.limits.credentialFingerprint) ||
+              (provider.auth.email === account.email && !!account.email) ||
+              (account.redeem &&
+                "instanceId" in account.redeem.input &&
+                provider.instanceId === account.redeem.input.instanceId)) &&
+            provider.usageLimits?.unavailable?.reason === "probeFailed",
+        ) ||
+        p.serverConfig?.usageLimitSources?.some(
+          (source) =>
+            (account.key.startsWith(`${id}:${source.id}:`) ||
+              (!!source.endpoint && account.key.startsWith(`${source.endpoint}:`))) &&
+            (!!source.error ||
+              source.accounts.some((a) => a.usageLimits.unavailable?.reason === "probeFailed")),
+        ),
+    );
+    const alias =
+      account.displayName && !account.displayName.includes("@")
+        ? account.displayName
+        : (account.plan ?? "");
+    const label = QUOTA_ACCOUNT_LABELS[account.driver] ?? String(account.driver);
+    return {
+      id: quotaPreferenceId(account.key),
+      driver: account.driver,
+      label,
+      alias,
+      limits: account.limits,
+      connected: related.some(([, p]) => p.connection.phase === "connected"),
+      failed,
+      title: label,
+      name: quotaInstanceName(account.displayName, label),
+      instances: account.instances ?? [],
+    };
+  });
+  for (const [environmentId, p] of presentations) {
+    for (const provider of p.serverConfig?.providers ?? []) {
+      if (!provider.enabled || !provider.installed) continue;
+      const exists = known.some(
+        (a) =>
+          a.driver === provider.driver &&
+          ((a.redeem &&
+            "instanceId" in a.redeem.input &&
+            a.redeem.input.instanceId === provider.instanceId &&
+            a.redeem.environmentId === environmentId) ||
+            (a.environments.some((e) => e.environmentId === environmentId) &&
+              provider.auth.email &&
+              a.email === provider.auth.email &&
+              nativeLogins.find((login) => login.key === a.key)?.provider.auth.workspaceId ===
+                provider.auth.workspaceId)),
+      );
+      if (exists) continue;
+      const alias =
+        provider.displayName && !provider.displayName.includes("@")
+          ? provider.displayName
+          : (provider.auth.label ?? "");
+      const label = QUOTA_ACCOUNT_LABELS[provider.driver] ?? (alias || String(provider.driver));
+      accounts.push({
+        id: quotaPreferenceId(`${environmentId}:${provider.instanceId}`),
+        driver: provider.driver,
+        label,
+        alias,
+        limits: provider.usageLimits,
+        connected: p.connection.phase === "connected",
+        failed: provider.usageLimits?.unavailable?.reason === "probeFailed",
+        title: label,
+        name: quotaInstanceName(provider.displayName, label),
+        instances: [{ environmentId, instanceId: provider.instanceId }],
+      });
+    }
+  }
+  const siblings = new Map<string, number>();
+  for (const a of accounts) siblings.set(a.driver, (siblings.get(a.driver) ?? 0) + 1);
+  const counts = new Map<string, number>();
+  return accounts.map((a) => {
+    const index = (counts.get(a.driver) ?? 0) + 1;
+    counts.set(a.driver, index);
+    return {
+      ...a,
+      alias: `${index}${a.alias ? ` · ${a.alias}` : ""}`,
+      title: (siblings.get(a.driver) ?? 0) > 1 ? a.name || `${a.label} ${index}` : a.label,
+    };
+  });
+}
+
 export function quotaReadingStale(
   limits: ServerProviderUsageLimits | undefined,
   now: number,
   connected = true,
   failed = false,
+  maxAgeMs = USAGE_LIMITS_STALE_AFTER_MS,
 ) {
   const checked = Date.parse(limits?.checkedAt ?? "");
   return (
@@ -1267,6 +1451,6 @@ export function quotaReadingStale(
     failed ||
     limits?.unavailable?.reason === "probeFailed" ||
     !Number.isFinite(checked) ||
-    now - checked > USAGE_LIMITS_STALE_AFTER_MS
+    now - checked > maxAgeMs
   );
 }

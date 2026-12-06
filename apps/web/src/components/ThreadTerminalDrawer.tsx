@@ -2089,6 +2089,7 @@ export default function ThreadTerminalDrawer({
     startY: number;
     startHeight: number;
     height: number;
+    interruptedSnap: boolean;
     shouldCollapse: boolean;
     snappedDetent: TerminalDrawerDetentKind | null;
     cellWidth: number;
@@ -2365,18 +2366,30 @@ export default function ThreadTerminalDrawer({
     const cellHeight = Number(sampleMount?.dataset.terminalCellHeight) || 17;
     const cellPadding = Number(sampleMount?.dataset.terminalCellPadding) || 4;
     const paneWidth = sampleMount?.clientWidth || drawer?.clientWidth || 640;
+    const wasSnapping = drawer?.hasAttribute("data-drawer-snapping") === true;
+    const liveRenderedHeight =
+      wasSnapping && drawer ? Math.round(drawer.getBoundingClientRect().height) : drawerHeight;
+    const effectiveStartHeight =
+      liveRenderedHeight > 0
+        ? clampDrawerHeight(liveRenderedHeight, maxDrawerHeight)
+        : drawerHeight;
     if (snapSettleTimerRef.current !== null) {
       window.clearTimeout(snapSettleTimerRef.current);
       snapSettleTimerRef.current = null;
     }
     drawer?.removeAttribute("data-drawer-snapping");
+    if (wasSnapping && drawer) {
+      // Lock the live visual height immediately so grabbing mid-snap never jumps away from the cursor.
+      drawer.style.height = `${effectiveStartHeight}px`;
+    }
     drawer?.setAttribute("data-terminal-resizing", "true");
     setIsResizing(true);
     const state = {
       pointerId: event.pointerId,
       startY: event.clientY,
-      startHeight: drawerHeight,
-      height: drawerHeight,
+      startHeight: effectiveStartHeight,
+      height: effectiveStartHeight,
+      interruptedSnap: wasSnapping,
       shouldCollapse: false,
       snappedDetent: null as TerminalDrawerDetentKind | null,
       cellWidth,
@@ -2441,8 +2454,14 @@ export default function ThreadTerminalDrawer({
     }
     window.dispatchEvent(new Event("t3-terminal-resize-settled"));
     // A drag that ends where it started keeps the stored preference, which may
-    // be taller than the capped height the drag started from.
-    if (resizeState.height === resizeState.startHeight || resizeState.height === height) return;
+    // be taller than the capped height the drag started from — unless it interrupted
+    // an in-flight snap, in which case we must commit the frozen height to the store.
+    if (
+      (!resizeState.interruptedSnap && resizeState.height === resizeState.startHeight) ||
+      resizeState.height === height
+    ) {
+      return;
+    }
     onHeightChange(resizeState.height);
   };
 

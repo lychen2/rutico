@@ -18,7 +18,11 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
+import {
+  applyOrchestrationV2ProjectionEvent,
+  createProjectionBatchDraftContext,
+  getProjectionArrayReplacementIndex,
+} from "./orchestrationV2Projection.ts";
 
 const now = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
 const threadId = ThreadId.make("thread-reducer");
@@ -898,4 +902,76 @@ describe("provider-thread.updated", () => {
       ProviderThreadId.make("provider-thread-foreign"),
     ]);
   });
+});
+
+it("matches sequential application when batch CoW replaces an interrupt request after another item update", () => {
+  const assistant = {
+    ...commandItem("item-assistant", "initial", 1),
+    type: "assistant_message",
+    messageId: MessageId.make("msg-1"),
+    text: "hello",
+    streaming: true,
+  } as unknown as OrchestrationV2TurnItem;
+  const interruptRequest = {
+    ...commandItem("item-interrupt-req", "", 2),
+    type: "run_interrupt_request",
+    reason: "user",
+  } as unknown as OrchestrationV2TurnItem;
+  const interruptResult = {
+    ...commandItem("item-interrupt-res", "", 3),
+    type: "run_interrupt_result",
+    outcome: "interrupted",
+  } as unknown as OrchestrationV2TurnItem;
+  const initialTurnItems = [assistant, interruptRequest, interruptResult];
+  const initialVisible = initialTurnItems.map((item, position) => ({
+    item,
+    position,
+    visibility: "local" as const,
+    sourceThreadId: threadId,
+    sourceItemId: item.id,
+  }));
+  const projection: OrchestrationV2ThreadProjection = {
+    ...emptyProjection,
+    runs: [run],
+    turnItems: initialTurnItems,
+    visibleTurnItems: initialVisible,
+  };
+  const eventA = {
+    id: "evt-a",
+    type: "turn-item.updated",
+    threadId,
+    occurredAt: now,
+    payload: { ...assistant, text: "hello world" },
+  } as unknown as OrchestrationV2DomainEvent;
+  const eventB = {
+    id: "evt-b",
+    type: "turn-item.updated",
+    threadId,
+    occurredAt: now,
+    payload: {
+      ...commandItem("item-interrupt-req", "replaced", 2),
+      type: "assistant_message",
+      messageId: MessageId.make("msg-2"),
+      text: "converted",
+      streaming: false,
+    },
+  } as unknown as OrchestrationV2DomainEvent;
+
+  const sequential = applyOrchestrationV2ProjectionEvent(
+    applyOrchestrationV2ProjectionEvent(projection, eventA),
+    eventB,
+  );
+  const batchDrafts = createProjectionBatchDraftContext();
+  const batched = applyOrchestrationV2ProjectionEvent(
+    applyOrchestrationV2ProjectionEvent(projection, eventA, { batchDrafts }),
+    eventB,
+    { batchDrafts },
+  );
+
+  expect(batched?.visibleTurnItems).toEqual(sequential?.visibleTurnItems);
+  expect(batched?.turnItems).toEqual(sequential?.turnItems);
+  // Original published arrays remain untouched and multi-index batch mutations drop the single-index hint.
+  expect(initialTurnItems[0]).toBe(assistant);
+  expect(initialTurnItems[1]).toBe(interruptRequest);
+  expect(getProjectionArrayReplacementIndex(initialTurnItems, batched!.turnItems)).toBeUndefined();
 });

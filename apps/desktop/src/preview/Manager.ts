@@ -351,6 +351,59 @@ const fingerprintCapturedFrame = (image: Electron.NativeImage, size: Electron.Si
   return `${size.width}x${size.height}:${NodeZlib.crc32(bitmap)}`;
 };
 
+/**
+ * Downscales a full-resolution captured preview image to the PiP window's target
+ * pixel dimensions before bitmap fingerprinting and JPEG encoding so 4K/HiDPI guests
+ * avoid hashing and compressing 30+ MiB full-size frames in the main process.
+ */
+const downscaleCapturedFrameForPip = (
+  image: Electron.NativeImage,
+  size: Electron.Size,
+  pictureInPictureWindow: Electron.BrowserWindow,
+): { readonly image: Electron.NativeImage; readonly size: Electron.Size } => {
+  if (typeof image.resize !== "function") {
+    return { image, size };
+  }
+  try {
+    const contentSize = pictureInPictureWindow.getContentSize();
+    const pipCssWidth = contentSize[0] ?? 0;
+    const pipCssHeight = contentSize[1] ?? 0;
+    if (pipCssWidth <= 0 || pipCssHeight <= 0) {
+      return { image, size };
+    }
+    const displayScale =
+      typeof pictureInPictureWindow.getBounds === "function" &&
+      typeof Electron.screen?.getDisplayMatching === "function"
+        ? Math.max(
+            1,
+            Math.min(
+              2,
+              Electron.screen.getDisplayMatching(pictureInPictureWindow.getBounds())?.scaleFactor ??
+                1,
+            ),
+          )
+        : 1;
+    const maxWidth = Math.max(160, Math.ceil(pipCssWidth * displayScale));
+    const maxHeight = Math.max(120, Math.ceil(pipCssHeight * displayScale));
+    if (size.width <= maxWidth && size.height <= maxHeight) {
+      return { image, size };
+    }
+    const downscale = Math.min(maxWidth / size.width, maxHeight / size.height);
+    const targetWidth = Math.max(1, Math.round(size.width * downscale));
+    const targetHeight = Math.max(1, Math.round(size.height * downscale));
+    return {
+      image: image.resize({
+        width: targetWidth,
+        height: targetHeight,
+        quality: "good",
+      }),
+      size: { width: targetWidth, height: targetHeight },
+    };
+  } catch {
+    return { image, size };
+  }
+};
+
 const findZoomStep = (current: number): number => {
   const index = ZOOM_LEVELS.findIndex(
     (level) => Math.abs(level - current) < ZOOM_EPSILON || level > current,
@@ -2905,8 +2958,17 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     }
     const frameSession = (yield* SynchronizedRef.get(frameCaptureSessionsRef)).get(tabId);
     if (frameSession?.scope !== captureSession.scope) return;
+    const pictureInPictureWindow = (yield* SynchronizedRef.get(pictureInPictureSessionsRef)).get(
+      tabId,
+    )?.window;
+    if (!pictureInPictureWindow || pictureInPictureWindow.isDestroyed()) return;
+    const { image: deliveryImage, size: deliverySize } = downscaleCapturedFrameForPip(
+      image,
+      size,
+      pictureInPictureWindow,
+    );
     // Fingerprint before encoding so unchanged frames skip JPEG, base64, and IPC; unreadable frames must still be sent.
-    const fingerprint = fingerprintCapturedFrame(image, size);
+    const fingerprint = fingerprintCapturedFrame(deliveryImage, deliverySize);
     const pictureInPicture =
       frameSession.consumers.has("picture-in-picture") &&
       (fingerprint === null || frameSession.lastPictureInPictureFingerprint !== fingerprint);
@@ -2917,23 +2979,19 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         tabId,
         webContentsId: wc.id,
       },
-      () => image.toJPEG(PICTURE_IN_PICTURE_JPEG_QUALITY),
+      () => deliveryImage.toJPEG(PICTURE_IN_PICTURE_JPEG_QUALITY),
     );
     const receivedAt = yield* currentIso;
     const frame: DesktopPreviewRecordingFrame = {
       tabId,
       data: encoded.toString("base64"),
-      width: size.width,
-      height: size.height,
+      width: deliverySize.width,
+      height: deliverySize.height,
       receivedAt,
     };
-    const pictureInPictureWindow = (yield* SynchronizedRef.get(pictureInPictureSessionsRef)).get(
-      tabId,
-    )?.window;
-    if (!pictureInPictureWindow || pictureInPictureWindow.isDestroyed()) return;
     yield* Effect.gen(function* () {
       const previousAspectRatio = (yield* Ref.get(pictureInPictureAspectRatiosRef)).get(tabId);
-      const aspectRatio = frame.width / frame.height;
+      const aspectRatio = size.width / size.height;
       if (
         previousAspectRatio === undefined ||
         Math.abs(previousAspectRatio - aspectRatio) > PICTURE_IN_PICTURE_ASPECT_RATIO_EPSILON

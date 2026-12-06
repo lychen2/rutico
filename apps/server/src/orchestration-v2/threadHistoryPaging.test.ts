@@ -13,6 +13,8 @@ import * as DateTime from "effect/DateTime";
 
 import {
   buildBoundedThreadProjection,
+  COMPACT_THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT,
+  COMPACT_THREAD_HISTORY_PAGE_POLICY,
   deferWorkHistoryRows,
   boundedTimelineEncodedBytes,
   computeLatestLocalTurnOrdinal,
@@ -20,6 +22,7 @@ import {
   encodeThreadHistoryCursor,
   projectedRowBoundedSnapshotEncodedBytes,
   projectedRowEncodedBytes,
+  resolveThreadHistoryProfile,
   selectHistoryPageFromCursor,
   selectDeferredWorkPage,
   selectRecentTimelineWindow,
@@ -179,6 +182,22 @@ function makeProjection(visibleTurnItems: OrchestrationV2ProjectedTurnItem[]) {
 }
 
 describe("threadHistoryPaging", () => {
+  it("folds completed work segments with 2+ items under the compact profile", () => {
+    const profile = resolveThreadHistoryProfile(true);
+    expect(profile.policy).toEqual(COMPACT_THREAD_HISTORY_PAGE_POLICY);
+    expect(profile.inlineWorkItemLimit).toBe(COMPACT_THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT);
+
+    const work = Array.from({ length: 5 }, (_, index) => {
+      const row = makeRow(index);
+      return { ...row, item: { ...row.item, runId: RUN, runStatus: "completed" } };
+    });
+    expect(deferWorkHistoryRows(work.slice(0, 1), profile.inlineWorkItemLimit)).toHaveLength(1);
+    const compactDeferred = deferWorkHistoryRows(work, profile.inlineWorkItemLimit);
+    expect(compactDeferred).toHaveLength(1);
+    expect(compactDeferred[0]?.item.deferredWork?.itemCount).toBe(5);
+    expect(decodeThreadHistoryCursor(compactDeferred[0]!.item.deferredWork!.cursor).p).toBe(5);
+  });
+
   it("defers completed work above 150 items and keeps conversation and persistent rows", () => {
     const work = Array.from({ length: 151 }, (_, index) => {
       const row = makeRow(index);

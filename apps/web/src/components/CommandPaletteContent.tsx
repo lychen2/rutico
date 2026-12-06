@@ -95,19 +95,57 @@ export function CommandPaletteContent({
   const heightAnimationRef = useRef<Animation | null>(null);
   const morphKey = `${viewTransitionKey ?? ""}:${heightBucket ?? ""}`;
 
+  const consumePreviousPanelHeightRef = useRef(consumePreviousPanelHeight);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps latest parent height handoff callback available to unmount cleanup without updating ref during render
+  useLayoutEffect(() => {
+    consumePreviousPanelHeightRef.current = consumePreviousPanelHeight;
+  }, [consumePreviousPanelHeight]);
+
+  // On true unmount (including keyed subview push/pop), record the live mid-flight visual
+  // height before cancelling so the incoming view starts from the exact height the user saw.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserves mid-flight rendered height across keyed view swaps before cancelling WAAPI animation
+  useLayoutEffect(() => {
+    return () => {
+      const animation = heightAnimationRef.current;
+      const panel = panelRef.current;
+      if (animation && animation.playState === "running" && panel) {
+        const liveHeight = Math.ceil(panel.getBoundingClientRect().height);
+        if (liveHeight > 0) {
+          consumePreviousPanelHeightRef.current?.(liveHeight);
+        }
+      }
+      animation?.cancel();
+      heightAnimationRef.current = null;
+    };
+  }, []);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- discrete WAAPI container height morph across view/result buckets without ResizeObserver loops
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!panel || panelSize === "fill" || lastMorphKeyRef.current === morphKey) return;
     lastMorphKeyRef.current = morphKey;
+
+    // Capture the live mid-flight visual height BEFORE cancelling any running animation so
+    // rapid bucket changes interrupt smoothly from the exact height the user sees.
+    const activeAnimation = heightAnimationRef.current;
+    const liveVisualHeight =
+      activeAnimation && activeAnimation.playState === "running"
+        ? Math.ceil(panel.getBoundingClientRect().height)
+        : null;
+    activeAnimation?.cancel();
+    heightAnimationRef.current = null;
+
     const nextHeight = Math.ceil(panel.offsetHeight);
-    const prevHeight = consumePreviousPanelHeight
+    const rememberedPrevHeight = consumePreviousPanelHeight
       ? consumePreviousPanelHeight(nextHeight)
       : (() => {
           const previous = localPreviousHeightRef.current;
           localPreviousHeightRef.current = nextHeight;
           return previous;
         })();
+    const prevHeight =
+      liveVisualHeight !== null && liveVisualHeight > 0 ? liveVisualHeight : rememberedPrevHeight;
 
     // 0ms open latency: skip container height morph on initial mount.
     if (prevHeight === null || nextHeight <= 0 || Math.abs(nextHeight - prevHeight) < 6) {
@@ -117,7 +155,6 @@ export function CommandPaletteContent({
       return;
     }
 
-    heightAnimationRef.current?.cancel();
     const timing = getSpringWaapiTiming("snappy");
     const animation = panel.animate(
       [
@@ -125,17 +162,20 @@ export function CommandPaletteContent({
         { height: `${nextHeight}px`, overflow: "clip" },
       ],
       {
-        duration: Math.min(260, timing.duration),
+        duration: Math.min(240, timing.duration),
         easing: timing.easing,
       },
     );
     heightAnimationRef.current = animation;
-    return () => {
-      animation.cancel();
-      if (heightAnimationRef.current === animation) {
-        heightAnimationRef.current = null;
-      }
-    };
+    animation.addEventListener(
+      "finish",
+      () => {
+        if (heightAnimationRef.current === animation) {
+          heightAnimationRef.current = null;
+        }
+      },
+      { once: true },
+    );
   }, [consumePreviousPanelHeight, morphKey, panelSize]);
 
   return (

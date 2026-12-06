@@ -53,13 +53,8 @@ export function AnimatedHeight({
     if (holdHeight) return;
     const element = contentRef.current;
     if (!element) return;
-    let firstFrameId: number | null = null;
-    let secondFrameId: number | null = null;
 
-    const updateHeight = () => {
-      // offsetHeight avoids distortion when an ancestor applies CSS scale (e.g. spatial modal recess).
-      const nextHeight = Math.ceil(element.offsetHeight || element.scrollHeight);
-      const prevHeight = previousHeightRef.current;
+    const commitHeight = (nextHeight: number) => {
       previousHeightRef.current = nextHeight;
       setHeightState((currentState) => {
         if (currentState.height === nextHeight) return currentState;
@@ -68,37 +63,25 @@ export function AnimatedHeight({
           isClipping: currentState.height !== null,
         };
       });
-      return { prevHeight, nextHeight };
-    };
-    const cancelPendingFrames = () => {
-      if (firstFrameId !== null) {
-        window.cancelAnimationFrame(firstFrameId);
-        firstFrameId = null;
-      }
-      if (secondFrameId !== null) {
-        window.cancelAnimationFrame(secondFrameId);
-        secondFrameId = null;
-      }
-    };
-    const updateHeightAfterPaint = () => {
-      cancelPendingFrames();
-      updateHeight();
-      firstFrameId = window.requestAnimationFrame(() => {
-        firstFrameId = null;
-        updateHeight();
-        secondFrameId = window.requestAnimationFrame(() => {
-          secondFrameId = null;
-          updateHeight();
-        });
-      });
     };
 
-    updateHeightAfterPaint();
-    const stopObserving = observeResize(element, updateHeightAfterPaint);
-    return () => {
-      stopObserving();
-      cancelPendingFrames();
+    const measureDomHeight = () => {
+      // offsetHeight avoids distortion when an ancestor applies CSS scale (e.g. spatial modal recess).
+      commitHeight(Math.ceil(element.offsetHeight || element.scrollHeight));
     };
+
+    const handleResize = (entries: readonly ResizeObserverEntry[]) => {
+      const entry = entries[entries.length - 1];
+      const borderBoxBlock = entry?.borderBoxSize?.[0]?.blockSize;
+      if (typeof borderBoxBlock === "number" && borderBoxBlock > 0) {
+        commitHeight(Math.ceil(borderBoxBlock));
+        return;
+      }
+      measureDomHeight();
+    };
+
+    measureDomHeight();
+    return observeResize(element, handleResize);
   }, [holdHeight]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives dynamic Family-Drawer content crossfade when contentKey transitions

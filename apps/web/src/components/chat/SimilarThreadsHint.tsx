@@ -6,6 +6,8 @@ import { HistoryIcon, XIcon } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { useGT } from "gt-react";
 
+import { KubaiIcon } from "../ui/kubai-icon";
+
 import {
   type ComposerThreadTarget,
   composerTargetKey,
@@ -108,12 +110,20 @@ export const SimilarThreadsHint = memo(function SimilarThreadsHint({
       data-similar-threads-hint
       role="region"
       aria-label={gt("Similar past threads")}
-      className="mx-auto mb-1.5 flex w-full max-w-3xl items-center justify-between gap-2 rounded-xl border border-dashed border-kawaii-lavender/45 bg-linear-to-r from-kawaii-lavender/12 via-kawaii-pink/10 to-transparent px-3 py-1.5 text-xs"
+      className="mx-auto mb-1.5 flex w-full max-w-3xl items-center justify-between gap-2 rounded-xl border border-dashed border-kawaii-lavender/45 bg-linear-to-r from-kawaii-lavender/12 via-kawaii-pink/10 to-transparent px-3 py-1.5 text-xs transition-[opacity,transform] duration-180 ease-(--spring-snappy) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none"
     >
       <div className="flex min-w-0 items-center gap-1.5">
-        <HistoryIcon className="size-3.5 shrink-0 text-kawaii-pink" aria-hidden />
+        <KubaiIcon motion="history">
+          <HistoryIcon className="size-3.5 shrink-0 text-kawaii-pink" aria-hidden />
+        </KubaiIcon>
         <span className="shrink-0 text-muted-foreground">{gt("Similar thread:")}</span>
-        <span className="min-w-0 truncate font-medium text-foreground">{topShell.title}</span>
+        <span
+          key={topHit.threadId}
+          data-similar-thread-title="true"
+          className="min-w-0 truncate font-medium text-foreground"
+        >
+          {topShell.title}
+        </span>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <button

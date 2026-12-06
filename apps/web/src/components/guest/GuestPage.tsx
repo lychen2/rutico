@@ -512,14 +512,13 @@ function GuestThread({
           )}
         >
           <span className="relative flex size-2 items-center justify-center" aria-hidden="true">
-            <span
-              ref={observeVisibleAnimation}
-              data-slot="guest-presence-halo"
-              className={cn(
-                "absolute inset-0 rounded-full",
-                isLive ? "bg-success/70" : "bg-warning/70",
-              )}
-            />
+            {!isLive ? (
+              <span
+                ref={observeVisibleAnimation}
+                data-slot="guest-presence-halo"
+                className="absolute inset-0 rounded-full bg-warning/70"
+              />
+            ) : null}
             <span
               className={cn("relative size-1.5 rounded-full", isLive ? "bg-success" : "bg-warning")}
             />

@@ -508,7 +508,7 @@ function labelTextWidth(label: HTMLElement, range: Range): number {
   return Number.isFinite(maxWidth) ? Math.min(width, maxWidth) : width;
 }
 
-function animateLabelWidths(
+function animateControlPositions(
   previousRects: ReadonlyMap<HTMLElement, DOMRect>,
   animations: Map<HTMLElement, Animation>,
 ) {
@@ -516,27 +516,28 @@ function animateLabelWidths(
   animations.clear();
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  for (const [label, previousRect] of previousRects) {
-    if (!label.isConnected) continue;
-    const nextWidth = label.getBoundingClientRect().width;
-    if (Math.abs(previousRect.width - nextWidth) < 0.5) continue;
+  for (const [element, previousRect] of previousRects) {
+    if (!element.isConnected) continue;
+    const nextRect = element.getBoundingClientRect();
+    const dx = previousRect.left - nextRect.left;
+    // Translate surviving controls purely on the GPU instead of animating measured label widths.
+    if (Math.abs(dx) < 0.5 || nextRect.width <= 0) continue;
 
-    const animation = label.animate(
+    const animation = element.animate(
       [
-        { width: `${previousRect.width}px`, maxWidth: `${previousRect.width}px` },
-        { width: `${nextWidth}px`, maxWidth: `${nextWidth}px` },
+        { transform: `translate3d(${dx.toFixed(1)}px, 0, 0)` },
+        { transform: "translate3d(0, 0, 0)" },
       ],
       {
         duration: COMPOSER_CONTEXT_MOTION_DURATION_MS,
         easing: COMPOSER_CONTEXT_MOTION_EASING,
-        fill: "backwards",
       },
     );
-    animations.set(label, animation);
+    animations.set(element, animation);
     animation.addEventListener(
       "finish",
       () => {
-        if (animations.get(label) === animation) animations.delete(label);
+        if (animations.get(element) === animation) animations.delete(element);
       },
       { once: true },
     );
@@ -608,12 +609,12 @@ function useLabelsOverflow(): readonly [
       });
       if (nextOverflows === compact) return;
       const previousRects = new Map(
-        Array.from(current.querySelectorAll<HTMLElement>(COMPOSER_CONTEXT_LABEL_SELECTOR)).map(
-          (label) => [label, label.getBoundingClientRect()] as const,
+        Array.from(current.querySelectorAll<HTMLElement>("button, [role='button']")).map(
+          (control) => [control, control.getBoundingClientRect()] as const,
         ),
       );
       flushSync(() => setOverflows(nextOverflows));
-      animateLabelWidths(previousRects, labelAnimations);
+      animateControlPositions(previousRects, labelAnimations);
     };
 
     let stopResize = () => {};

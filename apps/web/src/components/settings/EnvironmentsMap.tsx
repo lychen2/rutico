@@ -1021,17 +1021,8 @@ function FleetCanvas({
         ref={setCanvas}
         data-dragging={dragging || undefined}
         data-glide={glide || undefined}
-        className="relative min-h-45 cursor-grab touch-none overflow-clip bg-background/50 select-none data-dragging:cursor-grabbing data-glide:transition-[height,background-size,background-position] data-glide:duration-200 data-glide:ease-out motion-reduce:transition-none"
-        style={
-          view === null || size === null
-            ? undefined
-            : {
-                height: size.height,
-                backgroundImage: "radial-gradient(circle, var(--border) 1px, transparent 1.5px)",
-                backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`,
-                backgroundPosition: `${view.x}px ${view.y}px`,
-              }
-        }
+        className="relative min-h-45 cursor-grab touch-none overflow-clip bg-background/50 select-none data-dragging:cursor-grabbing motion-reduce:transition-none"
+        style={view === null || size === null ? undefined : { height: size.height }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endDrag(event, false)}
@@ -1045,6 +1036,17 @@ function FleetCanvas({
         }
         onKeyDown={onKeyDown}
       >
+        {view === null ? null : (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -inset-12 in-data-glide:transition-transform in-data-glide:duration-200 in-data-glide:ease-out motion-reduce:transition-none"
+            style={{
+              backgroundImage: "radial-gradient(circle, var(--border) 1px, transparent 1.5px)",
+              backgroundSize: `${Math.max(12, 24 * view.scale)}px ${Math.max(12, 24 * view.scale)}px`,
+              transform: `translate3d(${((view.x % Math.max(12, 24 * view.scale)) + Math.max(12, 24 * view.scale)) % Math.max(12, 24 * view.scale)}px, ${((view.y % Math.max(12, 24 * view.scale)) + Math.max(12, 24 * view.scale)) % Math.max(12, 24 * view.scale)}px, 0)`,
+            }}
+          />
+        )}
         {view === null ? null : (
           <div
             data-fleet-scene

@@ -2626,7 +2626,6 @@ html:root {
   pointer-events: none;
   opacity: 0;
   z-index: 2;
-  will-change: transform, opacity;
   transition: opacity 120ms ease-out;
 }
 .usage-chart-brush-preview {
@@ -2640,7 +2639,6 @@ html:root {
   opacity: 0;
   clip-path: inset(0 100% 0 0);
   z-index: 1;
-  will-change: clip-path, opacity;
 }
 .usage-chart-popover {
   position: absolute;
@@ -2658,8 +2656,13 @@ html:root {
   border: 0.5px solid var(--border);
   box-shadow: 0 8px 20px -4px rgb(0 0 0 / 16%);
   backdrop-filter: none;
-  will-change: transform, opacity;
   transition: opacity 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .usage-chart-crosshair,
+  .usage-chart-popover {
+    transition: none;
+  }
 }
 .usage-chart-popover-label {
   font-size: 10.5px;
