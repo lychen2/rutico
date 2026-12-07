@@ -922,6 +922,10 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.withDecodingDefault(Effect.succeed(false)),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
+    profileMode: Schema.Literals(["native", "isolated"]).pipe(
+      Schema.withDecodingDefault(Effect.succeed("native" as const)),
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
     authMethod: AntigravityAuthMethod.pipe(
       Schema.withDecodingDefault(Effect.succeed("oauth-personal" as const)),
       Schema.annotateKey({

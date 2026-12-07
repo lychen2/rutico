@@ -150,7 +150,7 @@ export const clearStaleAntigravityKeyringUnavailableMarker = Effect.fn(
 });
 
 /**
- * Checks Linux default keyring state before running `agy -p /usage`, preventing a locked keyring
+ * Checks Linux default keyring state before running `agy usage`, preventing a locked keyring
  * from triggering agy's 5-second timeout and 1-hour fallback cooldown marker.
  */
 export const prepareAntigravityCliUsageKeyringState = Effect.fn(

@@ -821,6 +821,43 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
+  it.effect(
+    "adds independent Antigravity accounts without changing an existing native profile",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const { settingsPath } = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        const driver = ProviderDriverKind.make("antigravity");
+        const original = ProviderInstanceId.make("antigravity_existing");
+        const work = ProviderInstanceId.make("antigravity_work");
+        const second = ProviderInstanceId.make("antigravity_second");
+        const entry = { driver, enabled: true };
+        yield* fs.writeFileString(
+          settingsPath,
+          JSON.stringify({ providerInstances: { [original]: entry } }),
+        );
+
+        yield* service.updateProviderInstance({
+          operation: "create",
+          instanceId: work,
+          instance: entry,
+        });
+        yield* service.updateSettings({
+          providerInstances: { [original]: entry, [work]: entry, [second]: entry },
+        });
+        const saved = yield* service.updateProviderInstance({
+          operation: "upsert",
+          instanceId: work,
+          instance: { ...entry, displayName: "Work" },
+        });
+
+        assert.notProperty(saved.providerInstances[original]?.config ?? {}, "profileMode");
+        assert.propertyVal(saved.providerInstances[work]?.config, "profileMode", "isolated");
+        assert.propertyVal(saved.providerInstances[second]?.config, "profileMode", "isolated");
+      }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("moves saved provider credentials to the secret store when settings load", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;

@@ -209,7 +209,6 @@ interface AntigravityProviderOptions {
   >;
   readonly supportsTextGeneration: Effect.Effect<boolean>;
   readonly probeUsage?: Effect.Effect<ServerProviderUsageLimits>;
-  readonly clearUsage?: Effect.Effect<void>;
   readonly resolveMaintenance?: Effect.Effect<ProviderMaintenanceCapabilities>;
   /** Republishes the snapshot when something `stampIdentity` reads besides the draft changes. */
   readonly snapshotInputChanges?: Stream.Stream<unknown>;
@@ -353,10 +352,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     );
     yield* FiberHandle.awaitEmpty(usageRead);
   });
-  const resetUsage = Effect.gen(function* () {
-    yield* FiberHandle.clear(usageRead);
-    if (options.clearUsage) yield* options.clearUsage;
-  });
+  const resetUsage = FiberHandle.clear(usageRead);
 
   const checkProvider = Effect.fn("checkAntigravityProvider")(function* () {
     if (!settings.enabled) return yield* getSnapshot;
@@ -663,9 +659,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       : { ...snapshot, skills: resolvedSkills };
   });
 
-  // Usage quota reads spawn `agy -p "/usage"`; run them only via explicit `refreshUsage`
-  // (Usage → Limits refresh or usage-limit recovery), never during generic status refreshes
-  // such as WelcomePage mounts, PATH updates, or periodic health checks.
+  // Quota reads spawn the CLI. Run them only for explicit usage refresh or usage-limit recovery,
+  // never during generic status refreshes.
   return {
     snapshot: {
       ...managed,

@@ -18,6 +18,7 @@ import * as Scope from "effect/Scope";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
@@ -107,7 +108,8 @@ export interface AntigravityAdapterV2Options {
   readonly withProcess: AntigravityAuth["withProcess"];
   readonly defaultModel: Effect.Effect<string | undefined>;
   readonly supportsNativeGoals?: Effect.Effect<boolean>;
-  readonly nativeGeminiHome?: string;
+  readonly profileDirectory?: string;
+  readonly nativeProfile?: boolean;
   readonly onSessionStarted?: (
     started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
     cwd: string,
@@ -161,13 +163,15 @@ export function makeAntigravityAcpAdapterFlavor(
   const makeRuntime = Effect.fn("AntigravityAdapterV2.makeRuntime")(
     function* (input: AcpAdapterV2RuntimeInput) {
       const scope = yield* Scope.fork(yield* Effect.scope);
-      // A thread can override the process home; do not inspect a different home's MCP state.
-      const overridesHome = Object.keys(input.processEnvironment ?? {}).some((key) => {
-        const name = key.toUpperCase();
-        return name === "HOME" || name === "USERPROFILE";
-      });
-      const nativeGeminiHome = overridesHome ? undefined : options.nativeGeminiHome;
-      const spawnedAt = nativeGeminiHome === undefined ? undefined : yield* Clock.currentTimeMillis;
+      // A HOME override changes the native CLI profile, but never the explicitly selected profile.
+      const overridesHome =
+        options.nativeProfile &&
+        Object.keys(input.processEnvironment ?? {}).some((key) => {
+          const name = key.toUpperCase();
+          return name === "HOME" || name === "USERPROFILE";
+        });
+      const profileDirectory = overridesHome ? undefined : options.profileDirectory;
+      const spawnedAt = profileDirectory === undefined ? undefined : yield* Clock.currentTimeMillis;
       let profileMcpChecked = false;
       let stopProfileMcpWait: Deferred.Deferred<void> | undefined;
       const runtime = yield* options
@@ -176,6 +180,9 @@ export function makeAntigravityAcpAdapterFlavor(
           options.makeRuntime({
             ...input,
             clientFileReads: true,
+            ...((input.mcpServers?.length ?? 0) > 0
+              ? { sessionSystemPromptAppend: T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS }
+              : {}),
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));
@@ -212,11 +219,11 @@ export function makeAntigravityAcpAdapterFlavor(
           payload: Parameters<typeof runtime.prompt>[0],
           promptOptions?: Parameters<typeof runtime.prompt>[1],
         ) {
-          if (!profileMcpChecked && nativeGeminiHome !== undefined && spawnedAt !== undefined) {
+          if (!profileMcpChecked && profileDirectory !== undefined && spawnedAt !== undefined) {
             const stopped = yield* Deferred.make<void>();
             stopProfileMcpWait = stopped;
             const ready = yield* waitForAntigravityProfileMcpServers(
-              nativeGeminiHome,
+              profileDirectory,
               spawnedAt,
             ).pipe(
               Effect.provideService(FileSystem.FileSystem, options.fileSystem),

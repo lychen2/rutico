@@ -1,4 +1,5 @@
 import {
+  defaultInstanceIdForDriver,
   isProviderNativeSubagentThread,
   OrchestrationV2GetNativeChildWorkError,
   type OrchestrationV2GetNativeChildWorkInput,
@@ -11,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { readAntigravityChildWork } from "../provider/acp/AntigravityChildWork.ts";
@@ -101,11 +103,17 @@ const make = Effect.gen(function* () {
         return NO_CHILDREN;
       }
       let instanceEnvironment = processEnvironment;
-      if (Option.isSome(serverSettings)) {
-        const settings = yield* serverSettings.value.getSettings.pipe(Effect.option);
-        const instance = Option.isSome(settings)
-          ? settings.value.providerInstances[subagent.providerInstanceId]
-          : undefined;
+      const settings = Option.isSome(serverSettings)
+        ? yield* serverSettings.value.getSettings.pipe(Effect.option)
+        : Option.none();
+      const instance = Option.isSome(settings)
+        ? settings.value.providerInstances[subagent.providerInstanceId]
+        : undefined;
+      const isolated =
+        instance === undefined
+          ? subagent.providerInstanceId !== defaultInstanceIdForDriver(subagent.driver)
+          : Predicate.isObject(instance.config) && instance.config.profileMode === "isolated";
+      if (!isolated) {
         const targetKey = platform === "win32" ? "USERPROFILE" : "HOME";
         const overrideHome = instance?.environment?.find(
           (entry) =>
@@ -131,10 +139,9 @@ const make = Effect.gen(function* () {
             : [];
         }),
       };
-      let children = yield* readAntigravityChildWork({
-        profileDirectory: nativeGeminiHome,
-        ...queryInput,
-      });
+      let children = isolated
+        ? []
+        : yield* readAntigravityChildWork({ profileDirectory: nativeGeminiHome, ...queryInput });
       if (children.length === 0) {
         const directories = yield* resolveAntigravityInstanceDirectories(
           stateDir,

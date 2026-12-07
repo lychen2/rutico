@@ -21,6 +21,7 @@ import {
   NodeRuntimeUnavailableError,
   nodeRuntimeUnavailableMessage,
 } from "@t3tools/shared/nodeRuntime";
+import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -184,7 +185,7 @@ export const AntigravityDriver: ProviderDriver<
   AntigravityUsage.AntigravityUsage
 > = {
   driverKind: DRIVER,
-  metadata: { displayName: "Antigravity", supportsMultipleInstances: false },
+  metadata: { displayName: "Antigravity", supportsMultipleInstances: true },
   configSchema: AntigravitySettings,
   defaultConfig: () => decodeSettings({}),
   usage: AntigravityUsage.antigravityUsageReader,
@@ -218,7 +219,11 @@ export const AntigravityDriver: ProviderDriver<
       gcpProject: settings.gcpProject,
       gcpLocation: settings.gcpLocation,
     };
-    const authConfigIssue = antigravityAuthConfigIssue(auth);
+    const nativeProfile = settings.profileMode === "native";
+    const authConfigIssue =
+      !nativeProfile && auth.authMethod === "oauth-business"
+        ? "Gemini Enterprise requires the native Antigravity profile. Select Google account or an API key for this separate instance."
+        : antigravityAuthConfigIssue(auth);
     const processEnvironment = yield* mergeProviderInstanceEnvironment(environment);
     const platform = yield* HostProcess.Platform;
     const userHome = resolveAntigravityUserHome(
@@ -243,7 +248,9 @@ export const AntigravityDriver: ProviderDriver<
       ),
     );
     const profileDirectory = directories.profile;
-    const nativeGeminiHome = path.join(userHome, ".gemini");
+    const runtimeProfileDirectory = nativeProfile
+      ? path.join(userHome, ".gemini")
+      : profileDirectory;
     // Only a session reports whether agy offers Auto, so keep the last answer across restarts.
     const runtimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
     const rememberedRuntimeModes = yield* fileSystem.readFileString(runtimeModesPath).pipe(
@@ -377,8 +384,7 @@ export const AntigravityDriver: ProviderDriver<
         baseEnv: processEnvironment,
         auth,
         userHome,
-        // ACP sessions use the OS user's native config and sign-in.
-        nativeProfile: true,
+        nativeProfile,
       }).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
@@ -564,13 +570,16 @@ export const AntigravityDriver: ProviderDriver<
         new ProviderSetupError({ instanceId, operation: "start", detail, cause });
       // Without a display it prints the link only, instead of opening a browser on this machine.
       const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = spawn.env ?? {};
+      const login = yield* resolveSpawnCommand(spawn.command, [...spawn.args, "--login"], {
+        env,
+      }).pipe(Effect.provideService(HostProcess.Platform, platform));
       const child = yield* spawner
         .spawn(
-          ChildProcess.make(spawn.command, [...spawn.args, "--login"], {
+          ChildProcess.make(login.command, login.args, {
             cwd,
             env,
             extendEnv: false,
-            shell: false,
+            shell: login.shell,
           }),
         )
         .pipe(Effect.mapError((cause) => failed("Could not start Antigravity sign-in.", cause)));
@@ -730,16 +739,16 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
-    const usage = yield* makeAntigravityUsageProbe({
+    const probeUsage = yield* makeAntigravityUsageProbe({
+      profile: nativeProfile
+        ? { mode: "native", userHome }
+        : { mode: "isolated", directory: profileDirectory },
       authMethod: auth.authMethod,
-      ...(auth.gcpProject ? { gcpProject: auth.gcpProject } : {}),
-      ...(auth.gcpLocation ? { gcpLocation: auth.gcpLocation } : {}),
-      resolveExecutable: installation.resolve(settings.binaryPath, processEnvironment),
-      checkCompatibility: installation.compatibility,
+      gcpProject: auth.gcpProject,
+      gcpLocation: auth.gcpLocation,
+      executable: installation.acquire(settings.binaryPath, processEnvironment),
       environment: processEnvironment,
       platform,
-      userHome,
-      makeProbeCwd: fileSystem.makeTempDirectoryScoped({ prefix: "t3-antigravity-usage-" }),
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -782,8 +791,7 @@ export const AntigravityDriver: ProviderDriver<
         ),
       ),
       probe,
-      probeUsage: usage.probe,
-      clearUsage: usage.clear,
+      probeUsage,
       ...(rememberedUsageLimits ? { rememberedUsageLimits } : {}),
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
@@ -800,7 +808,7 @@ export const AntigravityDriver: ProviderDriver<
           Effect.catch(() => Effect.logWarning("Could not save Antigravity permission modes.")),
         ),
       ...(rememberedMetadata ? { rememberedMetadata } : {}),
-      supportsTextGeneration: isAntigravityTextGenerationAvailable(profileDirectory).pipe(
+      supportsTextGeneration: isAntigravityTextGenerationAvailable(runtimeProfileDirectory).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
         Effect.orElseSucceed(() => false),
@@ -820,7 +828,8 @@ export const AntigravityDriver: ProviderDriver<
     const orchestrationAdapter = yield* makeAntigravityAdapterV2({
       instanceId,
       selfInvocation,
-      nativeGeminiHome,
+      profileDirectory: runtimeProfileDirectory,
+      nativeProfile,
       makeRuntime,
       withProcess: authFlow.withProcess,
       defaultModel,
@@ -850,7 +859,7 @@ export const AntigravityDriver: ProviderDriver<
         }),
     });
     const textGeneration = yield* makeAntigravityTextGeneration({
-      profileDirectory: nativeGeminiHome,
+      profileDirectory: runtimeProfileDirectory,
       defaultModel,
       withProcess: authFlow.withProcess,
       makeRuntime: (cwd) =>
@@ -924,7 +933,11 @@ export const AntigravityDriver: ProviderDriver<
       snapshotForCwd: (cwd) =>
         !enabled
           ? provider.snapshot.getSnapshot
-          : discoverAntigravitySkills({ cwd, userHome, profileDirectory: nativeGeminiHome }).pipe(
+          : discoverAntigravitySkills({
+              cwd,
+              userHome,
+              profileDirectory: runtimeProfileDirectory,
+            }).pipe(
               Effect.provideService(FileSystem.FileSystem, fileSystem),
               Effect.provideService(Path.Path, path),
               Effect.flatMap((skills) => provider.snapshotForCwd(cwd, skills)),

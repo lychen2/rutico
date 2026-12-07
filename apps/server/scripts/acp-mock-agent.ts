@@ -20,6 +20,7 @@ const requestLogPath = process.env.T3_ACP_REQUEST_LOG_PATH;
 const sessionListNextCursor = process.env.T3_ACP_SESSION_LIST_NEXT_CURSOR;
 const listedAdditionalDirectory = process.env.T3_ACP_LIST_ADDITIONAL_DIRECTORY;
 const antigravityProfile = process.env.T3_ACP_ANTIGRAVITY === "1";
+const antigravityTestCredential = process.env.T3_ACP_ANTIGRAVITY_TEST_CREDENTIAL;
 const antigravityThoughtLevel = process.env.T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL === "1";
 const antigravityResumeThoughtLevel = process.env.T3_ACP_RESUME_THOUGHT_LEVEL;
 // GitHub Copilot CLI advertises URL-shaped session mode ids.
@@ -571,13 +572,12 @@ const program = Effect.gen(function* () {
       return {};
     }),
   );
-  if (antigravityProfile) {
-    yield* agent.handleLogout(() => Effect.succeed({}));
-  }
-
   yield* agent.handleLogout(() =>
     Effect.sync(() => {
       authenticated = false;
+      if (antigravityProfile && antigravityTestCredential) {
+        NodeFS.rmSync(antigravityTestCredential, { force: true });
+      }
       return {};
     }),
   );

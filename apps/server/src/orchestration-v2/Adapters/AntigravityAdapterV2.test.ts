@@ -41,6 +41,9 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import { MCP_TOOL_EXPOSURE_HEADER } from "@t3tools/provider-core/server/mcpSession";
+import { T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { makeAntigravityAcpRuntime } from "../../provider/acp/AntigravityAcpSupport.ts";
@@ -353,7 +356,7 @@ describe("AntigravityAdapterV2 profile MCP wait", () => {
         makeRuntime: () => Effect.succeed(inner),
         withProcess: (_stop, task) => task,
         defaultModel: Effect.undefined,
-        nativeGeminiHome: profileDirectory,
+        profileDirectory,
       });
       const runtime = yield* flavor.makeRuntime({
         cwd: profileDirectory,
@@ -2811,11 +2814,13 @@ describe("AntigravityAdapterV2 thin-client editor mode", () => {
           browserToolsAvailable: true,
         });
         const observedProcessEnvironments: Array<NodeJS.ProcessEnv | undefined> = [];
+        const observedSessionSystemPromptAppends: Array<string | undefined> = [];
         const adapter = yield* makeAntigravityAdapterV2({
           instanceId,
           selfInvocation: yield* resolveSelfInvocation(),
           makeRuntime: (input) => {
             observedProcessEnvironments.push(input.processEnvironment);
+            observedSessionSystemPromptAppends.push(input.sessionSystemPromptAppend);
             return makeAntigravityAcpRuntime({
               ...input,
               childProcessSpawner,
@@ -2872,7 +2877,10 @@ describe("AntigravityAdapterV2 thin-client editor mode", () => {
           runtimePolicy,
         });
         assert.isTrue(session.providerSession.capabilities.tools.supportsMcpTools);
-        assert.deepEqual(observedProcessEnvironments, [undefined]);
+        assert.deepEqual(observedProcessEnvironments, [{ T3CODE_THREAD_ID: threadId }]);
+        assert.deepEqual(observedSessionSystemPromptAppends, [
+          T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS,
+        ]);
         const now = yield* DateTime.now;
         yield* session
           .startTurn({
@@ -2939,7 +2947,10 @@ describe("AntigravityAdapterV2 thin-client editor mode", () => {
             type: "http",
             name: "t3-code",
             url: endpoint,
-            headers: [{ name: "Authorization", value: authorizationHeader }],
+            headers: [
+              { name: "Authorization", value: authorizationHeader },
+              { name: MCP_TOOL_EXPOSURE_HEADER, value: "deferred-proxy" },
+            ],
           },
         ]);
         assert.notInclude(append, "systemPrompt");

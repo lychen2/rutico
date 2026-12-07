@@ -8,6 +8,7 @@ import { vi } from "vite-plus/test";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  AntigravitySettings,
   EnvironmentId,
   type ClaudeSettings,
   type CodexSettings,
@@ -32,7 +33,6 @@ import * as Stream from "effect/Stream";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 
-const decodeAntigravitySettings = Schema.decodeSync(AntigravitySettings);
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
@@ -59,6 +59,7 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import type { AnyProviderDriver, ProviderInstance } from "@t3tools/provider-core/server/driver";
 
 vi.mock("@anthropic-ai/claude-agent-sdk", { spy: true });
+const decodeAntigravitySettings = Schema.decodeSync(AntigravitySettings);
 
 const layerTestHttpClient = Layer.succeed(
   HttpClient.HttpClient,
@@ -1030,15 +1031,16 @@ describe("ProviderInstanceRegistry secret environment", () => {
   });
 
   it.effect(
-    "does not let a default-disabled Antigravity instance occupy the sole native OAuth slot, while still rejecting two enabled native OAuth instances",
+    "admits independent Google accounts but rejects a second active native OAuth instance",
     () =>
       Effect.gen(function* () {
         const disabledDefaultId = ProviderInstanceId.make("antigravity_default_off");
         const enabledPrimaryId = ProviderInstanceId.make("antigravity_active_1");
         const enabledSecondId = ProviderInstanceId.make("antigravity_active_2");
+        const isolatedId = ProviderInstanceId.make("antigravity_isolated");
         const stubAntigravityDriver: AnyProviderDriver = {
           driverKind: ProviderDriverKind.make("antigravity"),
-          metadata: { displayName: "Antigravity", supportsMultipleInstances: false },
+          metadata: { displayName: "Antigravity", supportsMultipleInstances: true },
           configSchema: AntigravitySettings,
           defaultConfig: () => decodeAntigravitySettings({}),
           create: (input) =>
@@ -1101,10 +1103,16 @@ describe("ProviderInstanceRegistry secret environment", () => {
               enabled: true,
               config: { enabled: true, authMethod: "oauth-personal" },
             },
+            [isolatedId]: {
+              driver: ProviderDriverKind.make("antigravity"),
+              enabled: true,
+              config: { authMethod: "oauth-personal", profileMode: "isolated" },
+            },
           },
         }).pipe(Effect.provide(noopSecretResolver));
         expect(yield* second.registry.getInstance(enabledPrimaryId)).toBeDefined();
         expect(yield* second.registry.getInstance(enabledSecondId)).toBeUndefined();
+        expect(yield* second.registry.getInstance(isolatedId)).toBeDefined();
         const unavailable = yield* second.registry.listUnavailable;
         expect(unavailable).toHaveLength(1);
         expect(unavailable[0]?.instanceId).toBe(enabledSecondId);

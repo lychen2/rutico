@@ -61,6 +61,7 @@ import {
 } from "@t3tools/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
+import { isActiveAntigravityNativeOAuthInstance } from "./provider/antigravityAuthSupport.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
 import { watchDirectoryReplacements } from "./watchDirectoryReplacements.ts";
 import {
@@ -262,7 +263,11 @@ export function applyProviderInstanceMutation(
 ): ServerSettings {
   const providerInstances = { ...settings.providerInstances };
   if (mutation.operation === "upsert" || mutation.operation === "create") {
-    providerInstances[mutation.instanceId] = mutation.instance;
+    providerInstances[mutation.instanceId] = antigravityProfileForWrite(
+      mutation.instance,
+      mutation.instanceId,
+      settings.providerInstances[mutation.instanceId],
+    );
     return { ...settings, providerInstances };
   }
   const driver = providerInstances[mutation.instanceId]?.driver;
@@ -336,16 +341,45 @@ function ensureSecretProviderWritesAllowed(
   return Effect.void;
 }
 
-function isActiveAntigravityNativeOAuthInstance(entry: ProviderInstanceConfig): boolean {
-  if (entry.driver !== "antigravity") return false;
-  if (!resolveProviderInstanceEnabled(entry)) return false;
-  const authMethod =
-    typeof entry.config === "object" && entry.config !== null && "authMethod" in entry.config
-      ? (entry.config as { readonly authMethod?: unknown }).authMethod
+function antigravityProfileForWrite(
+  instance: ProviderInstanceConfig,
+  instanceId: ProviderInstanceId,
+  previous: ProviderInstanceConfig | undefined,
+): ProviderInstanceConfig {
+  if (instance.driver !== "antigravity") return instance;
+  const config = instance.config;
+  if (config !== undefined && !Predicate.isObject(config)) return instance;
+  if (config?.profileMode !== undefined) return instance;
+  const previousMode =
+    previous?.driver === "antigravity" && Predicate.isObject(previous.config)
+      ? previous.config.profileMode
       : undefined;
-  return (
-    authMethod === undefined || authMethod === "oauth-personal" || authMethod === "oauth-business"
-  );
+  if (
+    previousMode !== "isolated" &&
+    (previous?.driver === "antigravity" ||
+      instanceId === defaultInstanceIdForDriver(instance.driver))
+  ) {
+    return instance;
+  }
+  return { ...instance, config: { ...config, profileMode: "isolated" } };
+}
+
+function applySettingsPatchWithProviderProfiles(
+  current: ServerSettings,
+  patch: ServerSettingsPatch,
+) {
+  const next = applyServerSettingsPatch(current, patch);
+  if (patch.providerInstances === undefined) return next;
+  const providerInstances = { ...next.providerInstances };
+  for (const [rawId, instance] of Object.entries(providerInstances)) {
+    const instanceId = ProviderInstanceId.make(rawId);
+    providerInstances[instanceId] = antigravityProfileForWrite(
+      instance,
+      instanceId,
+      current.providerInstances[instanceId],
+    );
+  }
+  return { ...next, providerInstances };
 }
 
 function ensureAntigravityNativeOAuthSingleInstance(
@@ -365,7 +399,7 @@ function ensureAntigravityNativeOAuthSingleInstance(
         operation: "create-provider-instance",
         providerInstanceId: id,
         cause: new Error(
-          `Another active Antigravity instance ('${primaryId}') already uses this OS user's native ~/.gemini Google sign-in. Disable one instance or switch to an API key method.`,
+          `Another active Antigravity instance ('${primaryId}') uses this OS user's native Google sign-in. Add a separate Antigravity instance for another Google account.`,
         ),
       }),
     );
@@ -390,29 +424,31 @@ function ensureProviderInstanceMutationAllowed(
       }),
     );
   }
-  if (
-    (mutation.operation === "create" || mutation.operation === "upsert") &&
-    isActiveAntigravityNativeOAuthInstance(mutation.instance)
-  ) {
-    const conflictingId = Object.entries(settings.providerInstances).find(
-      ([otherId, otherEntry]) =>
-        otherId !== mutation.instanceId && isActiveAntigravityNativeOAuthInstance(otherEntry),
-    )?.[0];
-    if (conflictingId !== undefined) {
-      return Effect.fail(
-        new ServerSettingsError({
-          settingsPath,
-          operation: "create-provider-instance",
-          providerInstanceId: mutation.instanceId,
-          cause: new Error(
-            `Another active Antigravity instance ('${conflictingId}') already uses this OS user's native ~/.gemini Google sign-in. Disable it first or choose an API key sign-in method.`,
-          ),
-        }),
-      );
-    }
-  }
   return Effect.void;
 }
+
+const updateProviderInstanceSettings = Effect.fn("ServerSettings.updateProviderInstanceSettings")(
+  function* (
+    current: ServerSettings,
+    mutation: ProviderInstanceMutation,
+    patch: ServerSettingsPatch,
+    settingsPath: string,
+  ) {
+    yield* ensureProviderInstanceMutationAllowed(current, mutation, settingsPath);
+    const next = applyProviderInstanceMutation(
+      applySettingsPatchWithProviderProfiles(current, patch),
+      mutation,
+    );
+    const saved = next.providerInstances[mutation.instanceId];
+    if (
+      patch.providerInstances !== undefined ||
+      (saved && isActiveAntigravityNativeOAuthInstance(saved))
+    ) {
+      yield* ensureAntigravityNativeOAuthSingleInstance(next.providerInstances, settingsPath);
+    }
+    return next;
+  },
+);
 
 export class ServerSettingsService extends Context.Service<
   ServerSettingsService,
@@ -497,15 +533,20 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
     getSettings,
     updateSettings: (patch) =>
       updateTestSettings((currentSettings) =>
-        Effect.succeed(applyServerSettingsPatch(currentSettings, patch)),
+        Effect.gen(function* () {
+          const next = applySettingsPatchWithProviderProfiles(currentSettings, patch);
+          if (patch.providerInstances !== undefined) {
+            yield* ensureAntigravityNativeOAuthSingleInstance(
+              next.providerInstances,
+              "test settings",
+            );
+          }
+          return next;
+        }),
       ),
     updateProviderInstance: (mutation, patch = {}) =>
       updateTestSettings((currentSettings) =>
-        Effect.gen(function* () {
-          yield* ensureProviderInstanceMutationAllowed(currentSettings, mutation, "test settings");
-          const patched = applyServerSettingsPatch(currentSettings, patch);
-          return applyProviderInstanceMutation(patched, mutation);
-        }),
+        updateProviderInstanceSettings(currentSettings, mutation, patch, "test settings"),
       ),
     updateProjectMcpServer: (projectId, name, server) =>
       updateTestSettings((currentSettings) =>
@@ -1820,7 +1861,7 @@ const make = Effect.gen(function* () {
       updateAndPersistSettings(patch, (current) =>
         Effect.gen(function* () {
           yield* ensureSecretProviderWritesAllowed(patch, settingsPath);
-          const next = applyServerSettingsPatch(current, patch);
+          const next = applySettingsPatchWithProviderProfiles(current, patch);
           if (patch.providerInstances !== undefined) {
             yield* ensureAntigravityNativeOAuthSingleInstance(next.providerInstances, settingsPath);
           }
@@ -1831,9 +1872,7 @@ const make = Effect.gen(function* () {
       updateAndPersistSettings(patch, (current) =>
         Effect.gen(function* () {
           yield* ensureSecretProviderWritesAllowed(patch, settingsPath);
-          yield* ensureProviderInstanceMutationAllowed(current, mutation, settingsPath);
-          const patched = applyServerSettingsPatch(current, patch);
-          return applyProviderInstanceMutation(patched, mutation);
+          return yield* updateProviderInstanceSettings(current, mutation, patch, settingsPath);
         }),
       ),
     updateProjectMcpServer: (projectId, name, server) =>

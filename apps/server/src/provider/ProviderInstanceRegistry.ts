@@ -2,7 +2,6 @@ import {
   PROVIDER_DISPLAY_NAMES,
   providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
-  resolveProviderInstanceEnabled,
   type ProviderInstanceConfig,
   type ProviderInstanceConfigMap,
   type ProviderInstanceEnvironment,
@@ -30,6 +29,7 @@ import * as Stream from "effect/Stream";
 
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 
+import { isActiveAntigravityNativeOAuthInstance } from "./antigravityAuthSupport.ts";
 import { buildUnavailableProviderSnapshot } from "./unavailableProviderSnapshot.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
 import type { AnyProviderDriver, ProviderInstance } from "@t3tools/provider-core/server/driver";
@@ -69,18 +69,6 @@ interface RegistryState {
   readonly secretsUnreadable: Ref.Ref<ReadonlyMap<ProviderInstanceId, ProviderInstanceConfig>>;
   readonly changes: PubSub.PubSub<void>;
 }
-
-const isActiveAntigravityNativeOAuthInstance = (entry: ProviderInstanceConfig): boolean => {
-  if (entry.driver !== "antigravity") return false;
-  if (!resolveProviderInstanceEnabled(entry)) return false;
-  const authMethod =
-    typeof entry.config === "object" && entry.config !== null && "authMethod" in entry.config
-      ? (entry.config as { readonly authMethod?: unknown }).authMethod
-      : undefined;
-  return (
-    authMethod === undefined || authMethod === "oauth-personal" || authMethod === "oauth-business"
-  );
-};
 
 const entryEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(a, b);
@@ -557,7 +545,7 @@ const makeReconcile = <R>(input: {
               instanceId,
               displayName: entry.displayName,
               accentColor: entry.accentColor,
-              reason: `Another active Antigravity instance ('${conflictOwner}') already uses this OS user's native ~/.gemini Google sign-in. Disable one instance or switch to an API key method.`,
+              reason: `Another active Antigravity instance ('${conflictOwner}') uses this OS user's native Google sign-in. Add a separate Antigravity instance for another Google account.`,
             }),
           );
           continue;

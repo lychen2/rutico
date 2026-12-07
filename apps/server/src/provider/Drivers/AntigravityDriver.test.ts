@@ -28,6 +28,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -132,6 +133,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       readonly newSessionErrorData?: unknown;
       readonly initialMode?: string;
       readonly agentVersion?: string;
+      readonly isolatedAccounts?: boolean;
     } = {},
   ) {
     const directory = path.join(root, name);
@@ -144,7 +146,27 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       [
         "#!/bin/sh",
         `if [ "$1" = "--version" ]; then printf '%s\\n' ${shellQuote(options.agentVersion ?? "1.5.12")}; exit 0; fi`,
-        'if [ "$1" = "-p" ] && [ "$2" = "/usage" ]; then printf \'%s\\n\' \'{"status":"SUCCESS","num_turns":0,"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0},"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":0.9}]}]}}}\'; exit 0; fi',
+        ...(options.isolatedAccounts
+          ? [
+              'if [ "$1" = usage ] && [ "$2" = --json ]; then',
+              '  [ "$HOME" = "$USERPROFILE" ] && [ -z "$GEMINI_HOME" ] && [ -n "$SSH_CONNECTION" ] || exit 8',
+              '  IFS= read -r account < "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" || exit 9',
+              '  case "$account" in personal) remaining=0.75;; work) remaining=0.25;; *) exit 10;; esac',
+              `  printf '%s%s%s\\n' '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":' "$remaining" ' }]}]}}}'`,
+              "  exit 0",
+              "fi",
+              'if [ "$1" = acp ]; then',
+              '  [ "$2" = --gemini-dir ] && [ "$3" = "$GEMINI_HOME" ] && [ "$4" = --app-data-dir ] && [ "$5" = antigravity-acp ] && [ -n "$SSH_CONNECTION" ] && [ "$AGY_ACP_FORCE_FILE_STORAGE" = 1 ] || exit 11',
+              '  export T3_ACP_ANTIGRAVITY_TEST_CREDENTIAL="$3/$5/antigravity-oauth-token"',
+              '  if [ "$6" = --login ]; then',
+              `    printf '%s\\n' 'https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=fixture-state'`,
+              '    IFS= read -r account && printf "%s\\n" "$account" > "$T3_ACP_ANTIGRAVITY_TEST_CREDENTIAL"',
+              "    exit $?",
+              "  fi",
+              '  [ -f "$T3_ACP_ANTIGRAVITY_TEST_CREDENTIAL" ] || exit 12',
+              "fi",
+            ]
+          : []),
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -509,6 +531,93 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
               .map((request) => request.params?.value),
           ).toEqual(["default"]);
         }
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "keeps login, model discovery, usage and logout scoped to two distinct Google accounts",
+    () =>
+      Effect.gen(function* () {
+        const config = { profileMode: "isolated" as const };
+        const environment = [{ name: "T3_ACP_AUTH_METHOD_ID", value: "oauth-personal" }];
+        const personal = yield* makeHarness({ config, environment });
+        const work = yield* makeHarness({ config, environment });
+        const binary = yield* personal.makeExecutable("1.5.22", {
+          agentVersion: "1.5.22",
+          isolatedAccounts: true,
+        });
+
+        for (const [h, account, usedPercent] of [
+          [personal, "personal", 25],
+          [work, "work", 75],
+        ] as const) {
+          h.controls.selected = binary;
+          const auth = h.instance.auth;
+          if (!auth?.respond) return yield* Effect.die("Antigravity does not expose code login.");
+          const owner = `client-${account}`;
+          const waitFor = (target: "waiting" | "succeeded") =>
+            auth.subscribe(owner).pipe(
+              Stream.filter((state) => state.phase === target || state.phase === "failed"),
+              Stream.runHead,
+              Effect.map(Option.getOrThrow),
+            );
+          const started = yield* auth.start(owner);
+          const waiting = yield* waitFor("waiting");
+          expect(waiting.phase, waiting.message ?? undefined).toBe("waiting");
+          const flowId = started.flowId;
+          if (!flowId) return yield* Effect.die("Sign-in did not return a flow ID.");
+          yield* auth.respond(owner, {
+            instanceId: h.instance.instanceId,
+            flowId,
+            interactionId: flowId,
+            response: { type: "credentials", values: { code: account } },
+          });
+          const signedIn = yield* waitFor("succeeded");
+          expect(signedIn.phase, signedIn.message ?? undefined).toBe("succeeded");
+          yield* h.instance.snapshot.refreshUsage!;
+          const snapshot = yield* h.instance.snapshot.getSnapshot;
+          expect(snapshot.auth.status).toBe("authenticated");
+          expect(snapshot.models.map((model) => model.slug)).toContain("gemini-test-low");
+          expect(snapshot.usageLimits).toMatchObject({ windows: [{ usedPercent }] });
+          const probe = h.launches.find((launch) => launch.args[0] === "usage");
+          expect(probe?.cwd).toBeDefined();
+          expect(yield* h.fs.exists(probe!.cwd!)).toBe(false);
+        }
+        expect(personal.profileDirectory).not.toBe(work.profileDirectory);
+        if (!work.instance.auth?.logout)
+          return yield* Effect.die("Antigravity does not expose sign-out.");
+        yield* work.instance.auth.logout(Effect.void);
+        expect((yield* work.instance.snapshot.getSnapshot).auth.status).toBe("unauthenticated");
+        expect(
+          yield* work.fs.exists(
+            work.path.join(work.profileDirectory, "antigravity-acp", "antigravity-oauth-token"),
+          ),
+        ).toBe(false);
+        const threadId = ThreadId.make("antigravity-personal-after-work-logout");
+        const modelSelection = {
+          instanceId: personal.instance.instanceId,
+          model: "gemini-test-low",
+        };
+        const cwd = yield* personal.fs.makeTempDirectoryScoped({
+          prefix: "t3-antigravity-personal-",
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+          cwd,
+        });
+        const session = yield* personal.instance.orchestrationAdapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("antigravity-personal-session"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* session.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        expect(providerThread.nativeThreadRef?.nativeId).toBe("mock-session-1");
       }),
   );
 

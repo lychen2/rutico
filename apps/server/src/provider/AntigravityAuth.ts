@@ -96,7 +96,7 @@ export interface AntigravityCodeLogin {
 
 export type AntigravityAuthRuntime = Pick<
   AcpSessionRuntime.AcpSessionRuntime["Service"],
-  "initialize" | "start" | "request"
+  "initialize" | "start" | "logout"
 >;
 
 export interface AntigravityAuthOptions<
@@ -624,7 +624,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
                   "This Antigravity version does not support sign-out. Update the provider.",
                 );
               }
-              yield* runtime.request("logout", {});
+              yield* runtime.logout;
               yield* options.onSignedOut;
             }).pipe(
               Effect.scoped,

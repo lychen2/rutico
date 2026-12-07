@@ -1,7 +1,12 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off - Effect's symlink has no type argument, and Windows needs a junction to link without elevation.
 import * as NodeFSP from "node:fs/promises";
 
-import type { AntigravityAuthMethod, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  resolveProviderInstanceEnabled,
+  type AntigravityAuthMethod,
+  type ProviderInstanceConfig,
+  type ProviderInstanceId,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveNodeExecutable, nodeRuntimeUnavailableMessage } from "@t3tools/shared/nodeRuntime";
 import * as Digest from "effect/crypto/Digest";
@@ -10,6 +15,7 @@ import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -88,6 +94,7 @@ const removedEnvironmentKeys = new Set([
 ]);
 
 export interface AntigravityProfile {
+  readonly isolated?: true;
   readonly platform: NodeJS.Platform;
   readonly geminiHome: string;
   readonly acpDirectory: string;
@@ -112,6 +119,16 @@ const ANTIGRAVITY_PERSONAL_AUTH: AntigravityAuthConfig = {
 
 export function antigravityAuthUsesBrowser(authMethod: AntigravityAuthMethod): boolean {
   return authMethod === "oauth-personal" || authMethod === "oauth-business";
+}
+
+export function isActiveAntigravityNativeOAuthInstance(entry: ProviderInstanceConfig): boolean {
+  if (entry.driver !== "antigravity" || !resolveProviderInstanceEnabled(entry)) return false;
+  const config = Predicate.isObject(entry.config) ? entry.config : undefined;
+  const authMethod = config?.authMethod;
+  return (
+    config?.profileMode !== "isolated" &&
+    (authMethod === undefined || authMethod === "oauth-personal" || authMethod === "oauth-business")
+  );
 }
 
 export function antigravityAuthLabel(authMethod: AntigravityAuthMethod): string {
@@ -212,6 +229,12 @@ function antigravityEnvironment(
   const environment: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(baseEnv)) {
     // Windows treats environment keys as case-insensitive. Remove aliases too.
+    if (
+      profile.isolated &&
+      auth.authMethod === "oauth-personal" &&
+      key.toUpperCase() === "SSH_CONNECTION"
+    )
+      continue;
     if (!removedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
   }
   // Pass GCP project/location via environment so native (~/.gemini) runs honor the configured target.
@@ -238,6 +261,16 @@ function antigravityEnvironment(
   return {
     ...environment,
     ...credential,
+    ...(profile.isolated
+      ? {
+          GEMINI_HOME: profile.geminiHome,
+          AGY_ACP_FORCE_FILE_STORAGE: "1",
+          // agy 1.5 shares one OS keyring entry unless personal OAuth runs in SSH mode.
+          ...(auth.authMethod === "oauth-personal"
+            ? { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }
+            : {}),
+        }
+      : {}),
     ...(profile.caBundlePath !== undefined &&
     baseEnv.SSL_CERT_FILE === undefined &&
     baseEnv.SSL_CERT_DIR === undefined
@@ -252,7 +285,7 @@ function antigravityEnvironment(
 }
 
 /** Bundled Python may look for certificates at paths absent on this Linux distribution. */
-const resolveAntigravityCaBundle = Effect.fn("resolveAntigravityCaBundle")(function* (
+export const resolveAntigravityCaBundle = Effect.fn("resolveAntigravityCaBundle")(function* (
   platform: NodeJS.Platform,
   baseEnv: NodeJS.ProcessEnv,
 ) {
@@ -480,6 +513,7 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
   const caBundlePath = yield* resolveAntigravityCaBundle(platform, input.baseEnv ?? process.env);
   const profile: AntigravityProfile = {
     platform,
+    ...(input.nativeProfile ? {} : { isolated: true }),
     geminiHome,
     acpDirectory,
     tokenPath: path.join(acpDirectory, "acp_token.json"),
@@ -589,7 +623,9 @@ export function buildAntigravityAcpSpawnInput(input: {
 }): AcpSessionRuntime.AcpSpawnInput {
   return {
     command: input.installation.executablePath,
-    args: ["acp"],
+    args: input.profile.isolated
+      ? ["acp", "--gemini-dir", input.profile.geminiHome, "--app-data-dir", "antigravity-acp"]
+      : ["acp"],
     cwd: input.cwd,
     env: antigravityEnvironment(
       input.profile,
