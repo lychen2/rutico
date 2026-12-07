@@ -1,0 +1,133 @@
+name: Rutico Android Release APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: Android ABI to package
+        required: false
+        default: arm64-v8a
+        type: choice
+        options:
+          - arm64-v8a
+          - armeabi-v7a,arm64-v8a
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rutico-android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Build Rutico Android (${{ inputs.abi || 'arm64-v8a' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_VARIANT: production
+      CI: "1"
+      EXPO_NO_GIT_STATUS: "1"
+      EXPO_NO_TYPESCRIPT_SETUP: "1"
+      NODE_OPTIONS: --max-old-space-size=6144
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: "%compiler% -v"
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+ and workspace dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+
+      - name: Expose pnpm on PATH
+        run: |
+          pnpm_version="$(node --print "require('./package.json').packageManager.split('@').pop()")"
+          vp_pnpm_bin="$HOME/.vite-plus/package_manager/pnpm/$pnpm_version/pnpm/bin"
+          echo "$vp_pnpm_bin" >> "$GITHUB_PATH"
+          "$vp_pnpm_bin/pnpm" --version
+
+      - name: Setup Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install native build tools and accept Android SDK licenses
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache ninja-build
+          ccache --zero-stats
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Cache Gradle and ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ${{ env.CCACHE_DIR }}
+          key: rutico-android-gradle-v1-${{ runner.os }}-${{ inputs.abi || 'arm64-v8a' }}-${{ hashFiles('apps/mobile/package.json', 'apps/mobile/app.config.ts', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            rutico-android-gradle-v1-${{ runner.os }}-${{ inputs.abi || 'arm64-v8a' }}-
+            rutico-android-gradle-v1-${{ runner.os }}-
+
+      - name: Prebuild Android project (production)
+        working-directory: apps/mobile
+        run: npx expo prebuild --clean --platform android
+
+      - name: Build optimized release APK
+        working-directory: apps/mobile/android
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon --console=plain \
+            -PreactNativeArchitectures="${{ inputs.abi || 'arm64-v8a' }}" \
+            -Pandroid.enableMinifyInReleaseBuilds=true \
+            -Pandroid.enableShrinkResourcesInReleaseBuilds=true \
+            -Pandroid.enablePngCrunchInReleaseBuilds=true \
+            -x lintVitalAnalyzeRelease \
+            -x lintVitalRelease
+
+      - name: Package APK artifact
+        id: pkg
+        shell: bash
+        run: |
+          abi="${{ inputs.abi || 'arm64-v8a' }}"
+          abi_slug="${abi//,/-}"
+          short_sha="$(git rev-parse --short=8 HEAD)"
+          version="$(sed -nE 's/.*versionName "([^"]+)".*/\1/p' apps/mobile/android/app/build.gradle | head -n 1)"
+          vc="$(sed -nE 's/.*versionCode ([0-9]+).*/\1/p' apps/mobile/android/app/build.gradle | head -n 1)"
+          apk_name="rutico-${version}-vc${vc}-${short_sha}-${abi_slug}.apk"
+          mkdir -p dist-apk
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "dist-apk/${apk_name}"
+          echo "apk_name=${apk_name}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "vc=${vc}" >> "$GITHUB_OUTPUT"
+          ls -lh "dist-apk/${apk_name}"
+          {
+            echo "### Rutico Android Release APK"
+            echo "- File: \`${apk_name}\`"
+            echo "- Version: \`${version}\` (\`versionCode ${vc}\`)"
+            echo "- ABI: \`${abi}\`"
+            echo "- Commit: \`${short_sha}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rutico-android-vc${{ steps.pkg.outputs.vc }}-${{ steps.pkg.outputs.short_sha }}
+          path: dist-apk/*.apk
+          retention-days: 30
+          if-no-files-found: error

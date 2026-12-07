@@ -131,7 +131,7 @@ export function RuticoMobileBackdrop(
         <Image
           source={MOBILE_HERO_SOURCE}
           contentFit="cover"
-          contentPosition={variant === "header" ? "right center" : "bottom right"}
+          contentPosition={variant === "header" ? "right center" : "bottom center"}
           accessibilityIgnoresInvertColors
           style={[StyleSheet.absoluteFill, { opacity: imageOpacity }]}
         />
