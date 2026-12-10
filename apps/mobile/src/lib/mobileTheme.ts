@@ -11,7 +11,7 @@ export * from "@t3tools/shared/mobileTheme";
 export const MOBILE_THEME_OPTIONS = SHARED_MOBILE_THEME_OPTIONS.map((option) =>
   option.id === DEFAULT_MOBILE_THEME_ID
     ? // oxlint-disable-next-line t3code/no-untranslated-copy -- product theme name
-      { ...option, label: "Rutico" }
+      { ...option, label: "Muteki" }
     : option,
 );
 

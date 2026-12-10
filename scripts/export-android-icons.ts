@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - One-shot icon asset generator probes optional local wallpaper paths directly.
+// @effect-diagnostics nodeBuiltinImport:off - One-shot icon asset generator renders Android Muteki assets cleanly.
 
 // Android masks a 72dp safe area inside 108dp; full-bleed backgrounds and a separate mark avoid double silhouettes/cropping.
 
-import * as NodeFS from "node:fs";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Console from "effect/Console";
@@ -15,26 +14,86 @@ import sharp from "sharp";
 
 type IconVariant = "dev" | "nightly" | "prod";
 
-const MOBILE_WALLPAPER_ENV_PATH = process.env.RUTICO_MOBILE_WALLPAPER_PATH?.trim() || null;
-const MOBILE_HERO_WEBP_PATH = "apps/mobile/assets/rutico-hero-mobile.webp";
-// Replicate the rightmost lavender edge before cropping so the 72dp safe zone stays centered while
-// the 108dp adaptive canvas fills every launcher mask seamlessly with pastel background pixels.
-const ADAPTIVE_PORTRAIT_RIGHT_EXTEND = 220;
-const ADAPTIVE_PORTRAIT_CROP = { left: 320, top: 998, width: 1020, height: 1020 } as const;
-const LEGACY_ICON_CROP = { left: 422, top: 1104, width: 812, height: 812 } as const;
-
 const ADAPTIVE_CANVAS = 432;
 const LEGACY_CANVAS = 1024;
 const SPLASH_CANVAS = 1152;
 const SVG_DENSITY = 320;
 const OUTPUT_DIRECTORY = "apps/mobile/assets";
-const PRODUCTION_BACKGROUND_COLOR = "#DECFFC";
 
-const STEM_PATH =
-  "M35 34C35 29.5817 38.5817 26 43 26H66.5C80.5833 26 90 34.4 90 46.5C90 57.6 82.05 65.4 69.8 66.8H51V54.2H65.2C71.7 54.2 75.6 51.3 75.6 46.5C75.6 41.7 71.7 38.8 65.2 38.8H50.2V94C50.2 98.4183 46.6183 102 42.2 102H40.5C37.4624 102 35 99.5376 35 96.5V34Z";
-const LEG_PATH =
-  "M56.5 70.5H72.2C74.9 70.5 77.4 71.9 78.8 74.2L94.4 99.2C95.3 100.6 94.1 102.4 92.5 102L84.8 99.8L79.6 102.5C78.4 103.1 76.9 102.6 76.2 101.5L56.5 70.5Z";
-const SPARK_PATH = "M97 23L99.5 29.5L106 32L99.5 34.5L97 41L94.5 34.5L88 32L94.5 29.5L97 23Z";
+// C2-a ("三段平云" / Muteki) geometry on a 128×128 canvas (centered at 64, 62.5 across 25..103 × 23.3..101.7 -> 78×78.4).
+const M_PEAKS_PATH =
+  "M31 61.5V28.8C31 25.8 33.5 23.3 36.5 23.3H38.5C40.5 23.3 42.3 24.3 43.4 25.9L64 48.2L84.6 25.9C85.7 24.3 87.5 23.3 89.5 23.3H91.5C94.5 23.3 97 25.8 97 28.8V61.5C97 63.2 95.7 64.5 94 64.5H86.5C84.8 64.5 83.5 63.2 83.5 61.5V42.8L68 59.3C65.8 61.6 62.2 61.6 60 59.3L44.5 42.8V61.5C44.5 63.2 43.2 64.5 41.5 64.5H34C32.3 64.5 31 63.2 31 61.5Z";
+const WAVE_PATH =
+  "M40 86.2 H84.5 C87.4 86.2 89.1 89.3 87.6 91.8 L83.8 98.2 C82.5 100.4 80.1 101.7 77.6 101.7 H54 C51.9 101.7 50.5 99.6 51.4 97.7 C52 96.5 53.2 95.8 54.6 95.8 H77.2 L79.8 91.6 H40 C38.5 91.6 37.3 90.4 37.3 88.9 C37.3 87.4 38.5 86.2 40 86.2 Z";
+
+const PALETTES: Record<
+  IconVariant,
+  {
+    readonly bgStart: string;
+    readonly bgMid: string;
+    readonly bgEnd: string;
+    readonly glowPrimary: string;
+    readonly glowSecondary: string;
+    readonly peaksStart: string;
+    readonly peaksMid: string;
+    readonly peaksEnd: string;
+    readonly cloudStart: string;
+    readonly cloudMid: string;
+    readonly cloudEnd: string;
+    readonly waveStart: string;
+    readonly waveMid: string;
+    readonly waveEnd: string;
+  }
+> = {
+  prod: {
+    bgStart: "#28223C",
+    bgMid: "#171326",
+    bgEnd: "#0D0A16",
+    glowPrimary: "#9E85F5",
+    glowSecondary: "#EC96B8",
+    peaksStart: "#FAF7FF",
+    peaksMid: "#C6B6FB",
+    peaksEnd: "#EAA3C7",
+    cloudStart: "#9B84F2",
+    cloudMid: "#F1E7FF",
+    cloudEnd: "#FAD49B",
+    waveStart: "#9A82EE",
+    waveMid: "#DF9FD0",
+    waveEnd: "#F8D29D",
+  },
+  dev: {
+    bgStart: "#FDFBFF",
+    bgMid: "#F5F0FF",
+    bgEnd: "#EAE2FF",
+    glowPrimary: "#B7A3F5",
+    glowSecondary: "#EE93B2",
+    peaksStart: "#6F57C9",
+    peaksMid: "#8A70DF",
+    peaksEnd: "#D873A0",
+    cloudStart: "#7D64D6",
+    cloudMid: "#9B80EC",
+    cloudEnd: "#E09768",
+    waveStart: "#7259CC",
+    waveMid: "#B668AC",
+    waveEnd: "#D99463",
+  },
+  nightly: {
+    bgStart: "#36214D",
+    bgMid: "#221336",
+    bgEnd: "#130B20",
+    glowPrimary: "#C77DFF",
+    glowSecondary: "#FF75A0",
+    peaksStart: "#FFF2FF",
+    peaksMid: "#D89EFF",
+    peaksEnd: "#FF9EC4",
+    cloudStart: "#B97AFF",
+    cloudMid: "#F8E8FF",
+    cloudEnd: "#FFE099",
+    waveStart: "#B46EFF",
+    waveMid: "#F58CC4",
+    waveEnd: "#FFD58A",
+  },
+};
 
 export class AndroidIconRenderError extends Schema.TaggedError<AndroidIconRenderError>()(
   "AndroidIconRenderError",
@@ -66,107 +125,86 @@ const composite = (
   });
 
 function markTransform(size: number, fraction: number): string {
-  // Bounds around the 128x128 Ribbon-R + spark composition (35..106 x 23..103 -> 71x80 centered ~70.5, 63).
-  const scale = (size * fraction) / 80;
-  const tx = size / 2 - 66 * scale;
-  const ty = size / 2 - 63 * scale;
+  const scale = (size * fraction) / 78.4;
+  const tx = size / 2 - 64 * scale;
+  const ty = size / 2 - 62.5 * scale;
   return `translate(${tx.toFixed(3)} ${ty.toFixed(3)}) scale(${scale.toFixed(4)})`;
 }
 
-function renderColorForeground(size: number, variant: IconVariant = "prod") {
-  const [stemTop, stemMid, stemBot, legStart, legEnd, spark] =
-    variant === "dev"
-      ? ["#8A70DF", "#7053CE", "#5E43B8", "#F199B7", "#DF6D96", "#8A70DF"]
-      : variant === "nightly"
-        ? ["#F8D8FF", "#D89EFF", "#B46EFF", "#FFB3CE", "#FF75A0", "#FFE082"]
-        : ["#F0EAFF", "#B7A3F5", "#8F75E6", "#FFD6E3", "#EE93B2", "#F8CF86"];
-  const transform = markTransform(size, 0.44);
+function renderColorForeground(size: number, variant: IconVariant = "prod", fraction = 0.5) {
+  const p = PALETTES[variant];
+  const id = `muteki-android-${variant}`;
+  const transform = markTransform(size, fraction);
   const svg = canvasSvg(
     size,
     `<defs>
-      <linearGradient id="fg-stem" x1="35" y1="26" x2="88" y2="102" gradientUnits="userSpaceOnUse">
-        <stop stop-color="${stemTop}"/>
-        <stop offset="0.52" stop-color="${stemMid}"/>
-        <stop offset="1" stop-color="${stemBot}"/>
+      <linearGradient id="${id}-peaks" x1="28" y1="22" x2="100" y2="64" gradientUnits="userSpaceOnUse">
+        <stop stop-color="${p.peaksStart}"/>
+        <stop offset="0.5" stop-color="${p.peaksMid}"/>
+        <stop offset="1" stop-color="${p.peaksEnd}"/>
       </linearGradient>
-      <linearGradient id="fg-leg" x1="56" y1="70" x2="96" y2="103" gradientUnits="userSpaceOnUse">
-        <stop stop-color="${legStart}"/>
-        <stop offset="1" stop-color="${legEnd}"/>
+      <linearGradient id="${id}-cloud" x1="24" y1="74" x2="104" y2="74" gradientUnits="userSpaceOnUse">
+        <stop stop-color="${p.cloudStart}" stop-opacity="0.86"/>
+        <stop offset="0.5" stop-color="${p.cloudMid}" stop-opacity="0.98"/>
+        <stop offset="1" stop-color="${p.cloudEnd}" stop-opacity="0.92"/>
+      </linearGradient>
+      <linearGradient id="${id}-wave" x1="34" y1="86" x2="94" y2="104" gradientUnits="userSpaceOnUse">
+        <stop stop-color="${p.waveStart}" stop-opacity="0.88"/>
+        <stop offset="0.55" stop-color="${p.waveMid}" stop-opacity="0.92"/>
+        <stop offset="1" stop-color="${p.waveEnd}" stop-opacity="0.86"/>
       </linearGradient>
     </defs>
     <g transform="${transform}">
-      <path d="${STEM_PATH}" fill="url(#fg-stem)"/>
-      <path d="${LEG_PATH}" fill="url(#fg-leg)"/>
-      <path d="${SPARK_PATH}" fill="${spark}"/>
+      <path d="${M_PEAKS_PATH}" fill="url(#${id}-peaks)"/>
+      <rect x="25" y="72.5" width="22" height="5.8" rx="2.9" fill="url(#${id}-cloud)" fill-opacity="0.82"/>
+      <rect x="52" y="71.2" width="24" height="6.4" rx="3.2" fill="url(#${id}-cloud)"/>
+      <rect x="81" y="72.5" width="22" height="5.8" rx="2.9" fill="url(#${id}-cloud)" fill-opacity="0.82"/>
+      <path d="${WAVE_PATH}" fill="url(#${id}-wave)"/>
+      <rect x="38" y="96" width="9" height="5.2" rx="2.6" fill="url(#${id}-wave)" fill-opacity="0.55"/>
     </g>`,
   );
-  return rasterize("foreground", svg, size);
+  return rasterize(`${variant}-foreground`, svg, size);
 }
-
-function renderPortraitForeground(portraitMaster: Buffer) {
-  return Effect.tryPromise({
-    try: () =>
-      sharp(portraitMaster)
-        .resize(ADAPTIVE_CANVAS, ADAPTIVE_CANVAS, { fit: "cover", position: "center" })
-        .removeAlpha()
-        .png()
-        .toBuffer(),
-    catch: (cause) => new AndroidIconRenderError({ layer: "portrait-foreground", cause }),
-  });
-}
-
-const renderLegacyPortraitIcon = Effect.fn("androidIcons.renderLegacyPortraitIcon")(function* (
-  legacyMaster: Buffer | null,
-) {
-  if (!legacyMaster) {
-    const background = yield* renderBackground("prod", LEGACY_CANVAS);
-    const foreground = yield* renderColorForeground(LEGACY_CANVAS, "prod");
-    return yield* composite("android-legacy-icon", background, [{ input: foreground }]);
-  }
-
-  return yield* Effect.tryPromise({
-    try: () =>
-      sharp(legacyMaster)
-        .resize(LEGACY_CANVAS, LEGACY_CANVAS, { fit: "cover", position: "center" })
-        .removeAlpha()
-        .png()
-        .toBuffer(),
-    catch: (cause) => new AndroidIconRenderError({ layer: "legacy-portrait-icon", cause }),
-  });
-});
 
 function renderMonochromeMark(layer: string, size: number, fraction: number) {
   const svg = canvasSvg(
     size,
     `<g transform="${markTransform(size, fraction)}">
-      <path d="${STEM_PATH}" fill="#ffffff"/>
-      <path d="${LEG_PATH}" fill="#ffffff"/>
-      <path d="${SPARK_PATH}" fill="#ffffff"/>
+      <path d="${M_PEAKS_PATH}" fill="#ffffff"/>
+      <rect x="25" y="72.5" width="22" height="5.8" rx="2.9" fill="#ffffff" fill-opacity="0.65"/>
+      <rect x="52" y="71.2" width="24" height="6.4" rx="3.2" fill="#ffffff" fill-opacity="0.88"/>
+      <rect x="81" y="72.5" width="22" height="5.8" rx="2.9" fill="#ffffff" fill-opacity="0.65"/>
+      <path d="${WAVE_PATH}" fill="#ffffff" fill-opacity="0.82"/>
+      <rect x="38" y="96" width="9" height="5.2" rx="2.6" fill="#ffffff" fill-opacity="0.5"/>
     </g>`,
   );
   return rasterize(layer, svg, size);
 }
 
 function renderBackground(variant: IconVariant, size: number) {
-  const [start, end, glowA, glowB] =
-    variant === "dev"
-      ? ["#F4EFFF", "#D8CEFF", "#8A70DF", "#F4A5C1"]
-      : variant === "nightly"
-        ? ["#F6EAFF", "#DAC8FC", "#C77DFF", "#F49AC1"]
-        : ["#F9EEFF", PRODUCTION_BACKGROUND_COLOR, "#B7A3F5", "#EE93B2"];
+  const p = PALETTES[variant];
   return rasterize(
     `${variant}-background`,
     canvasSvg(
       size,
       `<defs>
         <linearGradient id="bg-${variant}" x1="0" y1="0" x2="${size}" y2="${size}" gradientUnits="userSpaceOnUse">
-          <stop stop-color="${start}"/>
-          <stop offset="1" stop-color="${end}"/>
+          <stop stop-color="${p.bgStart}"/>
+          <stop offset="0.55" stop-color="${p.bgMid}"/>
+          <stop offset="1" stop-color="${p.bgEnd}"/>
         </linearGradient>
+        <radialGradient id="g1-${variant}" cx="0.22" cy="0.16" r="0.68">
+          <stop stop-color="${p.glowPrimary}" stop-opacity="0.26"/>
+          <stop offset="1" stop-color="${p.glowPrimary}" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="g2-${variant}" cx="0.84" cy="0.86" r="0.62">
+          <stop stop-color="${p.glowSecondary}" stop-opacity="0.20"/>
+          <stop offset="1" stop-color="${p.glowSecondary}" stop-opacity="0"/>
+        </radialGradient>
       </defs>
       <rect width="${size}" height="${size}" fill="url(#bg-${variant})"/>
-      <circle cx="${Math.round(size * 0.74)}" cy="${Math.round(size * 0.26)}" r="${Math.round(size * 0.25)}" fill="${glowB}" fill-opacity="0.22"/>
-      <circle cx="${Math.round(size * 0.3)}" cy="${Math.round(size * 0.74)}" r="${Math.round(size * 0.26)}" fill="${glowA}" fill-opacity="0.22"/>`,
+      <rect width="${size}" height="${size}" fill="url(#g1-${variant})"/>
+      <rect width="${size}" height="${size}" fill="url(#g2-${variant})"/>`,
     ),
     size,
   );
@@ -174,71 +212,25 @@ function renderBackground(variant: IconVariant, size: number) {
 
 const renderSplashIcon = Effect.fn("androidIcons.renderSplashIcon")(function* (
   variant: IconVariant,
-  portraitMaster: Buffer | null,
 ) {
-  if (!portraitMaster) {
-    const background = yield* renderBackground(variant, SPLASH_CANVAS);
-    const foreground = yield* renderColorForeground(SPLASH_CANVAS, variant);
-    return yield* composite(`${variant}-splash`, background, [{ input: foreground }]);
-  }
-
+  const background = yield* renderBackground(variant, SPLASH_CANVAS);
+  const foreground = yield* renderColorForeground(SPLASH_CANVAS, variant, 0.56);
+  const medallion = yield* composite(`${variant}-splash-medallion`, background, [
+    { input: foreground },
+  ]);
+  const center = SPLASH_CANVAS / 2;
+  const radius = 330;
+  const circleMask = canvasSvg(
+    SPLASH_CANVAS,
+    `<circle cx="${center}" cy="${center}" r="${radius}" fill="#ffffff"/>`,
+  );
   return yield* Effect.tryPromise({
-    try: async () => {
-      const medallionSize = 620;
-      const offset = Math.round((SPLASH_CANVAS - medallionSize) / 2);
-      const center = SPLASH_CANVAS / 2;
-      const radius = medallionSize / 2;
-      const [ringStart, ringEnd, auraColor] =
-        variant === "dev"
-          ? ["#9F94FA", "#EE93B2", "#8A70DF"]
-          : variant === "nightly"
-            ? ["#D89EFF", "#FF75A0", "#C77DFF"]
-            : ["#B7A3F5", "#EE93B2", "#B7A3F5"];
-
-      const portraitLayer = await sharp(portraitMaster)
-        .resize(medallionSize, medallionSize, { fit: "cover", position: "center" })
-        .ensureAlpha()
-        .toBuffer();
-
-      const circleMask = canvasSvg(
-        SPLASH_CANVAS,
-        `<circle cx="${center}" cy="${center}" r="${radius - 8}" fill="#ffffff"/>`,
-      );
-      const ringOverlay = canvasSvg(
-        SPLASH_CANVAS,
-        `<defs>
-          <linearGradient id="splash-ring-${variant}" x1="${offset}" y1="${offset}" x2="${offset + medallionSize}" y2="${offset + medallionSize}" gradientUnits="userSpaceOnUse">
-            <stop stop-color="${ringStart}"/>
-            <stop offset="1" stop-color="${ringEnd}"/>
-          </linearGradient>
-        </defs>
-        <circle cx="${center}" cy="${center}" r="${radius + 14}" stroke="${auraColor}" stroke-opacity="0.24" stroke-width="18"/>
-        <circle cx="${center}" cy="${center}" r="${radius - 8}" stroke="url(#splash-ring-${variant})" stroke-width="12"/>`,
-      );
-
-      const canvas = await sharp({
-        create: {
-          width: SPLASH_CANVAS,
-          height: SPLASH_CANVAS,
-          channels: 4,
-          background: { r: 0, g: 0, b: 0, alpha: 0 },
-        },
-      })
-        .composite([{ input: portraitLayer, left: offset, top: offset }])
-        .png()
-        .toBuffer();
-
-      const masked = await sharp(canvas)
+    try: () =>
+      sharp(medallion)
         .composite([{ input: Buffer.from(circleMask), blend: "dest-in" }])
         .png()
-        .toBuffer();
-
-      return sharp(masked)
-        .composite([{ input: Buffer.from(ringOverlay), left: 0, top: 0 }])
-        .png()
-        .toBuffer();
-    },
-    catch: (cause) => new AndroidIconRenderError({ layer: `${variant}-portrait-splash`, cause }),
+        .toBuffer(),
+    catch: (cause) => new AndroidIconRenderError({ layer: `${variant}-splash-mask`, cause }),
   });
 });
 
@@ -247,71 +239,29 @@ const exportAndroidIcons = Effect.gen(function* () {
   const path = yield* Path.Path;
   const repositoryRoot = path.resolve(import.meta.dirname, "..");
 
-  const portraitAssets = yield* Effect.tryPromise({
-    try: async () => {
-      const heroPath = path.join(repositoryRoot, MOBILE_HERO_WEBP_PATH);
-      const sourcePath =
-        MOBILE_WALLPAPER_ENV_PATH && NodeFS.existsSync(MOBILE_WALLPAPER_ENV_PATH)
-          ? MOBILE_WALLPAPER_ENV_PATH
-          : NodeFS.existsSync(heroPath)
-            ? heroPath
-            : null;
-      if (!sourcePath) {
-        return null;
-      }
-      const wroteHero = sourcePath !== heroPath;
-      if (wroteHero) {
-        const heroWebp = await sharp(sourcePath).webp({ quality: 86 }).toBuffer();
-        NodeFS.mkdirSync(path.dirname(heroPath), { recursive: true });
-        NodeFS.writeFileSync(heroPath, heroWebp);
-      }
-      const extendedSource = await sharp(sourcePath)
-        .extend({
-          top: 0,
-          bottom: 0,
-          left: 0,
-          right: ADAPTIVE_PORTRAIT_RIGHT_EXTEND,
-          extendWith: "copy",
-        })
-        .png()
-        .toBuffer();
-      const [adaptivePortrait, legacyPortrait] = await Promise.all([
-        sharp(extendedSource).extract(ADAPTIVE_PORTRAIT_CROP).png().toBuffer(),
-        sharp(extendedSource).extract(LEGACY_ICON_CROP).png().toBuffer(),
-      ]);
-      return { adaptivePortrait, legacyPortrait, wroteHero };
-    },
-    catch: (cause) => new AndroidIconRenderError({ layer: "mobile-wallpaper", cause }),
-  });
-
-  if (portraitAssets?.wroteHero) {
-    yield* Console.log(`wrote ${MOBILE_HERO_WEBP_PATH}`);
-  }
-
-  const adaptiveMaster = portraitAssets?.adaptivePortrait ?? null;
-  const legacyMaster = portraitAssets?.legacyPortrait ?? null;
-
-  const foreground = adaptiveMaster
-    ? yield* renderPortraitForeground(adaptiveMaster)
-    : yield* renderColorForeground(ADAPTIVE_CANVAS, "prod");
+  const prodBackground = yield* renderBackground("prod", LEGACY_CANVAS);
+  const prodLegacyForeground = yield* renderColorForeground(LEGACY_CANVAS, "prod", 0.64);
+  const legacyIcon = yield* composite("android-legacy-icon", prodBackground, [
+    { input: prodLegacyForeground },
+  ]);
 
   const outputs = [
-    ["android-icon-foreground.png", foreground],
-    ["android-legacy-icon.png", yield* renderLegacyPortraitIcon(legacyMaster)],
+    ["android-icon-foreground.png", yield* renderColorForeground(ADAPTIVE_CANVAS, "prod", 0.5)],
+    ["android-legacy-icon.png", legacyIcon],
     ["android-icon-background-prod.png", yield* renderBackground("prod", ADAPTIVE_CANVAS)],
     ["android-icon-background-dev.png", yield* renderBackground("dev", ADAPTIVE_CANVAS)],
     ["android-icon-background-nightly.png", yield* renderBackground("nightly", ADAPTIVE_CANVAS)],
     [
       "android-icon-mark.png",
-      yield* renderMonochromeMark("android-icon-mark", ADAPTIVE_CANVAS, 0.44),
+      yield* renderMonochromeMark("android-icon-mark", ADAPTIVE_CANVAS, 0.48),
     ],
     [
       "android-notification-icon.png",
       yield* renderMonochromeMark("android-notification-icon", 96, 0.72),
     ],
-    ["android-splash-icon-dev.png", yield* renderSplashIcon("dev", legacyMaster)],
-    ["android-splash-icon-nightly.png", yield* renderSplashIcon("nightly", legacyMaster)],
-    ["android-splash-icon-prod.png", yield* renderSplashIcon("prod", legacyMaster)],
+    ["android-splash-icon-dev.png", yield* renderSplashIcon("dev")],
+    ["android-splash-icon-nightly.png", yield* renderSplashIcon("nightly")],
+    ["android-splash-icon-prod.png", yield* renderSplashIcon("prod")],
   ] as const;
   for (const [name, contents] of outputs) {
     yield* fs.writeFile(path.join(repositoryRoot, OUTPUT_DIRECTORY, name), contents);

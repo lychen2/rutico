@@ -199,15 +199,20 @@ const findCachedNpxCcusageBinary = Effect.fn("antigravityCcusage.findCachedNpxCc
     const entries = yield* fs
       .readDirectory(npxRoot)
       .pipe(Effect.catchCause(() => Effect.succeed([])));
-    const binaryName = platform === "win32" ? "ccusage.exe" : "ccusage";
+    const binaryName = platform === "win32" ? "ccusage.cmd" : "ccusage";
+    const scopedBinaryName = platform === "win32" ? "ccusage.exe" : "ccusage";
     for (const hashDir of entries) {
+      const binCandidate = path.join(npxRoot, hashDir, "node_modules", ".bin", binaryName);
+      if (yield* fs.exists(binCandidate).pipe(Effect.catchCause(() => Effect.succeed(false)))) {
+        return binCandidate;
+      }
       const scopeDir = path.join(npxRoot, hashDir, "node_modules", "@ccusage");
       const pkgs = yield* fs
         .readDirectory(scopeDir)
         .pipe(Effect.catchCause(() => Effect.succeed([])));
       for (const pkg of pkgs) {
         if (!pkg.startsWith("ccusage-")) continue;
-        const candidate = path.join(scopeDir, pkg, "bin", binaryName);
+        const candidate = path.join(scopeDir, pkg, "bin", scopedBinaryName);
         if (yield* fs.exists(candidate).pipe(Effect.catchCause(() => Effect.succeed(false)))) {
           return candidate;
         }

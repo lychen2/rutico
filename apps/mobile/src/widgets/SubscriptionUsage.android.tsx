@@ -74,17 +74,17 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
     remaining <= 10 ? colors.error : remaining <= 40 ? colors.warning : colors.healthy;
   // English until the app publishes its first snapshot in the UI language.
   const text = props.text ?? {
-    refresh: "Open Rutico to refresh",
+    refresh: "Open Muteki to refresh",
     left: "left",
     asOf: "As of {time}",
-    tapToConnect: "Tap to connect in Rutico",
+    tapToConnect: "Tap to connect in Muteki",
     moreInApp: {} as Record<string, string>,
   };
   const providers = props.providers ?? [
     {
       name: "Codex",
       // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
-      detail: "Open Rutico to connect",
+      detail: "Open Muteki to connect",
       windows: [],
       expiresAt: 0,
       totalWindows: 0,
@@ -92,7 +92,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
     {
       name: "Claude",
       // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
-      detail: "Open Rutico to connect",
+      detail: "Open Muteki to connect",
       windows: [],
       expiresAt: 0,
       totalWindows: 0,
@@ -520,7 +520,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
           {hidden > 0 ? (
             <Text color={colors.muted} maxLines={1} style={{ fontSize: 10 }}>
               {/* oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text */}
-              {text.moreInApp[String(hidden)] ?? `${hidden} more in Rutico`}
+              {text.moreInApp[String(hidden)] ?? `${hidden} more in Muteki`}
             </Text>
           ) : null}
         </Column>

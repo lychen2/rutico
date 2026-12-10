@@ -294,18 +294,23 @@ function PairingForm({
     setSubmitError(null);
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    let outcome: PairingOutcome;
+    let outcome: PairingOutcome | undefined;
+    let connectFailure: unknown;
     try {
       outcome = await onConnectPress(pairingUrl, routeFor);
-    } finally {
-      if (submitTokenRef.current === token) {
-        inFlightSubmitRef.current = false;
-        if (mountedRef.current) {
-          setIsSubmitting(false);
-        }
+    } catch (error) {
+      connectFailure = error;
+    }
+    if (submitTokenRef.current === token) {
+      inFlightSubmitRef.current = false;
+      if (mountedRef.current) {
+        setIsSubmitting(false);
       }
     }
-    if (!mountedRef.current || submitTokenRef.current !== token) {
+    if (connectFailure !== undefined) {
+      throw connectFailure;
+    }
+    if (!outcome || !mountedRef.current || submitTokenRef.current !== token) {
       return;
     }
     setSubmitError(outcome.error);

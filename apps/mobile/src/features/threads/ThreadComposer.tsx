@@ -623,7 +623,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       environmentId: props.environmentId,
       threadTitle: props.selectedThread.title,
       // oxlint-disable-next-line t3code/no-untranslated-copy -- product name fallback for Live Activity
-      projectTitle: props.environmentLabel ?? "Rutico",
+      projectTitle: props.environmentLabel ?? "Muteki",
     });
   };
 

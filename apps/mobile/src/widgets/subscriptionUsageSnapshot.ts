@@ -172,7 +172,7 @@ function subscriptionUsageText(
   maxHiddenWindows: number,
 ): SubscriptionUsageText {
   return {
-    refresh: resolve(msg`Open ${{ app: "Rutico" }} to refresh`),
+    refresh: resolve(msg`Open ${{ app: "Muteki" }} to refresh`),
     noSessionLimit: resolve(msg("No session limit reported")),
     noWeeklyLimit: resolve(msg("No weekly limit reported")),
     subscriptionRemaining: resolve(msg("Subscription remaining")),
@@ -182,10 +182,10 @@ function subscriptionUsageText(
     ),
     left: resolve(msg({ context: "follows a bold percentage, as in 40% left" })`left`),
     notApplicable: resolve(msg({ context: "no usage limit for the chosen period" })`N/A`),
-    openApp: resolve(msg`Open ${{ app: "Rutico" }}`),
+    openApp: resolve(msg`Open ${{ app: "Muteki" }}`),
     noLimits: resolve(msg("No subscription limits available.")),
     asOf: resolve(msg`As of ${{ time: "{time}" }}`),
-    tapToConnect: resolve(msg`Tap to connect in ${{ app: "Rutico" }}`),
+    tapToConnect: resolve(msg`Tap to connect in ${{ app: "Muteki" }}`),
     providerAccessibility: resolve(
       // oxlint-disable-next-line t3code/no-untranslated-copy -- placeholders the widget fills in
       msg`${{ provider: "{provider}" }}. ${{ detail: "{detail}" }}.`,
@@ -201,8 +201,8 @@ function subscriptionUsageText(
           msg`${plural(
             { count: index + 1 },
             {
-              one: part`${{ count: index + 1 }} more in ${{ app: "Rutico" }}`,
-              other: part`${{ count: index + 1 }} more in ${{ app: "Rutico" }}`,
+              one: part`${{ count: index + 1 }} more in ${{ app: "Muteki" }}`,
+              other: part`${{ count: index + 1 }} more in ${{ app: "Muteki" }}`,
             },
           )}`,
         ),

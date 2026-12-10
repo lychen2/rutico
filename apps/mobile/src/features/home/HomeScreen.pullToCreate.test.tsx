@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { ThreadRowPermissions } from "../../state/thread-row-permissions";
 import { makeThreadShellFixture } from "../../test-fixtures";
+import type { BulkThreadListHandlers } from "../threads/ThreadListSelectionBar";
 import type { ThreadListV2Layout, ThreadListV2ThreadListItem } from "../threads/threadListV2";
 
 interface CapturedPanConfig {
@@ -346,11 +347,27 @@ function mountHomeScreen(onStartNewTask: () => void) {
   const root = createRoot(container);
   roots.push(root);
 
+  const bulkActions: BulkThreadListHandlers = {
+    settleThreads: async () => 0,
+    unsettleThreads: async () => 0,
+    snoozeThreads: async () => 0,
+    unsnoozeThreads: async () => 0,
+    pinThreads: async () => 0,
+    unpinThreads: async () => 0,
+    regenerateThreadTitles: async () => 0,
+    markThreadsUnread: async () => 0,
+    archiveThreads: async () => 0,
+    confirmDeleteThreads: () => {},
+  };
+
   act(() => {
     root.render(
       <HomeScreen
         visible
-        noticeClearance={0}
+        selection={{ active: false }}
+        onSelectionChange={() => {}}
+        bulkActions={bulkActions}
+        onOpenThread={() => {}}
         projects={[project]}
         threads={[thread]}
         pendingTasks={[]}

@@ -89,19 +89,19 @@ function LiveEnvironmentTelemetryChip(props: {
       activeController = controller;
       activeTimeout = setTimeout(() => controller.abort(), LATENCY_PROBE_TIMEOUT_MS);
       const startedAt = performance.now();
-      try {
-        const probeUrl = new URL("/api/auth/session", httpBaseUrl).toString();
-        await fetch(probeUrl, { method: "GET", signal: controller.signal });
-        if (!disposed) {
-          setLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
-        }
-      } catch {
-        // Keep last valid sample or fall back to "Online" when offline/aborted.
-      } finally {
-        if (activeTimeout !== null) {
-          clearTimeout(activeTimeout);
-          activeTimeout = null;
-        }
+      const probeUrl = new URL("/api/auth/session", httpBaseUrl).toString();
+      await fetch(probeUrl, { method: "GET", signal: controller.signal })
+        .then(() => {
+          if (!disposed) {
+            setLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
+          }
+        })
+        .catch(() => {
+          // Keep last valid sample or fall back to "Online" when offline/aborted.
+        });
+      if (activeTimeout !== null) {
+        clearTimeout(activeTimeout);
+        activeTimeout = null;
       }
     };
 

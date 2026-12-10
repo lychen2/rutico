@@ -123,6 +123,30 @@ it.layer(NodeServices.layer)("antigravityCcusage", (it) => {
         });
         expect(daily).toHaveLength(1);
         expect(daily[0]?.date).toBe("2026-12-09");
+
+        // Also verify cached ~/.npm/_npx/*/node_modules/.bin/ccusage resolution when PATH has no ccusage.
+        const npxHome = path.join(dir, "npx-cached-home");
+        const npxBinDir = path.join(npxHome, ".npm", "_npx", "abc123", "node_modules", ".bin");
+        yield* fs.makeDirectory(npxBinDir, { recursive: true });
+        yield* fs.copyFile(ccusageBin, path.join(npxBinDir, "ccusage"));
+        yield* fs.chmod(path.join(npxBinDir, "ccusage"), 0o755);
+        invalidateAntigravityCcusageCache();
+        const cachedProbe = yield* makeAntigravityCcusageProbe({
+          profile: { mode: "isolated", directory: isolatedDir },
+          settings: {
+            weeklyNeonWarnTokens: "",
+            weeklyNeonLimitTokens: "",
+            enforceWeeklyNeonLimit: true,
+          },
+          environment: {
+            PATH: "/usr/bin:/bin",
+            HOME: npxHome,
+            USERPROFILE: npxHome,
+          },
+          platform,
+        });
+        const cachedLimits = yield* cachedProbe;
+        expect(cachedLimits.windows[0]?.usedTokens).toBe(900_000_000);
       }),
   );
 });

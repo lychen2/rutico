@@ -212,9 +212,9 @@ describe("mobile themes", () => {
     });
   });
 
-  it("labels the default mobile theme Rutico", () => {
+  it("labels the default mobile theme Muteki", () => {
     expect(MOBILE_THEME_OPTIONS.find(({ id }) => id === DEFAULT_MOBILE_THEME_ID)?.label).toBe(
-      "Rutico",
+      "Muteki",
     );
   });
 
