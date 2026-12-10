@@ -64,18 +64,23 @@ function BreakdownRow({
   deletions,
   maxScale,
 }: DiffTotals & { label: string; maxScale: number }) {
+  const gt = useGT();
   const sum = additions + deletions;
   const barScale = maxScale > 0 ? Math.min(1, Math.max(sum > 0 ? 0.08 : 0, sum / maxScale)) : 0;
   const addRatio = sum > 0 ? (additions / sum) * 100 : 0;
   const delRatio = sum > 0 ? (deletions / sum) * 100 : 0;
-
   return (
     <>
-      <span className="font-sans">{label}</span>
-      <span className="text-right text-diff-addition-foreground">
+      <span className="font-sans">
+        {label}{" "}
+        <span className="sr-only">{gt`${{ additions }} additions, ${{ deletions }} deletions`}</span>
+      </span>
+      <span aria-hidden="true" className="text-right text-diff-addition-foreground">
         +{formatDiffCount(additions)}
       </span>
-      <span className="text-right text-diff-deletion">-{formatDiffCount(deletions)}</span>
+      <span aria-hidden="true" className="text-right text-diff-deletion">
+        -{formatDiffCount(deletions)}
+      </span>
       <span
         aria-hidden="true"
         data-slot="change-breakdown-bar"

@@ -36,6 +36,7 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useSharedIndicator } from "~/lib/motion/useSharedIndicator";
 import { cn } from "~/lib/utils";
+import { preloadThreadPreviewMiniPlayer } from "../preview/ThreadPreviewMiniPlayerHost";
 import type { DeviceStreamHandle, DeviceViewControls } from "./DeviceStreamView";
 import type { DeviceControls } from "./useDeviceControls";
 
@@ -278,7 +279,11 @@ export function DeviceControlsRail(props: {
             <MoreHorizontal />
           </MenuTrigger>
           <MenuPopup side={popupSide} align="end">
-            <MenuItem onClick={props.onFloat}>
+            <MenuItem
+              onPointerEnter={preloadThreadPreviewMiniPlayer}
+              onFocus={preloadThreadPreviewMiniPlayer}
+              onClick={props.onFloat}
+            >
               <PictureInPicture2 />
               <T>Float device over chat</T>
             </MenuItem>

@@ -1,4 +1,5 @@
 import type { ThreadId } from "@t3tools/contracts";
+import { restoreHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -22,6 +23,7 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
   readonly view?: "conversation" | "activity" | "work" | undefined;
   readonly compactSnapshot?: boolean | undefined;
   readonly detach?: boolean | undefined;
+  readonly deferTurns?: boolean | undefined;
   readonly signer: Option.Option<ManagedRelay.ManagedRelayDpopSigner["Service"]>;
   readonly remoteAuthorization?: Option.Option<RemoteEnvironmentAuthorization["Service"]>;
   readonly timeoutMs?: number;
@@ -30,8 +32,12 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
     params: { threadId: input.threadId },
     query: {
       cursor: input.cursor,
+      dedupeBodies: "1",
       compactIds: "1",
-      ...(input.throughEntryId === undefined && input.view === undefined ? { deferWork: "1" } : {}),
+      compactItemBodies: "1",
+      ...(input.view === undefined
+        ? { deferWork: "1", ...(input.deferTurns === false ? {} : { deferTurns: "1" }) }
+        : {}),
       ...(input.compactSnapshot === true && input.throughEntryId === undefined
         ? { compactSnapshot: "1" }
         : {}),
@@ -48,5 +54,5 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
     timeoutMs: input.timeoutMs ?? DEFAULT_THREAD_HISTORY_TIMEOUT_MS,
     request: ({ client, headers }) =>
       client.threadHistoryPage({ ...endpoint, headers: withOrchestrationProtocolHeader(headers) }),
-  });
+  }).pipe(Effect.map(restoreHistoryPageBodies));
 });

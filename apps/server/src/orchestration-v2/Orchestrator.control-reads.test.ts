@@ -800,7 +800,13 @@ it.effect(
             updatedAt: now,
             type: "user_input_request",
             requestId,
-            questions: [],
+            // "invalid" keeps the value checks below from failing on the key instead.
+            questions: ["text", "list", "codex", "invalid"].map((id) => ({
+              id,
+              header: id,
+              question: id,
+              options: [],
+            })),
           },
         });
         const answers = { text: "Blue", list: ["Red"], codex: { answers: ["Green"] } };
@@ -2859,196 +2865,176 @@ it.effect("a message waits for the worktree a launch is still preparing", () =>
   }).pipe(Effect.provide(Layer.mergeAll(layerTest, WorktreeSetupTracker.layer))),
 );
 
-it.effect(
-  "binding a worktree while a run is active does not detach the run's provider session",
-  () =>
-    Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const outbox = yield* EffectOutbox.EffectOutboxV2;
-      const threadId = ThreadId.make("thread:bind-active");
-      const now = yield* DateTime.now;
-      const sessionId = ProviderSessionId.make("session:bind-active");
-      const providerThreadId = ProviderThreadId.make("provider-thread:bind-active");
-      const runId = RunId.make("run:bind-active");
-      const nodeId = NodeId.make("node:bind-active");
-      const attemptId = RunAttemptId.make("attempt:bind-active");
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        commandId: CommandId.make("create-bind-active"),
-        threadId,
-        projectId: ProjectId.make("project:bind-active"),
-        title: "Bind active",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: null,
-        createdBy: "agent",
-        creationSource: "mcp",
-      });
-      yield* projections.apply({
-        id: EventId.make("bind-active:session"),
-        type: "provider-session.attached",
-        threadId,
-        occurredAt: now,
-        payload: {
-          id: sessionId,
-          driver: adapter.driver,
-          providerInstanceId: instanceId,
-          status: "ready",
-          cwd: "/repo",
-          model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
-          createdAt: now,
-          updatedAt: now,
-          lastError: null,
-        },
-      });
-      yield* projections.apply({
-        id: EventId.make("bind-active:provider-thread"),
-        type: "provider-thread.updated",
-        threadId,
-        occurredAt: now,
-        payload: {
-          id: providerThreadId,
-          driver: adapter.driver,
-          providerInstanceId: instanceId,
-          providerSessionId: sessionId,
-          appThreadId: threadId,
-          ownerNodeId: null,
-          nativeThreadRef: {
-            driver: adapter.driver,
-            nativeId: "native:bind-active",
-            strength: "strong",
-          },
-          nativeConversationHeadRef: null,
-          status: "active",
-          firstRunOrdinal: 1,
-          lastRunOrdinal: 1,
-          handoffIds: [],
-          forkedFrom: null,
-          createdAt: now,
-          updatedAt: now,
-        },
-      });
-      yield* projections.apply({
-        id: EventId.make("bind-active:run"),
-        type: "run.created",
-        threadId,
-        occurredAt: now,
-        payload: {
-          id: runId,
-          threadId,
-          ordinal: 1,
-          providerInstanceId: instanceId,
-          modelSelection,
-          providerThreadId,
-          userMessageId: MessageId.make("message:bind-active"),
-          rootNodeId: nodeId,
-          activeAttemptId: attemptId,
-          status: "running",
-          requestedAt: now,
-          startedAt: now,
-          completedAt: null,
-          checkpointId: null,
-          contextHandoffId: null,
-        },
-      });
-      yield* projections.apply({
-        id: EventId.make("bind-active:turn"),
-        type: "provider-turn.updated",
-        threadId,
-        runId,
-        occurredAt: now,
-        payload: {
-          id: ProviderTurnId.make("provider-turn:bind-active"),
-          providerThreadId,
-          nodeId,
-          runAttemptId: attemptId,
-          nativeTurnRef: { driver: adapter.driver, nativeId: "native:turn", strength: "strong" },
-          ordinal: 1,
-          status: "running",
-          startedAt: now,
-          completedAt: null,
-        },
-      });
-
-      // Launch-time worktree preparation binds the worktree after a message already started run 1.
-      const commandId = CommandId.make("bind-active:workspace");
-      yield* orchestrator
-        .dispatch({
-          type: "thread.metadata.update",
-          commandId,
-          threadId,
-          worktreePath: "/repo-worktrees/t3-bind-active",
-        })
-        .pipe(Effect.result);
-
-      const detaches = (yield* outbox.listByCommandId(commandId)).filter(
-        (effect) => effect.request.type === "provider-session.detach",
-      );
-      assert.deepEqual(
-        detaches.map((effect) => effect.request),
-        [],
-        "the running turn's session must not be unloaded mid-turn; its completion would never arrive",
-      );
-      const run = (yield* projections.getThreadProjection(threadId)).runs.find(
-        (candidate) => candidate.id === runId,
-      );
-      assert.equal(run?.status, "running");
-    }).pipe(Effect.provide(layerTest)),
-);
-
-it.effect("a message waits for the worktree a launch is still preparing", () =>
+it.effect("refuses a live question answer keyed by an unknown question id", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
-    const threadId = ThreadId.make("thread:send-before-bind");
+    const outbox = yield* EffectOutbox.EffectOutboxV2;
+    const threadId = ThreadId.make("thread:unknown-answer-key");
+    const sessionId = ProviderSessionId.make("session:unknown-answer-key");
+    const requestId = RuntimeRequestId.make("request:unknown-answer-key");
+    const nodeId = NodeId.make("node:unknown-answer-key");
+    const questionId = "To test the fix live, I need to restart Helium. Should I restart Helium?";
+    const now = yield* DateTime.now;
     yield* orchestrator.dispatch({
       type: "thread.create",
-      commandId: CommandId.make("create-send-before-bind"),
+      commandId: CommandId.make("create-unknown-answer-key"),
       threadId,
-      projectId: ProjectId.make("project:send-before-bind"),
-      title: "Send before bind",
+      projectId: ProjectId.make("project:unknown-answer-key"),
+      title: "Unknown answer key",
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      createdBy: "agent",
-      creationSource: "mcp",
+      createdBy: "user",
+      creationSource: "web",
     });
-    const release = yield* tracker.holdWorkspace(threadId);
-
-    const sent = yield* orchestrator
-      .dispatch({
-        type: "message.dispatch",
-        commandId: CommandId.make("send-before-bind"),
-        threadId,
-        messageId: MessageId.make("message:send-before-bind"),
-        text: "Run pwd",
-        attachments: [],
-        dispatchMode: { type: "start_immediately" },
-        createdBy: "agent",
-        creationSource: "mcp",
-      })
-      .pipe(Effect.forkChild);
-    yield* Effect.yieldNow;
-    assert.deepEqual((yield* projections.getThreadProjection(threadId)).runs, []);
-
-    yield* orchestrator.dispatch({
-      type: "thread.metadata.update",
-      commandId: CommandId.make("send-before-bind:workspace"),
+    yield* projections.apply({
+      id: EventId.make("unknown-answer-key:session"),
+      type: "provider-session.attached",
       threadId,
-      worktreePath: "/repo-worktrees/t3-send-before-bind",
+      occurredAt: now,
+      payload: {
+        id: sessionId,
+        driver: adapter.driver,
+        providerInstanceId: instanceId,
+        status: "ready",
+        cwd: "/repo",
+        model: modelSelection.model,
+        capabilities: CodexProviderCapabilitiesV2,
+        createdAt: now,
+        updatedAt: now,
+        lastError: null,
+      },
     });
-    yield* release;
-    yield* Fiber.join(sent);
+    yield* projections.apply({
+      id: EventId.make("unknown-answer-key:request"),
+      type: "runtime-request.updated",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: requestId,
+        nodeId,
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input",
+        status: "pending",
+        responseCapability: { type: "live", providerSessionId: sessionId },
+        createdAt: now,
+        resolvedAt: null,
+      },
+    });
+    yield* projections.apply({
+      id: EventId.make("unknown-answer-key:node"),
+      type: "node.updated",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: nodeId,
+        threadId,
+        runId: null,
+        parentNodeId: null,
+        rootNodeId: nodeId,
+        kind: "user_input_request",
+        status: "waiting",
+        countsForRun: false,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        runtimeRequestId: requestId,
+        checkpointScopeId: null,
+        startedAt: now,
+        completedAt: null,
+      },
+    });
+    yield* projections.apply({
+      id: EventId.make("unknown-answer-key:item"),
+      type: "turn-item.updated",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: TurnItemId.make("item:unknown-answer-key"),
+        threadId,
+        runId: null,
+        nodeId,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "waiting",
+        title: null,
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+        type: "user_input_request",
+        requestId,
+        questions: [
+          {
+            id: questionId,
+            header: "Helium",
+            question: questionId,
+            options: [
+              { label: "Continue", description: "Continue" },
+              { label: "Stop", description: "Stop" },
+            ],
+            multiSelect: false,
+          },
+        ],
+      },
+    });
+    const commandId = CommandId.make("respond-unknown-answer-key");
+    const result = yield* orchestrator
+      .dispatch({
+        type: "runtime-request.respond",
+        commandId,
+        threadId,
+        requestId,
+        answers: { [`"${questionId}"`]: "Continue" },
+      })
+      .pipe(Effect.result);
+    assert.isTrue(Result.isFailure(result));
+    assert.equal((yield* projections.getRuntimeRequest(threadId, requestId))?.status, "pending");
+    assert.deepEqual(yield* outbox.listByCommandId(commandId), []);
+  }).pipe(Effect.provide(layerTest)),
+);
 
-    const projection = yield* projections.getThreadProjection(threadId);
-    assert.equal(projection.thread.worktreePath, "/repo-worktrees/t3-send-before-bind");
-    assert.lengthOf(projection.runs, 1);
-  }).pipe(Effect.provide(Layer.mergeAll(layerTest, WorktreeSetupTracker.layer))),
+it.effect("deletes a thread without reading its finished runs' history", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const sql = yield* SqlClient.SqlClient;
+    const threadId = ThreadId.make("thread:delete-long-history");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-delete-long-history"),
+      threadId,
+      projectId: ProjectId.make("project:delete-long-history"),
+      title: "Long history",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    // Rows of a long-finished run; reading them fails, so a bounded delete never does.
+    yield* sql`INSERT INTO orchestration_v2_projection_run_attempts
+      (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider,
+        provider_thread_id, status, payload_json)
+      VALUES ('obsolete-attempt', ${threadId}, 'old-run', 1, 'old-node', 'codex',
+        'old-provider-thread', 'completed', '{"obsolete":true}')`;
+    yield* sql`INSERT INTO orchestration_v2_projection_nodes
+      (node_id, thread_id, run_id, root_node_id, kind, status, payload_json)
+      VALUES ('obsolete-tool-call', ${threadId}, 'old-run', 'old-node', 'tool_call', 'completed',
+        '{"obsolete":true}')`;
+    yield* orchestrator.dispatch({
+      type: "thread.delete",
+      commandId: CommandId.make("delete-long-history"),
+      threadId,
+    });
+    assert.isNotNull((yield* projections.getThread(threadId)).deletedAt);
+  }).pipe(Effect.provide(layerTest)),
 );

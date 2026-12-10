@@ -10,6 +10,7 @@ import { FloatingHighlight, isPointInSafeTriangle, type Point2D } from "./floati
 import { Input, type InputProps } from "./input";
 import { Spinner } from "./spinner";
 import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
+import { usePortalContainer } from "./portal-container";
 
 const SUBMENU_OPEN_DELAY_MS = 220;
 const SUBMENU_CLOSE_DELAY_MS = 360;
@@ -95,7 +96,7 @@ function MenuPopup({
   };
 
   return (
-    <MenuPrimitive.Portal keepMounted={keepMounted}>
+    <MenuPrimitive.Portal container={usePortalContainer()} keepMounted={keepMounted}>
       {/* A kept-mounted portal stays mounted while closed, so it cannot tell when it is open. */}
       {keepMounted ? null : <OpenPopupRegistration />}
       <MenuPrimitive.Positioner

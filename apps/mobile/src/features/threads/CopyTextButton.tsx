@@ -18,6 +18,7 @@ const CHECKMARK_ENTERING = ZoomIn.springify()
 export const CopyTextButton = memo(function CopyTextButton(props: {
   readonly accessibilityLabel: string;
   readonly text: string;
+  readonly onBeforeCopy?: () => void;
   readonly onCopy?: () => Promise<void>;
   /** Lets a long-press menu wrap the button (`Menu` injects it on Android). */
   readonly onLongPress?: () => void;
@@ -43,6 +44,7 @@ export const CopyTextButton = memo(function CopyTextButton(props: {
       hitSlop={10}
       onLongPress={props.onLongPress}
       onPress={async () => {
+        props.onBeforeCopy?.();
         try {
           if (props.onCopy) await props.onCopy();
           else if (!(await tryCopyTextWithHaptic(props.text))) {

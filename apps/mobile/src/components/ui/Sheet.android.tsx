@@ -18,6 +18,7 @@ import { AppBar } from "./AppBar";
 import { BottomSheetContext } from "./BottomSheetContext";
 import { RoutedFormSheetContext } from "./RoutedFormSheetContext";
 import { ScreenContent } from "./ScreenContent";
+import { SheetOpenContext } from "./SheetOpenContext";
 import type { SheetProps } from "./Sheet.types";
 export type { SheetProps } from "./Sheet.types";
 
@@ -108,7 +109,9 @@ export function Sheet(props: SheetProps) {
               onBack={props.dismissDisabled ? undefined : () => setIsOpen(false)}
               hideBottomBorder
             />
-            <ScreenContent>{props.children}</ScreenContent>
+            <ScreenContent>
+              <SheetOpenContext value={isOpen}>{props.children}</SheetOpenContext>
+            </ScreenContent>
             {/* Constrained centered pill with passive touch hooks so AppBar controls and native FormSheet drag remain unblocked. */}
             <View pointerEvents="box-none" className="absolute inset-x-0 top-0 items-center">
               <View

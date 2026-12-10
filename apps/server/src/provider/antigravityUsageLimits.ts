@@ -1,12 +1,14 @@
-import type { AntigravitySettings, ServerProviderUsageWindow } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  type AntigravitySettings,
+  type ServerProviderUsageWindow,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { sortUsageWindows } from "@t3tools/shared/usageLimits";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
-import {
-  makeUnavailableUsageLimits,
-  makeUsageLimits,
-} from "@t3tools/provider-core/server/usageLimits";
+import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -97,7 +99,7 @@ function usageWindows(data: typeof UsageOutput.Type.command.data, requestedAt: n
       });
     }
   }
-  return [...windows.values()];
+  return sortUsageWindows(ProviderDriverKind.make("antigravity"), [...windows.values()]);
 }
 
 const SANITIZED_ENV_KEYS = [
@@ -145,6 +147,22 @@ export const makeAntigravityUsageProbe = Effect.fn("AntigravityUsageProbe.make")
     if (authMethod !== "oauth-personal" && authMethod !== "oauth-business") {
       return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
     }
+    // `agy usage` ignores GEMINI_HOME and reads credentials under the process home instead.
+    const credentialFile = "antigravity-oauth-token";
+    const isolatedTokenPath =
+      profile.mode === "isolated"
+        ? path.join(profile.directory, "antigravity-acp", credentialFile)
+        : undefined;
+    const hasIsolatedToken =
+      isolatedTokenPath !== undefined ? yield* fs.exists(isolatedTokenPath) : false;
+    if (profile.mode === "isolated" && !hasIsolatedToken && authMethod !== "oauth-personal") {
+      // Personal sign-ins only: for Gemini Enterprise, agy reports buckets that ignore the shared quota pool.
+      return makeUnavailableUsageLimits({
+        checkedAt,
+        reason: "unsupported",
+        message: SIGN_IN_MESSAGE,
+      });
+    }
     const executable = yield* input.executable;
     const version = executable.version?.match(/\d+\.\d+\.\d+(?:-[\w.-]+)?/)?.[0];
     if (version && compareSemverVersions(version, MIN_USAGE_VERSION) < 0) {
@@ -154,7 +172,6 @@ export const makeAntigravityUsageProbe = Effect.fn("AntigravityUsageProbe.make")
         message: UPDATE_MESSAGE,
       });
     }
-
     const env: NodeJS.ProcessEnv = {};
     for (const [key, value] of Object.entries(input.environment)) {
       const upper = key.toUpperCase();
@@ -166,7 +183,8 @@ export const makeAntigravityUsageProbe = Effect.fn("AntigravityUsageProbe.make")
         continue;
       if (
         profile.mode === "isolated" &&
-        (upper === "HOME" || upper === "USERPROFILE" || upper === "SSH_CONNECTION")
+        (upper === "SSH_CONNECTION" ||
+          (hasIsolatedToken && (upper === "HOME" || upper === "USERPROFILE")))
       )
         continue;
       env[key] = value;
@@ -200,24 +218,19 @@ export const makeAntigravityUsageProbe = Effect.fn("AntigravityUsageProbe.make")
       }
       cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-antigravity-usage-" });
     } else {
-      // `agy usage` ignores GEMINI_HOME and reads credentials under the process home instead.
-      const credentialFile = "antigravity-oauth-token";
-      const source = path.join(profile.directory, "antigravity-acp", credentialFile);
-      if (!(yield* fs.exists(source))) {
-        return makeUnavailableUsageLimits({
-          checkedAt,
-          reason: "unsupported",
-          message: SIGN_IN_MESSAGE,
-        });
-      }
       cwd = yield* fs.makeTempDirectoryScoped({ directory: profile.directory, prefix: "usage-" });
-      const cliDir = path.join(cwd, ".gemini", "antigravity-cli");
-      const target = path.join(cliDir, credentialFile);
-      yield* fs.makeDirectory(cliDir, { recursive: true, mode: 0o700 });
-      yield* fs.copyFile(source, target);
-      if (platform !== "win32") yield* fs.chmod(target, 0o600);
-      env.HOME = cwd;
-      env.USERPROFILE = cwd;
+      if (hasIsolatedToken && isolatedTokenPath !== undefined) {
+        // Copy each time so the read follows the instance's current sign-in, not an older account.
+        const cliDir = path.join(cwd, ".gemini", "antigravity-cli");
+        const target = path.join(cliDir, credentialFile);
+        yield* fs.makeDirectory(cliDir, { recursive: true, mode: 0o700 });
+        yield* fs.copyFile(isolatedTokenPath, target);
+        if (platform !== "win32") yield* fs.chmod(target, 0o600);
+        env.HOME = cwd;
+        env.USERPROFILE = cwd;
+      }
+      // No token file means the CLI keeps the sign-in itself (the 1.5 CLI prefers an unlocked macOS
+      // Keychain), so it reads from the real home. A signed-out CLI answers "Please sign in".
       env.SSH_CONNECTION = input.environment.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0";
       env.AGY_ACP_FORCE_FILE_STORAGE = "1";
     }
@@ -246,7 +259,7 @@ export const makeAntigravityUsageProbe = Effect.fn("AntigravityUsageProbe.make")
       const output = yield* decodeUsageOutput(stdout.text.trim());
       if (output.status === "SUCCESS") {
         const windows = usageWindows(output.command.data, DateTime.toEpochMillis(now));
-        if (windows.length > 0) return makeUsageLimits({ checkedAt, windows });
+        if (windows.length > 0) return { checkedAt, windows };
       }
     } else if (/please sign in/i.test(stderr.text)) {
       return makeUnavailableUsageLimits({
@@ -255,6 +268,7 @@ export const makeAntigravityUsageProbe = Effect.fn("AntigravityUsageProbe.make")
         message: SIGN_IN_MESSAGE,
       });
     } else if (/(?:unexpected argument|unknown command) ["']?usage\b/i.test(stderr.text)) {
+      // An unversioned custom or PATH executable has no known version until it rejects the subcommand.
       return makeUnavailableUsageLimits({
         checkedAt,
         reason: "unsupported",

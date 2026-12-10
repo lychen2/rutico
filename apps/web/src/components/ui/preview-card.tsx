@@ -2,6 +2,7 @@ import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card
 
 import { cn } from "~/lib/utils";
 import { HOVER_CARD_INTENT_CLOSE_DELAY_MS, PREVIEW_INTENT_DELAY_MS } from "./tooltip";
+import { usePortalContainer } from "./portal-container";
 
 const PreviewCard = PreviewCardPrimitive.Root;
 
@@ -32,7 +33,7 @@ function PreviewCardPopup({
   sideOffset?: PreviewCardPrimitive.Positioner.Props["sideOffset"];
 }) {
   return (
-    <PreviewCardPrimitive.Portal>
+    <PreviewCardPrimitive.Portal container={usePortalContainer()}>
       <PreviewCardPrimitive.Positioner
         align={align}
         className="z-[140] max-w-(--available-width) transition-[top,left,right,bottom,transform] duration-200 ease-(--spring-snappy) data-instant:transition-none motion-reduce:transition-none data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"

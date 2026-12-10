@@ -387,6 +387,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   onFocusEffort?: () => void;
   /** Optional provider-specific control below the model list. */
   listFooter?: ReactNode;
+  onAddProvider?: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -957,6 +958,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       instanceEntries={sidebarInstanceEntries}
       horizontal={props.docked === true}
       showFavorites
+      {...(props.onAddProvider ? { onAddProvider: props.onAddProvider } : {})}
       {...(selectableUnavailableInstanceIds ? { selectableUnavailableInstanceIds } : {})}
       {...(lockedDisabledInstanceIds
         ? {

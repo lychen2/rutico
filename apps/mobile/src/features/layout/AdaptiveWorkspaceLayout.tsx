@@ -1,5 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
+import { AndroidHomeFabLayout } from "../home/AndroidHomeFab";
 import {
   WorkspaceColumnsRendererContext,
   WorkspacePresentationHostContext,
@@ -83,7 +84,7 @@ import {
 } from "../keyboard/hardwareKeyboardCommands";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useEnabledNavigationTabs } from "./workspace/navigation-tabs";
-import { FLOATING_TABS, floatingTabsMetrics } from "./workspace/floating-workspace-tabs";
+import { floatingTabsMetrics } from "./workspace/floating-workspace-tabs";
 import {
   AndroidWorkspaceNavigation,
   FloatingWorkspaceTabs,
@@ -340,24 +341,24 @@ function AdaptiveWorkspaceLayoutContent(
     [height, viewportWidth, nativeMetrics, nativeWorkspace],
   );
   // The overlay sidebar closes when a page opens from it, and stays open on a list or on the
-  // page a tab switch opened (`keepOpenFor`, set by that switch).
+  // page a tab switch opened (`keepOpenFor`, set by that switch). UIKit opens or resizes the
+  // native split with the overlay closed.
   const [overlaySidebar, setOverlaySidebar] = useState({
     active: baseLayout.variant === "medium",
     pathname,
-    visible: isWorkspaceListPath(pathname),
+    visible: !nativeWorkspace && isWorkspaceListPath(pathname),
     keepOpenFor: null as string | null,
   });
-  if (
-    overlaySidebar.active !== (baseLayout.variant === "medium") ||
-    (overlaySidebar.active && overlaySidebar.pathname !== pathname)
-  ) {
+  const overlayFlipped = overlaySidebar.active !== (baseLayout.variant === "medium");
+  if (overlayFlipped || (overlaySidebar.active && overlaySidebar.pathname !== pathname)) {
     setOverlaySidebar({
       active: baseLayout.variant === "medium",
       pathname,
       visible:
-        isWorkspaceListPath(pathname) ||
-        (overlaySidebar.keepOpenFor !== null &&
-          overlaySidebar.keepOpenFor === props.workspaceRouteKey),
+        !(nativeWorkspace && overlayFlipped) &&
+        (isWorkspaceListPath(pathname) ||
+          (overlaySidebar.keepOpenFor !== null &&
+            overlaySidebar.keepOpenFor === props.workspaceRouteKey)),
       keepOpenFor: null,
     });
   }
@@ -616,8 +617,9 @@ function AdaptiveWorkspaceLayoutContent(
   };
   /**
    * The one way to open a workspace tab: replaces the workspace with the tab's list and, when the
-   * window has columns, the page it last showed, keeping any sheet on top. An overlay sidebar
-   * stays open over that page.
+   * window has columns, the page it last showed, keeping any sheet on top. Without columns, iOS
+   * Chats opened from another tab returns to its chat. An overlay sidebar stays open over that
+   * page.
    */
   const openWorkspaceTab = (
     tab: WorkspaceTab | "settings",
@@ -625,20 +627,27 @@ function AdaptiveWorkspaceLayoutContent(
   ) => {
     const state = rootStackState(navigation);
     if (!state) return;
-    const { workspace, overlays } = workspaceRoutesOf(state.routes.slice(0, state.index + 1));
+    const { workspace: routes, overlays } = workspaceRoutesOf(
+      state.routes.slice(0, state.index + 1),
+    );
     const next = workspaceTabNavigationState(
-      { ...state, routes: workspace },
+      { ...state, routes },
       tab,
       currentWorkspaceSelections(),
       {
         columns: workspaceTabColumns(Platform.OS, tab, options?.columns ?? layout.usesSplitView),
+        // Chats that is already selected opens on its list, like any selected tab pressed again.
+        fromAnotherTab:
+          Platform.OS === "ios" &&
+          (workspace?.isTabActive("threads") !== true ||
+            routes.some((route) => route.name === "Settings")),
         check: workspaceSelectionCheck,
         overlays,
         seedPullRequest: withKnownPullRequestSummary,
       },
     );
     if (tab === "threads") {
-      const reopened = threadReopenedByTab(workspace, next.routes, currentWorkspaceSelections());
+      const reopened = threadReopenedByTab(routes, next.routes, currentWorkspaceSelections());
       if (reopened !== "unchanged") markWorkspaceThreadReopened(reopened);
     }
     if (layout.variant === "medium") {
@@ -1025,8 +1034,7 @@ function AdaptiveWorkspaceLayoutContent(
       ? primarySidebarPinned || primarySidebarPreferredVisible
       : panes.primarySidebarVisible;
   const sidebarInPortrait =
-    primarySidebarPinned ||
-    (baseLayout.variant === "medium" ? overlaySidebar.visible : isWorkspaceListPath(pathname));
+    primarySidebarPinned || (baseLayout.variant === "medium" && overlaySidebar.visible);
   const sidebarByOrientation = useMemo(
     () =>
       sidebarOverRotates ? { landscape: sidebarInLandscape, portrait: sidebarInPortrait } : null,
@@ -1186,65 +1194,65 @@ function AdaptiveWorkspaceLayoutContent(
               {/* Compact Settings keeps the bottom navigation under all of its pages. */}
               <SafeAreaInsetsContext
                 value={
-                  floatingTabsEnabled &&
-                  (compactAndroidSettings || (layout.usesSplitView && workspacePage))
-                    ? {
-                        ...safeAreaInsets,
-                        bottom:
-                          safeAreaInsets.bottom +
-                          FLOATING_TABS.bottom +
-                          FLOATING_TABS.edge +
-                          floatingTabs.height,
-                      }
-                    : compactAndroidSettings
-                      ? { ...safeAreaInsets, bottom: 0 }
-                      : safeAreaInsets
+                  compactAndroidSettings && !floatingTabsEnabled
+                    ? { ...safeAreaInsets, bottom: 0 }
+                    : safeAreaInsets
                 }
               >
-                <View
-                  className={tabletopInspectorSplit ? "flex-1 flex-col" : "flex-1"}
-                  testID={tabletopInspectorSplit ? "tabletop-split-container" : undefined}
+                <AndroidHomeFabLayout
+                  disabled={!(compactAndroidSettings || (layout.usesSplitView && workspacePage))}
+                  sidebar={layout.usesSplitView}
+                  paneWidth={layout.usesSplitView ? (layout.listPaneWidth ?? undefined) : undefined}
+                  reserveSafeAreaBottom={
+                    compactAndroidSettings || (layout.usesSplitView && workspacePage)
+                  }
+                  onStartNewTask={handleStartNewTask}
                 >
                   <View
-                    style={
-                      tabletopInspectorSplit && tabletopFold !== null
-                        ? { height: tabletopFold.y, overflow: "hidden" }
-                        : { flex: 1 }
-                    }
+                    className={tabletopInspectorSplit ? "flex-1 flex-col" : "flex-1"}
+                    testID={tabletopInspectorSplit ? "tabletop-split-container" : undefined}
                   >
-                    <PaneContext value="content">
-                      <AndroidPaseoPanels
-                        enabled={paseoPanelsEnabled}
-                        viewportWidth={viewportWidth}
-                        inspectorContent={workspaceInspector?.content}
-                        inspectorOpen={inspectorSheetOpen && !tabletopInspectorSplit}
-                        onCloseInspector={dismissInspectorSheet}
-                        onStartNewTask={handleStartNewTask}
-                      >
-                        <SettingsWorkspaceLayout>{children}</SettingsWorkspaceLayout>
-                      </AndroidPaseoPanels>
-                    </PaneContext>
+                    <View
+                      style={
+                        tabletopInspectorSplit && tabletopFold !== null
+                          ? { height: tabletopFold.y, overflow: "hidden" }
+                          : { flex: 1 }
+                      }
+                    >
+                      <PaneContext value="content">
+                        <AndroidPaseoPanels
+                          enabled={paseoPanelsEnabled}
+                          viewportWidth={viewportWidth}
+                          inspectorContent={workspaceInspector?.content}
+                          inspectorOpen={inspectorSheetOpen && !tabletopInspectorSplit}
+                          onCloseInspector={dismissInspectorSheet}
+                          onStartNewTask={handleStartNewTask}
+                        >
+                          <SettingsWorkspaceLayout>{children}</SettingsWorkspaceLayout>
+                        </AndroidPaseoPanels>
+                      </PaneContext>
+                    </View>
+                    {tabletopInspectorSplit && tabletopFold !== null && workspaceInspector ? (
+                      <>
+                        <View
+                          className="bg-border/60"
+                          style={{ height: Math.max(2, tabletopFold.height) }}
+                        />
+                        <View
+                          className="flex-1 bg-screen"
+                          style={{ paddingBottom: safeAreaInsets.bottom }}
+                        >
+                          <PaneContext value="inspector">
+                            <InspectorPanes
+                              content={workspaceInspector.content}
+                              onClose={dismissInspectorSheet}
+                            />
+                          </PaneContext>
+                        </View>
+                      </>
+                    ) : null}
                   </View>
-                  {tabletopInspectorSplit && tabletopFold !== null && workspaceInspector ? (
-                    <>
-                      <View
-                        className="bg-border/60"
-                        style={{ height: Math.max(2, tabletopFold.height) }}
-                      />
-                      <View
-                        className="flex-1 bg-screen"
-                        style={{ paddingBottom: safeAreaInsets.bottom }}
-                      >
-                        <PaneContext value="inspector">
-                          <InspectorPanes
-                            content={workspaceInspector.content}
-                            onClose={dismissInspectorSheet}
-                          />
-                        </PaneContext>
-                      </View>
-                    </>
-                  ) : null}
-                </View>
+                </AndroidHomeFabLayout>
               </SafeAreaInsetsContext>
               {floatingTabsEnabled &&
               (compactAndroidSettings || (layout.usesSplitView && workspacePage)) ? (

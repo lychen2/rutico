@@ -5,7 +5,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { CheckIcon, CopyIcon, QuoteIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
 import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -16,53 +16,68 @@ import {
 import {
   isSelectionRectVisible,
   observeSelectionActions,
-  resolveSelectionActionPosition,
-  type SelectionActionPoint,
+  resolveSelectionToolbarMaxWidth,
+  resolveSelectionToolbarPosition,
 } from "~/lib/selectionActions";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { Button } from "../ui/button";
+import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext } from "./backgroundThread";
 
 export function AssistantSelectionToolbar({
   viewport,
   threadRef,
   onCite,
+  onAskInSideChat,
+  readFromHere,
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
-  onCite: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  onCite?: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  /** Starts a side chat whose unsent draft cites the selection; false keeps the selection. */
+  onAskInSideChat?: (citation: AssistantCitation) => boolean;
+  /** Reads a reply aloud from the start of the selection. */
+  readFromHere?: {
+    readonly canRead: (messageId: MessageId) => boolean;
+    readonly read: (messageId: MessageId, node: Node, offset: number) => void;
+  };
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
-    position: SelectionActionPoint;
+    placement: Pick<
+      Parameters<typeof resolveSelectionToolbarPosition>[0],
+      "bounds" | "selection" | "anchorLeft"
+    >;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const citeButtonRef = useRef<HTMLButtonElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
   const gt = useGT();
+  const view = useOwnerWindow();
+  const portalContainer = usePortalContainer();
   const { copyToClipboard, isCopied } = useCopyToClipboard({ timeout: 1200 });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node and clamps its GPU translate3d position inside the window before paint
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node and places it beside the selection before paint; its size follows the actions shown
   useLayoutEffect(() => {
-    const container = containerRef.current;
-    if (!container || !selection) return;
-    const rect = container.getBoundingClientRect();
-    const x = Math.round(
-      Math.max(8, Math.min(selection.position.x, window.innerWidth - rect.width - 8)),
-    );
-    const y = Math.round(
-      Math.max(8, Math.min(selection.position.y, window.innerHeight - rect.height - 8)),
-    );
-    container.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-  }, [selection]);
+    const toolbar = toolbarRef.current;
+    if (!toolbar || !selection) return;
+    const viewport = { width: view.innerWidth, height: view.innerHeight };
+    toolbar.style.maxWidth = `${resolveSelectionToolbarMaxWidth({ bounds: selection.placement.bounds, viewport })}px`;
+    const position = resolveSelectionToolbarPosition({
+      ...selection.placement,
+      size: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
+      viewport,
+    });
+    toolbar.style.transform = `translate3d(${Math.round(position.x)}px, ${Math.round(position.y)}px, 0)`;
+  });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange and keydown to track text selections in the viewport
   useEffect(() => {
     if (!viewport) return;
     const clear = () => setSelection(null);
-    const update = (pointer: SelectionActionPoint | null) => {
-      const nativeSelection = window.getSelection();
+    const update = () => {
+      const nativeSelection = view.getSelection();
       const captured = captureAssistantTextSelection(viewport, nativeSelection);
       const messageId = captured?.source.dataset.assistantCitationSource;
       if (!captured || !messageId) {
@@ -77,14 +92,14 @@ export function AssistantSelectionToolbar({
       }
       // A selection can cross blocks with different clipping ancestors.
       const common = captured.range.commonAncestorContainer;
-      const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
+      const walker = view.document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
       let node = common.nodeType === Node.TEXT_NODE ? common : walker.nextNode();
       let visible = false;
       for (; node && !visible; node = walker.nextNode()) {
         if (!captured.range.intersectsNode(node)) continue;
         if (node.parentElement && getComputedStyle(node.parentElement).userSelect === "none")
           continue;
-        const fragment = document.createRange();
+        const fragment = view.document.createRange();
         fragment.selectNodeContents(node);
         if (node === captured.range.startContainer) {
           fragment.setStart(node, captured.range.startOffset);
@@ -121,16 +136,6 @@ export function AssistantSelectionToolbar({
         clear();
         return;
       }
-      const rects = captured.range.getClientRects();
-      const pointerOnText =
-        pointer !== null &&
-        Array.from(rects).some(
-          (line) =>
-            pointer.x >= line.left - 8 &&
-            pointer.x <= line.right + 8 &&
-            pointer.y >= line.top - 8 &&
-            pointer.y <= line.bottom + 8,
-        );
       setSelection({
         sourceAnchor: { source: captured.source, range: captured.range, viewport },
         citation: {
@@ -139,17 +144,17 @@ export function AssistantSelectionToolbar({
           messageId: MessageId.make(messageId),
           ...captured.selector,
         },
-        position: resolveSelectionActionPosition({
+        placement: {
           bounds: viewportRect,
-          selectionRect: rects.item(rects.length - 1) ?? rect,
-          pointer: pointerOnText ? pointer : null,
-          viewport: { width: window.innerWidth, height: window.innerHeight },
-        }),
+          selection: rect,
+          // The message's own edge, so every selection in it shows the actions in one column.
+          anchorLeft: captured.source.getBoundingClientRect().left,
+        },
       });
     };
     const actions = observeSelectionActions({
       element: viewport,
-      getActionElement: () => containerRef.current,
+      getActionElement: () => toolbarRef.current,
       restoreAfterScroll: true,
       immediateMultiClick: true,
       onSelection: update,
@@ -157,8 +162,7 @@ export function AssistantSelectionToolbar({
     });
     actionsRef.current = actions;
     const focusActions = (event: KeyboardEvent) => {
-      const container = containerRef.current;
-      const citeButton = citeButtonRef.current;
+      const toolbar = toolbarRef.current;
       if (
         event.key !== "Tab" ||
         event.shiftKey ||
@@ -167,26 +171,27 @@ export function AssistantSelectionToolbar({
         event.metaKey ||
         event.isComposing ||
         event.defaultPrevented ||
-        !citeButton ||
-        (event.target instanceof Node && container?.contains(event.target))
+        !toolbar ||
+        (event.target instanceof Node && toolbar.contains(event.target))
       ) {
         return;
       }
-      if (citeButton.disabled) return;
+      const action = toolbar.querySelector<HTMLButtonElement>("button:enabled");
+      if (!action) return;
       event.preventDefault();
       event.stopPropagation();
-      citeButton.focus({ preventScroll: true });
+      action.focus({ preventScroll: true });
     };
     // Tab belongs to the foreground chat; a background timeline only follows its selection.
-    if (!backgroundThread) document.addEventListener("keydown", focusActions, true);
-    document.addEventListener("selectionchange", actions.selectionChanged);
+    if (!backgroundThread) view.document.addEventListener("keydown", focusActions, true);
+    view.document.addEventListener("selectionchange", actions.selectionChanged);
     return () => {
-      document.removeEventListener("keydown", focusActions, true);
-      document.removeEventListener("selectionchange", actions.selectionChanged);
+      view.document.removeEventListener("keydown", focusActions, true);
+      view.document.removeEventListener("selectionchange", actions.selectionChanged);
       actions.dispose();
       actionsRef.current = null;
     };
-  }, [backgroundThread, threadRef, viewport]);
+  }, [backgroundThread, threadRef, view, viewport]);
 
   if (!selection) return null;
   const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
@@ -195,64 +200,100 @@ export function AssistantSelectionToolbar({
     setSelection(null);
   };
   const cite = () => {
-    if (tooLong || !onCite(selection.citation, selection.sourceAnchor)) return false;
-    window.getSelection()?.removeAllRanges();
+    if (tooLong || !onCite?.(selection.citation, selection.sourceAnchor)) return false;
+    view.getSelection()?.removeAllRanges();
     dismiss();
     return true;
   };
+  const askInSideChat = () => {
+    if (tooLong || !onAskInSideChat?.(selection.citation)) return;
+    view.getSelection()?.removeAllRanges();
+    dismiss();
+  };
+  const { messageId } = selection.citation;
+  const readable = readFromHere?.canRead(messageId) === true;
+  const read = () => {
+    const { range } = selection.sourceAnchor;
+    readFromHere?.read(messageId, range.startContainer, range.startOffset);
+    view.getSelection()?.removeAllRanges();
+    dismiss();
+  };
+  if (!onCite && !onAskInSideChat && !readable) return null;
   return createPortal(
     <div
-      ref={containerRef}
+      ref={toolbarRef}
+      role="toolbar"
+      aria-label={gt`Selection actions`}
       data-assistant-selection-toolbar="true"
-      className="fixed top-0 left-0 z-50 max-w-[calc(100vw-1rem)] will-change-transform"
+      className="fixed top-0 left-0 z-50 will-change-transform"
       style={{
-        transform: `translate3d(${Math.round(selection.position.x)}px, ${Math.round(selection.position.y)}px, 0)`,
+        transform: `translate3d(${Math.round(selection.placement.anchorLeft)}px, ${Math.round(selection.placement.selection.top)}px, 0)`,
+      }}
+      onPointerDown={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          dismiss();
+        }
       }}
     >
       <div
         data-assistant-selection-capsule="true"
-        className="flex origin-bottom items-center gap-0.5 rounded-full border border-border/80 bg-popover p-0.5 shadow-lg shadow-black/12"
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            dismiss();
-          }
-        }}
+        className="flex origin-bottom flex-wrap items-center gap-0.5 rounded-lg border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg shadow-black/12"
       >
-        <Button
-          ref={citeButtonRef}
-          type="button"
-          size="xs"
-          variant="ghost"
-          disabled={tooLong}
-          aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={cite}
-        >
-          <QuoteIcon aria-hidden="true" className="size-3.5" />
-          {tooLong
-            ? gt`Shorten selection`
-            : gt({ context: "verb, button that quotes the selected text" })`Cite`}
-        </Button>
+        {onCite ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={tooLong}
+            aria-label={
+              tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`
+            }
+            onClick={cite}
+          >
+            <QuoteIcon aria-hidden="true" />
+            {tooLong
+              ? gt`Shorten selection`
+              : gt({ context: "verb, button that quotes the selected text" })`Cite`}
+          </Button>
+        ) : null}
+        {onAskInSideChat ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={tooLong}
+            onClick={askInSideChat}
+          >
+            <MessagesSquareIcon aria-hidden="true" />
+            {gt`Ask in side chat`}
+          </Button>
+        ) : null}
+        {readable ? (
+          <Button type="button" size="sm" variant="ghost" onClick={read}>
+            <Volume2Icon aria-hidden="true" />
+            {gt`Read from here`}
+          </Button>
+        ) : null}
         <span aria-hidden="true" className="h-3.5 w-px bg-border/70" />
         <Button
           type="button"
-          size="xs"
+          size="sm"
           variant="ghost"
           aria-label={isCopied ? gt`Copied selection` : gt`Copy selection`}
-          onPointerDown={(event) => event.preventDefault()}
           onClick={() => copyToClipboard(selection.citation.text)}
         >
           {isCopied ? (
-            <CheckIcon aria-hidden="true" className="size-3.5 text-success" />
+            <CheckIcon aria-hidden="true" className="text-success" />
           ) : (
-            <CopyIcon aria-hidden="true" className="size-3.5" />
+            <CopyIcon aria-hidden="true" />
           )}
           {isCopied ? gt`Copied` : gt`Copy`}
         </Button>
       </div>
     </div>,
-    document.body,
+    portalContainer ?? document.body,
   );
 }

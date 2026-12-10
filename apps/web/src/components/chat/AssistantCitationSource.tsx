@@ -20,6 +20,8 @@ const CITATION_HIGHLIGHT_OPACITY = "--assistant-citation-highlight-opacity";
 const CITATION_HIGHLIGHT_PEAK = 0.45;
 const CITATION_LOCK_DURATION_MS = 360;
 const COMMENT_HIGHLIGHT_NAME = "t3-assistant-citation-comment";
+/** On the root while a comment quote is painted; its `::highlight` rule matches only under it. */
+const COMMENT_HIGHLIGHT_MARKER = "data-citation-comment-highlights";
 
 function getCssHighlightsRegistry(): HighlightRegistry | undefined {
   return typeof Highlight !== "undefined" && typeof CSS !== "undefined"
@@ -49,6 +51,7 @@ export function observeAssistantCitationCommentSource({
     activeRange = null;
     if (highlight.size === 0 && registry?.get(COMMENT_HIGHLIGHT_NAME) === highlight) {
       registry.delete(COMMENT_HIGHLIGHT_NAME);
+      document.documentElement.removeAttribute(COMMENT_HIGHLIGHT_MARKER);
     }
   };
 
@@ -62,7 +65,10 @@ export function observeAssistantCitationCommentSource({
     highlight = existing ?? new Highlight();
     activeRange = nextRange.cloneRange();
     highlight.add(activeRange);
-    if (!existing) registry.set(COMMENT_HIGHLIGHT_NAME, highlight);
+    if (!existing) {
+      registry.set(COMMENT_HIGHLIGHT_NAME, highlight);
+      document.documentElement.setAttribute(COMMENT_HIGHLIGHT_MARKER, "");
+    }
     source.dataset.citationCommentActive = "true";
   };
 

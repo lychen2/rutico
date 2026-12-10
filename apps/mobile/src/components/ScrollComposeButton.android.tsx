@@ -59,7 +59,7 @@ export function ScrollComposeButton(props: {
     <View
       pointerEvents="box-none"
       className={props.className}
-      style={[props.style, { left: 20, height: fabSize }]}
+      style={[{ left: 20 }, props.style, { height: fabSize }]}
     >
       <Animated.View
         pointerEvents="none"

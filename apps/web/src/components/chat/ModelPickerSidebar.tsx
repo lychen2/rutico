@@ -2,7 +2,7 @@ import { Toolbar } from "@base-ui/react/toolbar";
 import { type ProviderInstanceId } from "@t3tools/contracts";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { msg, T, useMessages } from "gt-react";
-import { ChevronLeftIcon, ChevronRightIcon, StarIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, StarIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -148,6 +148,8 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   disabledInstanceIds?: ReadonlySet<ProviderInstanceId>;
   selectableUnavailableInstanceIds?: ReadonlySet<ProviderInstanceId>;
   getDisabledInstanceTooltip?: (entry: ProviderInstanceEntry) => string;
+  /** Pins an Add provider action under the scrolling provider list. */
+  onAddProvider?: () => void;
 }) {
   const m = useMessages();
   const showFavorites = props.showFavorites ?? true;
@@ -225,8 +227,8 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     <Toolbar.Root
       ref={rowRef}
       className={cn(
-        "shrink-0 overflow-hidden bg-muted/30",
-        horizontal ? "flex w-full items-center border-b border-border/70" : "w-11 sm:w-36",
+        "flex shrink-0 overflow-hidden bg-muted/30",
+        horizontal ? "w-full items-center border-b border-border/70" : "w-11 flex-col sm:w-36",
       )}
       data-model-picker-sidebar="true"
       aria-label={m(msg("Providers"))}
@@ -254,7 +256,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         className={
           horizontal
             ? "min-w-0 flex-1 overflow-x-auto overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            : "h-full overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            : "min-h-0 flex-1 overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         }
         data-model-picker-tab-viewport={horizontal ? "true" : undefined}
         ref={stripRef}
@@ -374,6 +376,40 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
           >
             <ChevronRightIcon className="size-3.5" aria-hidden />
           </Button>
+        </div>
+      ) : null}
+      {props.onAddProvider ? (
+        <div
+          className={horizontal ? "shrink-0 border-s border-border/70 px-1" : "shrink-0 p-1 pt-0"}
+        >
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Toolbar.Button
+                  className={cn(
+                    rowClassName,
+                    "text-muted-foreground hover:text-foreground focus-visible:text-foreground",
+                  )}
+                  onClick={props.onAddProvider}
+                  type="button"
+                  aria-label={m(msg("Add provider"))}
+                >
+                  <PlusIcon
+                    className={horizontal ? "size-4 shrink-0" : "mx-0.5 size-5 shrink-0"}
+                    aria-hidden
+                  />
+                  <span
+                    className={horizontal ? "min-w-0 truncate" : "hidden min-w-0 truncate sm:block"}
+                  >
+                    <T>Add provider</T>
+                  </span>
+                </Toolbar.Button>
+              }
+            />
+            <TooltipPopup side={tooltipSide} sideOffset={PICKER_TOOLTIP_SIDE_OFFSET} align="center">
+              <T>Add provider</T>
+            </TooltipPopup>
+          </Tooltip>
         </div>
       ) : null}
     </Toolbar.Root>

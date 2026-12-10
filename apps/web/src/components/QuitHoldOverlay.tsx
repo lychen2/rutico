@@ -131,13 +131,13 @@ export function QuitHoldOverlay() {
         <div
           aria-hidden="true"
           data-slot="linux-exit-curtain"
-          className="t3-linux-exit-curtain pointer-events-none fixed inset-0 z-110"
+          className="t3-linux-exit-curtain pointer-events-none fixed inset-0 z-[160]"
         />
       ) : null}
       {mode ? (
         <div
           role="status"
-          className="pointer-events-none fixed inset-x-0 top-[22%] z-100 flex justify-center px-4"
+          className="pointer-events-none fixed inset-x-0 top-[22%] z-[150] flex justify-center px-4"
         >
           <div
             data-slot="quit-hold-hud"

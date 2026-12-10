@@ -155,7 +155,11 @@ describe("makeQuitShortcutHandler", () => {
     await harness.send(makeInput({ shift: true }));
     await harness.send(makeInput({}));
     expect(harness.quit).not.toHaveBeenCalled();
-    expect(harness.notifications).toEqual([DOUBLE_CLICK_DOWN, UP, DOUBLE_CLICK_DOWN]);
+    expect(harness.notifications).toEqual([
+      { state: "down", mode: "double-click" },
+      { state: "up" },
+      { state: "down", mode: "double-click" },
+    ]);
   });
 
   it("emits committing state on Linux when Ctrl+Q reaches QUIT_HOLD_DURATION_MS", async () => {

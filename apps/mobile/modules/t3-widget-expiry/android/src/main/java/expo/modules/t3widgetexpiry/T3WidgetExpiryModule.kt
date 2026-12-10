@@ -22,6 +22,10 @@ class T3WidgetExpiryModule : Module() {
       }
       editor.apply()
     }
+    Function("hasInstalledWidget") { name: String ->
+      val context = appContext.reactContext ?: appContext.currentActivity ?: return@Function true
+      WidgetExpiryReceiver.hasInstalledWidget(context, name)
+    }
   }
 
   companion object {

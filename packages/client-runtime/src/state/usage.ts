@@ -46,7 +46,10 @@ export function environmentIdsKey(environmentIds: Iterable<EnvironmentId>): stri
 }
 
 const limitsRefreshAfter = new Map<EnvironmentId, number>();
-const limitsRefreshes = new Map<EnvironmentId, Promise<unknown>>();
+const limitsRefreshes = new Map<
+  EnvironmentId,
+  { readonly done: Promise<unknown>; readonly automatic: boolean }
+>();
 
 function isFailedRefreshResult(value: unknown): boolean {
   return Predicate.isObject(value) && "_tag" in value && value._tag === "Failure";
@@ -58,29 +61,34 @@ export async function refreshUsageLimits<A>(
   automatic = false,
 ): Promise<A | undefined> {
   const pending = limitsRefreshes.get(environmentId);
-  if (pending !== undefined) {
-    return automatic ? undefined : ((await pending) as A);
+  if (pending !== undefined && (automatic || !pending.automatic)) {
+    return automatic ? undefined : ((await pending.done) as A);
   }
   const refreshAfter = limitsRefreshAfter.get(environmentId) ?? 0;
   // @effect-diagnostics-next-line globalDate:off
   if (automatic && Date.now() < refreshAfter) return;
+  // A manual refresh asks providers to read again, so it runs after an automatic one, not with it.
   let succeeded = false;
-  const current = Promise.resolve()
-    .then(refresh)
-    .then((value) => {
-      succeeded = !isFailedRefreshResult(value);
-      return value;
-    })
-    .finally(() => {
-      limitsRefreshes.delete(environmentId);
-      const cooldownMs = succeeded
-        ? USAGE_LIMITS_AUTO_REFRESH_COOLDOWN_MS
-        : USAGE_LIMITS_FAILURE_COOLDOWN_MS;
-      // @effect-diagnostics-next-line globalDate:off
-      limitsRefreshAfter.set(environmentId, Date.now() + cooldownMs);
-    });
-  limitsRefreshes.set(environmentId, current);
-  return await current;
+  const entry = {
+    done: (pending?.done.catch(() => undefined) ?? Promise.resolve())
+      .then(refresh)
+      .then((value) => {
+        succeeded = !isFailedRefreshResult(value);
+        return value;
+      }),
+    automatic,
+  };
+  limitsRefreshes.set(environmentId, entry);
+  try {
+    return await entry.done;
+  } finally {
+    if (limitsRefreshes.get(environmentId) === entry) limitsRefreshes.delete(environmentId);
+    const cooldownMs = succeeded
+      ? USAGE_LIMITS_AUTO_REFRESH_COOLDOWN_MS
+      : USAGE_LIMITS_FAILURE_COOLDOWN_MS;
+    // @effect-diagnostics-next-line globalDate:off
+    limitsRefreshAfter.set(environmentId, Date.now() + cooldownMs);
+  }
 }
 
 export async function refreshUsage({

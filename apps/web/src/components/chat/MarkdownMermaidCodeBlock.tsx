@@ -44,7 +44,8 @@ export function MarkdownMermaidCodeBlock({
     setShowCode(true);
   };
   const sourceRevealRef = findRevealRef(revealSource);
-  const showDiagram = !showCode && !isStreaming && code.trim().length > 0;
+  const canShowDiagram = !isStreaming && code.trim().length > 0;
+  const showDiagram = canShowDiagram && !showCode;
   const activeMode = showDiagram ? "diagram" : "code";
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures offsetHeight across discrete Mermaid source/diagram transitions and releases inline styles on WAAPI finish
@@ -103,7 +104,6 @@ export function MarkdownMermaidCodeBlock({
       release();
     };
   }, [showDiagram]);
-
   return (
     <MarkdownCodeBlock
       code={code}
@@ -114,7 +114,7 @@ export function MarkdownMermaidCodeBlock({
       canWrap={!showDiagram}
       diagram={showDiagram}
       viewToggle={
-        isStreaming ? null : (
+        canShowDiagram ? (
           <ToggleGroup
             variant="segmented"
             value={[activeMode]}
@@ -139,7 +139,7 @@ export function MarkdownMermaidCodeBlock({
               <CodeIcon className="size-3" />
             </SharedTooltipTrigger>
           </ToggleGroup>
-        )
+        ) : null
       }
     >
       <div ref={stageRef} data-mermaid-stage={activeMode}>
@@ -147,7 +147,7 @@ export function MarkdownMermaidCodeBlock({
           <RenderErrorBoundary resetKeys={[code, theme]} fallback={children}>
             <Suspense
               fallback={
-                <pre className="invisible" aria-hidden>
+                <pre className="invisible" aria-hidden data-thread-find-ignore>
                   {code}
                 </pre>
               }

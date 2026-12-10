@@ -40,11 +40,13 @@ const nativeProbe = Effect.fn("AntigravityUsageProbeTest.nativeProbe")(function*
   readonly script: ReadonlyArray<string>;
   readonly authMethod?: "gemini-api-key";
   readonly keyring?: "locked" | "unlocked";
+  readonly profileMode?: "native" | "isolated";
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const dir = yield* fs.makeTempDirectoryScoped();
   const userHome = path.join(dir, "native-home");
+  const isolatedDir = path.join(dir, "isolated-profile");
   const executablePath = path.join(dir, "agy");
   const marker = path.join(dir, "command-ran");
   const keyringMarker = path.join(
@@ -55,6 +57,7 @@ const nativeProbe = Effect.fn("AntigravityUsageProbeTest.nativeProbe")(function*
     "antigravity-keyring-unavailable",
   );
   yield* fs.makeDirectory(path.dirname(keyringMarker), { recursive: true });
+  yield* fs.makeDirectory(isolatedDir, { recursive: true });
   yield* fs.writeFileString(path.join(userHome, "account-marker"), "native");
   yield* fs.writeFileString(
     executablePath,
@@ -68,7 +71,10 @@ const nativeProbe = Effect.fn("AntigravityUsageProbeTest.nativeProbe")(function*
     yield* fs.writeFileString(keyringMarker, "stale");
   }
   const probe = yield* makeAntigravityUsageProbe({
-    profile: { mode: "native", userHome },
+    profile:
+      options.profileMode === "isolated"
+        ? { mode: "isolated", directory: isolatedDir }
+        : { mode: "native", userHome },
     authMethod: options.authMethod ?? "oauth-personal",
     gcpProject: "",
     gcpLocation: "",
@@ -85,7 +91,7 @@ const nativeProbe = Effect.fn("AntigravityUsageProbeTest.nativeProbe")(function*
     },
     platform,
   });
-  return { probe, fs, marker, keyringMarker };
+  return { probe, fs, marker, keyringMarker, userHome };
 });
 
 it.layer(NodeServices.layer)("Antigravity quota command", (it) => {
@@ -102,7 +108,9 @@ it.layer(NodeServices.layer)("Antigravity quota command", (it) => {
             `printf '%s\\n' '${response}'`,
           ],
         });
-        expect((yield* fixture.probe).windows).toEqual([
+        const limits = yield* fixture.probe;
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows).toEqual([
           {
             id: "gemini-5h",
             kind: "session",
@@ -118,6 +126,86 @@ it.layer(NodeServices.layer)("Antigravity quota command", (it) => {
             usedPercent: 0,
             windowDurationMins: 10080,
           },
+        ]);
+      }),
+  );
+  it.effect.skipIf(platform === "win32")(
+    "reads the CLI's own sign-in from the user's home without an isolated profile token",
+    () =>
+      Effect.gen(function* () {
+        const fixture = yield* nativeProbe({
+          version: "1.5.22",
+          profileMode: "isolated",
+          script: [
+            '[ -f "$HOME/account-marker" ] || { echo "Error: Please sign in to view account usage." >&2; exit 1; }',
+            `printf '%s\\n' '${response}'`,
+          ],
+        });
+        const limits = yield* fixture.probe;
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows).toHaveLength(2);
+      }),
+  );
+  it.effect.skipIf(platform === "win32")(
+    "groups Gemini 5-hour and weekly ahead of Claude and GPT windows",
+    () =>
+      Effect.gen(function* () {
+        const payload = JSON.stringify({
+          status: "SUCCESS",
+          command: {
+            name: "usage",
+            data: {
+              groups: [
+                {
+                  name: "Claude and GPT models",
+                  buckets: [
+                    {
+                      id: "3p-weekly",
+                      name: "Weekly Limit Remaining",
+                      window: "weekly",
+                      remaining_fraction: 0.6,
+                      reset_time: "2026-12-08T06:54:52Z",
+                    },
+                    {
+                      id: "3p-5h",
+                      name: "Five Hour Limit Remaining",
+                      window: "5h",
+                      remaining_fraction: 0.9,
+                      reset_time: "2026-12-02T20:37:12Z",
+                    },
+                  ],
+                },
+                {
+                  name: "Gemini Models",
+                  buckets: [
+                    {
+                      id: "gemini-weekly",
+                      window: "weekly",
+                      remaining_fraction: 1,
+                      reset_time: "1970-01-01T00:00:00Z",
+                    },
+                    {
+                      id: "gemini-5h",
+                      window: "5h",
+                      remaining_fraction: 0.75,
+                      reset_time: "2026-12-01T20:01:26Z",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        });
+        const fixture = yield* nativeProbe({
+          version: "1.5.22",
+          script: [`printf '%s\\n' '${payload}'`],
+        });
+        const limits = yield* fixture.probe;
+        expect(limits.windows.map((window) => [window.id, window.label])).toEqual([
+          ["gemini-5h", "Gemini · 5-hour"],
+          ["gemini-weekly", "Gemini · Weekly"],
+          ["3p-5h", "Claude & GPT (shared) · 5-hour"],
+          ["3p-weekly", "Claude & GPT (shared) · Weekly"],
         ]);
       }),
   );

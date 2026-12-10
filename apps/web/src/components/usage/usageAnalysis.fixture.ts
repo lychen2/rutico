@@ -36,6 +36,7 @@ export function analysisFixture(): readonly EnvironmentUsageStatus[] {
     {
       environmentId: EnvironmentId.make("test"),
       label: "Test",
+      pinned: false,
       isPending: false,
       canReadDiagnostics: true,
       isConnected: true,

@@ -1121,6 +1121,7 @@ private class DiffCanvasView(context: Context) : View(context) {
 
   fun prepareRows(isCancelled: () -> Boolean = { false }) =
     drawing.prepareRows(tokensByRowId, style, width, isCancelled)
+
   fun useCodeLayouts(layouts: CodeLayoutCache) {
     drawing.codeLayouts = layouts
   }

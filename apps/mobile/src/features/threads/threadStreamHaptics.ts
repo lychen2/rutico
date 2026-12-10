@@ -2,12 +2,13 @@
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
 
 import { isAppActive } from "../../lib/appState";
 import { triggerSemanticHaptic } from "../../lib/hapticChoreography";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentThreadDetails } from "../../state/threads";
 
 export interface StreamingMessageMark {
@@ -81,11 +82,13 @@ function latestFailedRunId(thread: EnvironmentThread | null): string | null {
  * throttle window, so a fast stream reads as texture rather than a buzz.
  */
 export function shouldTickStreamHaptic(input: {
+  readonly enabled: boolean;
   readonly previous: StreamingMessageMark | null;
   readonly latest: StreamingMessageMark | null;
   readonly lastTickAt: number;
   readonly now: number;
 }): boolean {
+  if (!input.enabled) return false;
   const { previous, latest } = input;
   if (latest === null) return false;
   if (previous?.id !== latest.id) return true;
@@ -159,6 +162,16 @@ const streamHapticsFamily = Atom.family((key: string) => {
     let previousCompletedTools = 0;
     let previousFailedRunId: string | null = null;
     let lastTickAt = 0;
+    // Opt-in: stay silent until saved preferences load and streaming haptics are enabled.
+    let enabled = false;
+    get.subscribe(
+      mobilePreferencesAtom,
+      (preferences) => {
+        enabled =
+          AsyncResult.isSuccess(preferences) && preferences.value.streamingHapticsEnabled === true;
+      },
+      { immediate: true },
+    );
     // `subscribe`, not `get`: a rebuild per streaming tick would reset the mark.
     get.subscribe(
       environmentThreadDetails.threadAtom(ref),
@@ -177,7 +190,7 @@ const streamHapticsFamily = Atom.family((key: string) => {
         previousCompletedTools = completedTools;
         previousFailedRunId = failedRunId;
 
-        if (!wasSeeded || !isAppActive()) return;
+        if (!wasSeeded || !enabled || !isAppActive()) return;
 
         if (
           shouldFireRunFailedHaptic({
@@ -188,7 +201,7 @@ const streamHapticsFamily = Atom.family((key: string) => {
           fireRunFailedHaptic();
           return;
         }
-        if (shouldTickStreamHaptic({ previous: prior, latest, lastTickAt, now })) {
+        if (shouldTickStreamHaptic({ enabled, previous: prior, latest, lastTickAt, now })) {
           lastTickAt = now;
           fireStreamTokenHaptic();
           return;
