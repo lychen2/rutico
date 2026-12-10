@@ -19,6 +19,11 @@ import {
 } from "@t3tools/contracts";
 import { MCP_TOOL_EXPOSURE_HEADER } from "@t3tools/provider-core/server/mcpSession";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
+  startOfLocalWeekMondayKey,
+} from "@t3tools/shared/antigravityNeonQuota";
+import { findUsageLimitCapError } from "@t3tools/provider-core/server/failure";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -166,7 +171,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
               '  [ -f "$T3_ACP_ANTIGRAVITY_TEST_CREDENTIAL" ] || exit 12',
               "fi",
             ]
-          : []),
+          : [
+              'if [ "$1" = usage ] && [ "$2" = --json ]; then printf \'%s\\n\' \'unexpected argument "usage"\' >&2; exit 2; fi',
+            ]),
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -308,6 +315,13 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       provider: options.statusCache(instanceId),
     });
   }
+  const defaultCcusageBin = path.join(root, "default-ccusage");
+  const hasCustomCcusageBin =
+    options.environment?.some((variable) => variable.name === "CCUSAGE_BIN") === true;
+  if (!hasCustomCcusageBin) {
+    yield* fs.writeFileString(defaultCcusageBin, "#!/bin/sh\nprintf '%s\\n' '{\"weekly\":[]}'\n");
+    yield* fs.chmod(defaultCcusageBin, 0o755);
+  }
   const instance = yield* AntigravityDriver.create({
     instanceId,
     displayName: "Google test account",
@@ -316,6 +330,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     environment: [
       { name: "PATH", value: instancePath },
       { name: "HOME", value: path.join(root, "home") },
+      ...(hasCustomCcusageBin ? [] : [{ name: "CCUSAGE_BIN", value: defaultCcusageBin }]),
       { name: "T3_ACP_ANTIGRAVITY", value: "1" },
       { name: "T3_ACP_REQUEST_LOG_PATH", value: requestLog },
       { name: "GEMINI_API_KEY", value: "must-not-be-used" },
@@ -539,9 +554,43 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
     () =>
       Effect.gen(function* () {
         const config = { profileMode: "isolated" as const };
-        const environment = [{ name: "T3_ACP_AUTH_METHOD_ID", value: "oauth-personal" }];
-        const personal = yield* makeHarness({ config, environment });
-        const work = yield* makeHarness({ config, environment });
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        const weekKey = startOfLocalWeekMondayKey(nowMs);
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const ccusageDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-ccusage-" });
+        const ccusagePersonal = path.join(ccusageDir, "ccusage-personal");
+        const ccusageWork = path.join(ccusageDir, "ccusage-work");
+        for (const [binPath, usedNeonTokens] of [
+          [ccusagePersonal, 250_000_000],
+          [ccusageWork, 750_000_000],
+        ] as const) {
+          yield* fs.writeFileString(
+            binPath,
+            [
+              "#!/bin/sh",
+              '[ "$1" = "antigravity" ] && [ "$2" = "weekly" ] || exit 4',
+              '[ -n "$ANTIGRAVITY_DATA_DIR" ] || exit 5',
+              `printf '%s\\n' '{"weekly":[{"week":"${weekKey}","modelBreakdowns":[{"modelName":"gemini-4-neon","inputTokens":${usedNeonTokens},"cacheReadTokens":0,"cacheCreationTokens":0,"outputTokens":0}]}]}'`,
+              "",
+            ].join("\n"),
+          );
+          yield* fs.chmod(binPath, 0o755);
+        }
+        const personal = yield* makeHarness({
+          config,
+          environment: [
+            { name: "T3_ACP_AUTH_METHOD_ID", value: "oauth-personal" },
+            { name: "CCUSAGE_BIN", value: ccusagePersonal },
+          ],
+        });
+        const work = yield* makeHarness({
+          config,
+          environment: [
+            { name: "T3_ACP_AUTH_METHOD_ID", value: "oauth-personal" },
+            { name: "CCUSAGE_BIN", value: ccusageWork },
+          ],
+        });
         const binary = yield* personal.makeExecutable("1.5.22", {
           agentVersion: "1.5.22",
           isolatedAccounts: true,
@@ -578,7 +627,12 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           const snapshot = yield* h.instance.snapshot.getSnapshot;
           expect(snapshot.auth.status).toBe("authenticated");
           expect(snapshot.models.map((model) => model.slug)).toContain("gemini-test-low");
-          expect(snapshot.usageLimits).toMatchObject({ windows: [{ usedPercent }] });
+          expect(snapshot.usageLimits?.windows).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({ id: "gemini-5h", usedPercent }),
+              expect.objectContaining({ id: ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID, usedPercent }),
+            ]),
+          );
           const probe = h.launches.find((launch) => launch.args[0] === "usage");
           expect(probe?.cwd).toBeDefined();
           expect(yield* h.fs.exists(probe!.cwd!)).toBe(false);
@@ -618,6 +672,107 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           runtimePolicy,
         });
         expect(providerThread.nativeThreadRef?.nativeId).toBe("mock-session-1");
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "blocks starting a turn once weekly carpool Neon-equivalent usage reaches 1B",
+    () =>
+      Effect.gen(function* () {
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        const weekKey = startOfLocalWeekMondayKey(nowMs);
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-cap-" });
+        const ccusageBin = path.join(dir, "ccusage-cap");
+        yield* fs.writeFileString(
+          ccusageBin,
+          [
+            "#!/bin/sh",
+            // 0.6B Neon + 0.4B Hydrogen (=0.2B) + 0.15B Carbon (=0.2B) = 1.0B Neon-eq
+            `printf '%s\\n' '{"weekly":[{"week":"${weekKey}","modelBreakdowns":[{"modelName":"gemini-4-neon","inputTokens":600000000},{"modelName":"gemini-4-hydrogen","inputTokens":400000000},{"modelName":"gemini-4-carbon","inputTokens":150000000}]}]}'`,
+            "",
+          ].join("\n"),
+        );
+        yield* fs.chmod(ccusageBin, 0o755);
+
+        const h = yield* makeHarness({
+          config: { profileMode: "isolated", enforceWeeklyNeonLimit: true },
+          environment: [{ name: "CCUSAGE_BIN", value: ccusageBin }],
+        });
+        const cwd = yield* h.fs.makeTempDirectoryScoped({ prefix: "t3-agy-cap-cwd-" });
+        const modelSelection = { instanceId: h.instance.instanceId, model: "gemini-test-low" };
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+          cwd,
+        });
+        const threadId = ThreadId.make("antigravity-weekly-neon-cap");
+        const session = yield* h.instance.orchestrationAdapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("antigravity-cap-session"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* session.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const nowIso = yield* DateTime.now;
+        const startExit = yield* Effect.exit(
+          session.startTurn({
+            appThread: {
+              createdBy: "user",
+              creationSource: "web",
+              id: threadId,
+              projectId: ProjectId.make("project-antigravity-weekly-cap"),
+              title: "Antigravity weekly cap",
+              providerInstanceId: h.instance.instanceId,
+              modelSelection,
+              runtimeMode: "approval-required",
+              interactionMode: "default",
+              branch: null,
+              worktreePath: null,
+              activeProviderThreadId: providerThread.id,
+              lineage: {
+                parentThreadId: null,
+                relationshipToParent: null,
+                rootThreadId: threadId,
+              },
+              forkedFrom: null,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+              archivedAt: null,
+              settledOverride: null,
+              settledAt: null,
+              lastVisitedAt: null,
+              deletedAt: null,
+            },
+            threadId,
+            runId: RunId.make("run-cap-1"),
+            runOrdinal: 1,
+            providerTurnOrdinal: 1,
+            attemptId: RunAttemptId.make("attempt-cap-1"),
+            rootNodeId: NodeId.make("node-cap-1"),
+            providerThread,
+            modelSelection,
+            runtimePolicy,
+            message: {
+              messageId: MessageId.make("msg-cap-1"),
+              text: "hello",
+              attachments: [],
+              createdBy: "user",
+              creationSource: "web",
+            },
+          }),
+        );
+        expect(Exit.isFailure(startExit)).toBe(true);
+        if (Exit.isFailure(startExit)) {
+          const capError = findUsageLimitCapError(Cause.squash(startExit.cause));
+          expect(capError).toBeDefined();
+          expect(capError?.message).toContain("1B");
+        }
       }),
   );
 

@@ -1,8 +1,14 @@
-import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
+import { formatAntigravityNeonTokens } from "@t3tools/shared/antigravityNeonQuota";
+import type {
+  EnvironmentId,
+  ServerProviderUsageWindow,
+  UsageLimitsReport,
+} from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { GaugeIcon } from "lucide-react";
+import { AlertTriangleIcon, GaugeIcon } from "lucide-react";
+import { readUiLocale, uiText } from "../../i18n";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
@@ -45,6 +51,41 @@ function AccountSummary({ account }: { readonly account: UsageLimitsReport["acco
       {account.plan ? ` · ${account.plan}` : null}
     </>
   );
+}
+
+export function antigravityNeonQuotaBannerItem({
+  accountLabel,
+  window,
+  exhausted,
+  onDismiss,
+}: {
+  readonly accountLabel: string;
+  readonly window: ServerProviderUsageWindow;
+  readonly exhausted: boolean;
+  readonly onDismiss: () => void;
+}): ComposerBannerStackItem {
+  const chinese = readUiLocale() === "zh-CN";
+  const used = formatAntigravityNeonTokens(window.usedTokens ?? 0, chinese);
+  const limit = formatAntigravityNeonTokens(window.limitTokens ?? 0, chinese);
+  return {
+    id: `antigravity-neon-quota:${accountLabel}:${exhausted ? "limit" : "warn"}`,
+    variant: exhausted ? "error" : "warning",
+    icon: <AlertTriangleIcon />,
+    title: uiText(
+      exhausted
+        ? "{account} reached weekly carpool cap"
+        : "{account} approaching weekly carpool cap",
+      { account: accountLabel },
+    ),
+    description: uiText(
+      exhausted
+        ? "Used {used} / {limit} Neon-equivalent tokens this week. Switch accounts or raise the limit in settings."
+        : "Used {used} / {limit} Neon-equivalent tokens this week (warning threshold reached).",
+      { used, limit },
+    ),
+    dismissLabel: uiText("Dismiss notice"),
+    onDismiss,
+  };
 }
 
 export function usageLimitsBannerItem(

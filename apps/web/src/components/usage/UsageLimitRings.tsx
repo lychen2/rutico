@@ -2,6 +2,7 @@ import "./usagePresentation.css";
 import "./limitsV9.css";
 import { CornerUpLeftIcon, RotateCwIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID } from "@t3tools/shared/antigravityNeonQuota";
 import {
   displayLimitWindows,
   paceRemainingPercent,
@@ -17,6 +18,7 @@ import { type QuotaTone, windowTone, worstTone } from "./limitsHealthModel";
 import { UsageCount } from "./UsageMotion";
 import { UsageDetailsSheet } from "./UsageDetailsSheet";
 import {
+  formatQuotaWindowTokens,
   quotaForecast,
   quotaForecastState,
   quotaReadingLabel,
@@ -137,15 +139,24 @@ export function UsageLimitRings({
           .filter((w) => !w.id.startsWith("gemini-"))
           .toSorted((a, b) => a.remainingPercent - b.remainingPercent)[0]
       : undefined;
+  const neon =
+    pool.driver === "antigravity"
+      ? usable.find((w) => w.id === ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID)
+      : undefined;
+  const officialUsable =
+    pool.driver === "antigravity"
+      ? usable.filter((w) => w.id !== ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID)
+      : usable;
   const visibleRows =
     pool.driver === "antigravity"
       ? [
           ...["weekly", "session"].flatMap((kind) => {
-            const row = usable
+            const row = officialUsable
               .filter((w) => w.kind === kind)
               .toSorted((a, b) => a.remainingPercent - b.remainingPercent)[0];
             return row ? [row] : [];
           }),
+          ...(neon ? [neon] : []),
           ...(shared ? [{ ...shared, label: text("Claude/GPT-OSS shared") }] : []),
         ]
       : windows;
@@ -205,11 +216,11 @@ export function UsageLimitRings({
     backEtaText = text("Lasts until reset");
   }
 
-  // V14: a compact card shows at most two windows that T3 actually uses; the rest (e.g.
-  // Antigravity's Claude/GPT-OSS pool) stay in the details sheet, counted in the footer.
+  // V14: a compact card shows at most two official windows (plus the weekly carpool cap when
+  // present); the rest (e.g. Antigravity's Claude/GPT-OSS pool) stay in the details sheet.
   const cardRows = visibleRows
     .filter((w) => !(pool.driver === "antigravity" && !w.id.startsWith("gemini-")))
-    .slice(0, 2);
+    .slice(0, neon ? 3 : 2);
   const hiddenRows = visibleRows.length - cardRows.length;
   const verdict = (() => {
     if (staleLabel) return staleLabel;
@@ -332,7 +343,11 @@ export function UsageLimitRings({
               <div data-lv9="v13-verdict" data-tone={tone ?? undefined} data-usage-verdict>
                 {verdict}
               </div>
-              <div data-lv9="v13-rows" data-usage-limit-windows>
+              <div
+                data-lv9="v13-rows"
+                data-usage-limit-windows
+                data-compact-rows={cardRows.length >= 3 ? "" : undefined}
+              >
                 {cardRows.map((w) => {
                   const pct = Math.round(w.remainingPercent);
                   const isUnused = pool.driver === "antigravity" && !w.id.startsWith("gemini-");
@@ -359,6 +374,10 @@ export function UsageLimitRings({
                     memberWindow && !isUnused && !staleLabel
                       ? paceRemainingPercent(memberWindow, now)
                       : null;
+                  const tokenSummary = formatQuotaWindowTokens(
+                    memberWindow,
+                    readUiLocale() === "zh-CN",
+                  );
                   return (
                     <div
                       key={`${w.kind}:${w.id}`}
@@ -369,6 +388,9 @@ export function UsageLimitRings({
                       <div data-lv9="cap-row-head">
                         <span data-lv9="cap-row-name">
                           {quotaWindowLabel(w.label, readUiLocale() === "zh-CN")}
+                          {tokenSummary ? (
+                            <span data-lv9="cap-row-reset">{` · ${tokenSummary}`}</span>
+                          ) : null}
                           {isUnused ? (
                             <span data-lv9="cap-row-reset">
                               {" · "}

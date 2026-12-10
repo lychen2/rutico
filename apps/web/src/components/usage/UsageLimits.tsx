@@ -1,5 +1,5 @@
 import { readUiLocale } from "~/i18n";
-import { quotaWindowLabel } from "./usageQuotaPresentation";
+import { formatQuotaWindowTokens, quotaWindowLabel } from "./usageQuotaPresentation";
 import {
   resetAdvanceLabel,
   resetFailureReason,
@@ -262,10 +262,14 @@ export function LimitWindows({
       {windows.map((window) => {
         const pace = paceOf(window, now);
         const resetsIn = formatResetsIn(window, now, m);
+        const tokenSummary = formatQuotaWindowTokens(window, readUiLocale() === "zh-CN");
         return (
           <Fragment key={window.id}>
             <span className="flex min-w-0 items-center gap-2 text-xs">
-              <span className="truncate text-muted-foreground">{window.label}</span>
+              <span className="truncate text-muted-foreground">
+                {quotaWindowLabel(window.label, readUiLocale() === "zh-CN")}
+                {tokenSummary ? ` (${tokenSummary})` : ""}
+              </span>
               <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
                 {gt`${{ remaining: remainingPercent(window) }}% left`}
               </span>

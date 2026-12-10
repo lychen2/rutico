@@ -1386,8 +1386,11 @@ function limitsHeadline(
   return { lead: copy("Weekly quota is on track"), detail };
 }
 
-// Claude logins are separate subscriptions; averaging them hides which one is nearly spent.
-const SEPARATE_LIMIT_DRIVERS = [ProviderDriverKind.make("claudeAgent")];
+// Claude and Antigravity logins are separate accounts; averaging them hides which one is nearly spent.
+const SEPARATE_LIMIT_DRIVERS = [
+  ProviderDriverKind.make("claudeAgent"),
+  ProviderDriverKind.make("antigravity"),
+];
 
 export function UsageLimitsPooled({
   presentations,

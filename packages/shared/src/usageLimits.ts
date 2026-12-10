@@ -21,6 +21,7 @@ import {
 
 import * as DateTime from "effect/DateTime";
 
+import { ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID } from "./antigravityNeonQuota.ts";
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 
 const MINUTE = 60_000;
@@ -1009,11 +1010,12 @@ function antigravityQuotaFamily(id: string) {
   return "shared";
 }
 
-/** Each Antigravity quota blocks only the models it meters. */
+/** Each Antigravity quota blocks only the models it meters; the unified Neon limit covers all models. */
 export function antigravityWindowLimitsModel(
   window: Pick<ServerProviderUsageWindow, "id">,
   model: string | null,
 ): boolean {
+  if (window.id === ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID) return true;
   // A hub can prefix model ids, such as "ag/gemini-3.1-pro".
   const base = model?.slice(model.lastIndexOf("/") + 1);
   // An alias such as "fast" may route to either quota, so both hold it back.

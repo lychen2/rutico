@@ -9583,7 +9583,15 @@
   "b155a9a21242207e": "컨텍스트 출처",
   "fe3b3460786d3529": "상위 스레드",
   "06eaa31e4413f4f0": "상위 스레드 열기",
-  "cafa73502ce09dbd": [["count", "plural", { "other": [["count"], "턴"] }]],
+  "cafa73502ce09dbd": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], "턴"]
+      }
+    ]
+  ],
   "54667f9a590bed16": "이전 턴 불러오기",
   "95e434270986b514": "이전 턴을 불러오는 중…",
   "d4f75b155683fe16": "건너뛴 턴을 불러오는 중…",
@@ -9917,7 +9925,15 @@
   "9fbb88593069b87a": "단계를 클릭하여 세부 정보 보기",
   "9fe82cc5ff72fe82": "Collapse",
   "d02cac8dfc7a5f45": "보고된 작업 단계",
-  "4916037b935622e2": [["count", "plural", { "other": ["완료 · ", ["count"], "단계"] }]],
+  "4916037b935622e2": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["완료 · ", ["count"], "단계"]
+      }
+    ]
+  ],
   "22d680d4f85a9ca9": [["duration"], " 소요"],
   "5fe784fb6801ba4f": "읽기",
   "23cc5aaa9124554a": "명령",
@@ -9936,8 +9952,24 @@
     ]
   ],
   "fd0a7c2b18ce228b": "시작되지 않음",
-  "302072fe96e3c0ba": [["count", "plural", { "other": [["count"], "개 작업"] }]],
-  "beced2070712a761": [["count", "plural", { "other": [["count"], "회 재시도"] }]],
+  "302072fe96e3c0ba": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], "개 작업"]
+      }
+    ]
+  ],
+  "beced2070712a761": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], "회 재시도"]
+      }
+    ]
+  ],
   "a004925201ea5f96": ["터미널 발췌, ", ["label"]],
   "f983c86e40757526": [["lineStart"], "행"],
   "5ab46cb99970414f": "캡처한 터미널 출력",
@@ -12408,7 +12440,15 @@
   "9500b71fdcfd8397": "담당자 필터 지우기",
   "d2a2d2df9577a60e": ["라벨: ", ["label"]],
   "a1a9b5f825e8ab56": ["라벨 필터 ", ["label"], " 제거"],
-  "68a79c41255647c1": [["count", "plural", { "other": ["프로젝트 ", ["count"], "개 숨김"] }]],
+  "68a79c41255647c1": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["프로젝트 ", ["count"], "개 숨김"]
+      }
+    ]
+  ],
   "c1b811c0d252c23e": "최신순",
   "65a33afca223eaff": ["정렬: ", ["order"]],
   "713eb5f643a0329e": "정렬 순서 재설정",
@@ -17509,6 +17549,12 @@
   "1133859d617c8eea": "CLAUDE_CONFIG_DIR 경로",
   "edc61db5a86061b3": "자동 압축 기준",
   "7fd508716da071e1": "유휴 스레드 압축",
+  "7f6bb8999f4d4c5a": "Weekly carpool warning threshold",
+  "b6650e91b872f72d": "Weekly carpool limit",
+  "16d43422743120c3": "Enforce weekly carpool limit",
+  "607775554f2e03ff": "Warn when weekly carpool Neon-equivalent tokens reach this count. Leave empty for 800,000,000 (800M).",
+  "50a6d442c9575b7d": "Weekly carpool Neon-equivalent token cap (Hydrogen=0.5x, Carbon=4/3x). Leave empty for 1,000,000,000 (1B).",
+  "c5569671f491d749": "Block starting new Antigravity turns on this account once weekly carpool Neon-equivalent usage reaches the limit.",
   "5c23fb5b38762b09": "GCP 프로젝트",
   "fddda8ab066bb6b8": "GCP 위치",
   "ec1c7c1a84bb3b28": "ACP 소스",

@@ -20,6 +20,12 @@ import {
   withMessageContext,
   makeThreadErrorSetter,
 } from "../ChatView.logic";
+import {
+  ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
+  formatAntigravityNeonTokens,
+} from "@t3tools/shared/antigravityNeonQuota";
+import { isQuotaWindowExhausted } from "../usage/usageQuotaPresentation";
+import { readUiLocale, uiText } from "../../i18n";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
 import {
@@ -1009,6 +1015,49 @@ export function useComposerSend(input: ComposerSendInput) {
         }),
       );
       return;
+    }
+    const serverSettingsForSend =
+      readEnvironmentPresentation(environmentId)?.serverConfig?.settings;
+    {
+      const targetSelections =
+        multipleModelSelections && multipleModelSelections.length > 0
+          ? multipleModelSelections
+          : ctxSelectedModelSelection
+            ? [ctxSelectedModelSelection]
+            : [];
+      for (const selection of targetSelections) {
+        const providerEntry = providerInstanceEntries.find(
+          (candidate) => candidate.instanceId === selection.instanceId,
+        );
+        const provider = providerEntry?.snapshot;
+        if (provider?.driver !== "antigravity") continue;
+        const instanceConfig = serverSettingsForSend?.providerInstances[selection.instanceId]
+          ?.config as { readonly enforceWeeklyNeonLimit?: boolean } | undefined;
+        if (instanceConfig?.enforceWeeklyNeonLimit === false) continue;
+        const neonWindow = provider.usageLimits?.windows.find(
+          (candidate) => candidate.id === ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
+        );
+        if (neonWindow && isQuotaWindowExhausted(neonWindow)) {
+          const chinese = readUiLocale() === "zh-CN";
+          const accountLabel =
+            providerEntry?.displayName?.trim() ||
+            provider.displayName?.trim() ||
+            String(provider.instanceId);
+          const used = formatAntigravityNeonTokens(neonWindow.usedTokens ?? 0, chinese);
+          const limit = formatAntigravityNeonTokens(neonWindow.limitTokens ?? 0, chinese);
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: uiText("{account} reached weekly carpool cap", { account: accountLabel }),
+              description: uiText(
+                "Used {used} / {limit} Neon-equivalent tokens this week. Switch accounts or adjust the cap in provider settings.",
+                { used, limit },
+              ),
+            }),
+          );
+          return;
+        }
+      }
     }
     const threadIdForSend = activeThread.id;
     const sendSnapshot = snapshotComposerSend({

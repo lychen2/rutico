@@ -990,8 +990,52 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
+    weeklyNeonWarnTokens: TrimmedString.check(Schema.isPattern(/^(?:|[1-9]\d{0,14})$/)).pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({
+        title: "Weekly carpool warning threshold",
+        description:
+          "Warn when weekly carpool Neon-equivalent tokens reach this count. Leave empty for 800,000,000 (800M).",
+        providerSettingsForm: {
+          placeholder: "800000000",
+          clearWhenEmpty: "omit",
+        },
+      }),
+    ),
+    weeklyNeonLimitTokens: TrimmedString.check(Schema.isPattern(/^(?:|[1-9]\d{0,14})$/)).pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({
+        title: "Weekly carpool limit",
+        description:
+          "Weekly carpool Neon-equivalent token cap (Hydrogen=0.5x, Carbon=4/3x). Leave empty for 1,000,000,000 (1B).",
+        providerSettingsForm: {
+          placeholder: "1000000000",
+          clearWhenEmpty: "omit",
+        },
+      }),
+    ),
+    enforceWeeklyNeonLimit: Schema.Boolean.pipe(
+      Schema.withDecodingDefault(Effect.succeed(true)),
+      Schema.annotateKey({
+        title: "Enforce weekly carpool limit",
+        description:
+          "Block starting new Antigravity turns on this account once weekly carpool Neon-equivalent usage reaches the limit.",
+        providerSettingsForm: { control: "switch" },
+      }),
+    ),
   },
-  { order: ["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath"] },
+  {
+    order: [
+      "authMethod",
+      "apiKey",
+      "gcpProject",
+      "gcpLocation",
+      "binaryPath",
+      "weeklyNeonWarnTokens",
+      "weeklyNeonLimitTokens",
+      "enforceWeeklyNeonLimit",
+    ],
+  },
 );
 export type AntigravitySettings = typeof AntigravitySettings.Type;
 

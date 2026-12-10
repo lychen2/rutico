@@ -48,10 +48,23 @@ import {
 } from "./quotaTopbarModel";
 import styles from "./quotaTopbar.module.css";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { quotaPlanLabel, quotaWindowLabel } from "./usageQuotaPresentation";
+import {
+  ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
+  formatAntigravityNeonTokens,
+} from "@t3tools/shared/antigravityNeonQuota";
+import { toastManager } from "../ui/toast";
+import {
+  formatQuotaWindowTokens,
+  isQuotaWindowExhausted,
+  isQuotaWindowWarning,
+  quotaPlanLabel,
+  quotaWindowLabel,
+} from "./usageQuotaPresentation";
 
 function windowName(window: NonNullable<ReturnType<typeof quotaWindow>>, compact = false) {
   if (window.id === "3p-weekly") return copy("Claude/GPT shared · wk");
+  if (window.id === ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID)
+    return copy(compact ? "Carpool · wk" : "Carpool · Weekly");
   if (window.kind === "weekly" && /^(weekly|week)$/i.test(window.label))
     return copy(compact ? "wk" : "Weekly");
   if (window.kind === "monthly" && /^(monthly|month)$/i.test(window.label))
@@ -109,6 +122,8 @@ type QuotaWindowRow = NonNullable<ReturnType<typeof quotaWindow>>;
 /** Splits "Gemini · 本周" into a group and a window so shared pools read as small groups. */
 function windowParts(window: QuotaWindowRow) {
   if (window.id === "3p-weekly") return { group: copy("Claude/GPT shared"), name: copy("Weekly") };
+  if (window.id === ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID)
+    return { group: copy("Carpool"), name: copy("Weekly") };
   const name = windowName(window);
   const at = name.lastIndexOf(" · ");
   return at > 0 ? { group: name.slice(0, at), name: name.slice(at + 3) } : { group: "", name };
@@ -353,6 +368,9 @@ export function QuotaTopbarView({
             time: readTime,
             remaining: status.remaining === null ? "–" : status.remaining,
           });
+          const tokenSummary = formatQuotaWindowTokens(window, readUiLocale() === "zh-CN");
+          const tooltipLabel = tokenSummary ? `${label} (${tokenSummary})` : label;
+          const isLow = status.state === "current" && isQuotaWindowWarning(window);
           return (
             <Tooltip key={account.id}>
               <TooltipTrigger
@@ -362,11 +380,9 @@ export function QuotaTopbarView({
                     className={styles["quota-chip"]}
                     data-quota-id={account.id}
                     data-current={account.id === shown.followedId || undefined}
-                    data-low={
-                      (status.state === "current" && (status.remaining ?? 100) <= 20) || undefined
-                    }
+                    data-low={isLow || undefined}
                     data-stale={status.state !== "current" || undefined}
-                    aria-label={label}
+                    aria-label={tooltipLabel}
                     aria-expanded={open && expanded === account.id}
                     onPointerDown={(event) => {
                       if (open) event.stopPropagation();
@@ -399,7 +415,7 @@ export function QuotaTopbarView({
                   <span className={styles["quota-chip-status"]}>{stateLabel(status.state)}</span>
                 ) : null}
               </TooltipTrigger>
-              <TooltipPopup side="bottom">{label}</TooltipPopup>
+              <TooltipPopup side="bottom">{tooltipLabel}</TooltipPopup>
             </Tooltip>
           );
         })}
@@ -691,7 +707,7 @@ export function QuotaTopbarView({
                           <span
                             className={styles["quota-numbers"]}
                             data-low={
-                              (status.state === "current" && (status.remaining ?? 100) <= 20) ||
+                              (status.state === "current" && isQuotaWindowWarning(window)) ||
                               undefined
                             }
                           >
@@ -726,16 +742,22 @@ export function QuotaTopbarView({
                                     Math.min(100, Math.round(100 - w.usedPercent)),
                                   );
                                   const reset = resetLabel(w, now, true);
+                                  const tokenSummary = formatQuotaWindowTokens(
+                                    w,
+                                    readUiLocale() === "zh-CN",
+                                  );
                                   return (
                                     <div
                                       className={styles["quota-window"]}
                                       key={`${w.kind}:${w.id}`}
                                       data-quota-window
                                     >
-                                      <span>{name}</span>
+                                      <span>
+                                        {tokenSummary ? `${name} (${tokenSummary})` : name}
+                                      </span>
                                       <span className={styles["quota-track"]}>
                                         <i
-                                          data-low={left <= 20 || undefined}
+                                          data-low={isQuotaWindowWarning(w) || undefined}
                                           style={{ width: `${left}%` }}
                                         />
                                       </span>
@@ -807,6 +829,8 @@ export function QuotaTopbarView({
     </div>
   );
 }
+const notifiedAntigravityNeonThresholds = new Set<string>();
+
 export function QuotaTopbar() {
   useLocale();
   const [selectAccounts] = useState(createQuotaAccountsSelector);
@@ -894,6 +918,48 @@ export function QuotaTopbar() {
     });
   };
   const autoRefresh = useStableCallback(() => refresh(true));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Notify once per account/week when Antigravity personal Neon usage reaches warning or limit thresholds.
+  useEffect(() => {
+    const chinese = readUiLocale() === "zh-CN";
+    for (const account of accounts) {
+      if (account.driver !== "antigravity") continue;
+      const neonWindow = account.limits?.windows.find(
+        (candidate) => candidate.id === ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
+      );
+      if (
+        !neonWindow ||
+        neonWindow.usedTokens === undefined ||
+        neonWindow.warnTokens === undefined ||
+        neonWindow.limitTokens === undefined
+      ) {
+        continue;
+      }
+      const exhausted = isQuotaWindowExhausted(neonWindow);
+      const warning = isQuotaWindowWarning(neonWindow);
+      if (!warning && !exhausted) continue;
+      const level = exhausted ? "limit" : "warn";
+      const key = `${account.id}:${neonWindow.resetsAt ?? ""}:${level}`;
+      if (notifiedAntigravityNeonThresholds.has(key)) continue;
+      notifiedAntigravityNeonThresholds.add(key);
+      const used = formatAntigravityNeonTokens(neonWindow.usedTokens, chinese);
+      const limit = formatAntigravityNeonTokens(neonWindow.limitTokens, chinese);
+      toastManager.add({
+        type: exhausted ? "error" : "warning",
+        title: copy(
+          exhausted
+            ? "{account} reached weekly carpool cap"
+            : "{account} approaching weekly carpool cap",
+          { account: account.title },
+        ),
+        description: copy(
+          exhausted
+            ? "Used {used} / {limit} Neon-equivalent tokens this week. Switch Antigravity accounts."
+            : "Used {used} / {limit} Neon-equivalent tokens this week.",
+          { used, limit },
+        ),
+      });
+    }
+  }, [accounts]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the visible-only quota refresh timer so readings stay current without opening the popup.
   useEffect(() => {
     // Every 10 minutes while the window is visible, and on return to it. `refreshUsageLimits`

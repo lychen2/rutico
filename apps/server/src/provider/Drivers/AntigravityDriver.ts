@@ -47,6 +47,18 @@ import {
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import { makeAntigravityUsageProbe } from "../antigravityUsageLimits.ts";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { ProviderUsageLimitCapError } from "@t3tools/provider-core/server/failure";
+import { makeUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import {
+  formatAntigravityNeonTokens,
+  ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
+} from "@t3tools/shared/antigravityNeonQuota";
+import {
+  invalidateAntigravityCcusageCache,
+  makeAntigravityCcusageProbe,
+  resolveAntigravityNeonThresholds,
+} from "../antigravityCcusage.ts";
 import { brokenRuntimeError } from "../providerCompatibility.ts";
 import * as AntigravityUsage from "./AntigravityUsage.ts";
 import {
@@ -739,7 +751,7 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
-    const probeUsage = yield* makeAntigravityUsageProbe({
+    const probeOfficialUsage = yield* makeAntigravityUsageProbe({
       profile: nativeProfile
         ? { mode: "native", userHome }
         : { mode: "isolated", directory: profileDirectory },
@@ -753,6 +765,37 @@ export const AntigravityDriver: ProviderDriver<
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
+    );
+    const probeCcusage = yield* makeAntigravityCcusageProbe({
+      instanceId,
+      profile: nativeProfile
+        ? { mode: "native", userHome }
+        : { mode: "isolated", directory: profileDirectory },
+      authMethod: auth.authMethod,
+      settings,
+      environment: processEnvironment,
+      platform,
+    }).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const probeUsage = Effect.all([probeOfficialUsage, probeCcusage], {
+      concurrency: "unbounded",
+    }).pipe(
+      Effect.map(([official, ccusage]) => {
+        if (auth.authMethod !== "oauth-personal" && auth.authMethod !== "oauth-business") {
+          return official;
+        }
+        const windows = [...official.windows, ...ccusage.windows];
+        if (windows.length > 0) {
+          return makeUsageLimits({
+            checkedAt: official.checkedAt,
+            windows,
+          });
+        }
+        return official.unavailable ? official : ccusage;
+      }),
     );
     const rememberedUsageLimits =
       cachedStatus?.instanceId === instanceId &&
@@ -850,6 +893,14 @@ export const AntigravityDriver: ProviderDriver<
           ? provider.onAvailableCommands(event.availableCommands, cwd)
           : Effect.void;
       },
+      onPromptFinished: () => {
+        invalidateAntigravityCcusageCache();
+        return provider.snapshot.refreshUsage
+          ? Effect.forkDetach(provider.snapshot.refreshUsage.pipe(Effect.ignore)).pipe(
+              Effect.asVoid,
+            )
+          : Effect.void;
+      },
       continuationRequests,
       nativeLogging: (threadId) =>
         makeNativeLogger({
@@ -858,6 +909,55 @@ export const AntigravityDriver: ProviderDriver<
           threadId,
         }),
     });
+    const neonThresholds = resolveAntigravityNeonThresholds(settings);
+    const checkWeeklyNeonLimit = Effect.fn("AntigravityDriver.checkWeeklyNeonLimit")(function* () {
+      if (
+        !neonThresholds.enforceLimit ||
+        (auth.authMethod !== "oauth-personal" && auth.authMethod !== "oauth-business")
+      ) {
+        return;
+      }
+      const limits = yield* probeCcusage;
+      const neonWindow = limits.windows.find(
+        (candidate) => candidate.id === ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
+      );
+      if (
+        neonWindow?.usedTokens !== undefined &&
+        neonWindow.usedTokens >= neonThresholds.limitTokens
+      ) {
+        if (provider.snapshot.refreshUsage) {
+          yield* Effect.forkDetach(provider.snapshot.refreshUsage.pipe(Effect.ignore));
+        }
+        return yield* new ProviderUsageLimitCapError({
+          detail: `Antigravity weekly carpool Neon-equivalent limit reached (${formatAntigravityNeonTokens(neonWindow.usedTokens, false)} / ${formatAntigravityNeonTokens(neonThresholds.limitTokens, false)}). Switch to another Antigravity account or raise the limit in provider settings.`,
+          ...(neonWindow.resetsAt === undefined ? {} : { resetAt: neonWindow.resetsAt }),
+        });
+      }
+    });
+    const guardedOrchestrationAdapter: typeof orchestrationAdapter = {
+      ...orchestrationAdapter,
+      openSession: (openInput) =>
+        orchestrationAdapter.openSession(openInput).pipe(
+          Effect.map((session) => ({
+            ...session,
+            startTurn: (turnInput) =>
+              checkWeeklyNeonLimit().pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ProviderAdapter.ProviderAdapterTurnStartError({
+                      driver: DRIVER,
+                      threadId: turnInput.threadId,
+                      providerThreadId: turnInput.providerThread.id,
+                      runId: turnInput.runId,
+                      cause,
+                      refusedBeforePrompt: true,
+                    }),
+                ),
+                Effect.andThen(() => session.startTurn(turnInput)),
+              ),
+          })),
+        ),
+    };
     const textGeneration = yield* makeAntigravityTextGeneration({
       profileDirectory: runtimeProfileDirectory,
       defaultModel,
@@ -951,7 +1051,7 @@ export const AntigravityDriver: ProviderDriver<
                   }),
               ),
             ),
-      orchestrationAdapter,
+      orchestrationAdapter: guardedOrchestrationAdapter,
       textGeneration,
       auth: authFlow.controller,
       invalidateCaches: installation.invalidateUpdateCheck,

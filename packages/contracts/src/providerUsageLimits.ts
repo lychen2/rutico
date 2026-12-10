@@ -20,6 +20,10 @@ export const ServerProviderUsageWindow = Schema.Struct({
   usedPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
   resetsAt: Schema.optional(IsoDateTime),
   windowDurationMins: Schema.optional(NonNegativeInt),
+  /** Optional token-based personal quota metrics (used by Antigravity ccusage Neon quota). */
+  usedTokens: Schema.optional(Schema.Number),
+  warnTokens: Schema.optional(Schema.Number),
+  limitTokens: Schema.optional(Schema.Number),
 });
 export type ServerProviderUsageWindow = typeof ServerProviderUsageWindow.Type;
 

@@ -17,7 +17,21 @@ const DAY = 86_400_000;
 export type QuotaTone = "ok" | "warn" | "bad";
 export function windowTone(window: ServerProviderUsageWindow, now: number): QuotaTone {
   const remaining = 100 - Math.max(0, Math.min(100, window.usedPercent));
-  if (remaining <= 0) return "bad";
+  if (
+    remaining <= 0 ||
+    (window.usedTokens !== undefined &&
+      window.limitTokens !== undefined &&
+      window.usedTokens >= window.limitTokens)
+  ) {
+    return "bad";
+  }
+  if (
+    window.usedTokens !== undefined &&
+    window.warnTokens !== undefined &&
+    window.usedTokens >= window.warnTokens
+  ) {
+    return "warn";
+  }
   const resetAt = Date.parse(window.resetsAt ?? "");
   const { runOutAt } = quotaForecast(window, now);
   const runsOut = runOutAt !== null && Number.isFinite(resetAt) && runOutAt < resetAt;

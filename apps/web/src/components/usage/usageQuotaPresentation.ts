@@ -1,3 +1,4 @@
+import { formatAntigravityNeonTokens } from "@t3tools/shared/antigravityNeonQuota";
 import { readUiLocale } from "~/i18n";
 import { uiText as copy } from "~/i18n";
 import type { LimitPool } from "@t3tools/shared/usageLimits";
@@ -27,11 +28,50 @@ export function quotaForecastState(windows: readonly ServerProviderUsageWindow[]
   return projected >= 130 || left < 10 ? "early" : projected >= 95 || left < 30 ? "tight" : "ample";
 }
 
+export function isQuotaWindowExhausted(
+  window: ServerProviderUsageWindow | null | undefined,
+): boolean {
+  if (!window) return false;
+  if (
+    window.usedTokens !== undefined &&
+    window.limitTokens !== undefined &&
+    window.usedTokens >= window.limitTokens
+  ) {
+    return true;
+  }
+  return window.usedPercent >= 100;
+}
+
+export function isQuotaWindowWarning(
+  window: ServerProviderUsageWindow | null | undefined,
+): boolean {
+  if (!window) return false;
+  if (isQuotaWindowExhausted(window)) return true;
+  if (
+    window.usedTokens !== undefined &&
+    window.warnTokens !== undefined &&
+    window.usedTokens >= window.warnTokens
+  ) {
+    return true;
+  }
+  return 100 - Math.max(0, Math.min(100, window.usedPercent)) <= 20;
+}
+
+export function formatQuotaWindowTokens(
+  window: ServerProviderUsageWindow | null | undefined,
+  chinese: boolean,
+): string | null {
+  if (!window || window.usedTokens === undefined || window.limitTokens === undefined) return null;
+  return `${formatAntigravityNeonTokens(window.usedTokens, chinese)} / ${formatAntigravityNeonTokens(window.limitTokens, chinese)}`;
+}
+
 export function quotaWindowLabel(label: string, chinese: boolean): string {
   if (!chinese) return label;
+  if (label === "Neon · Weekly") return copy("Neon · Weekly", undefined, "zh-CN");
   return label
     .replace(/Claude\s*&\s*GPT\s*\(shared\)/gi, copy("Claude/GPT shared", undefined, "zh-CN"))
     .replace(/Claude\s*\/\s*GPT\s*shared/gi, copy("Claude/GPT shared", undefined, "zh-CN"))
+    .replace(/\bCarpool\b/gi, copy("Carpool", undefined, "zh-CN"))
     .replace(/\bWeekly\b/gi, copy("Weekly", undefined, "zh-CN"))
     .replace(/\bMonthly\b/gi, copy("Monthly", undefined, "zh-CN"))
     .replace(/\bDaily\b/gi, copy("Today", undefined, "zh-CN"))

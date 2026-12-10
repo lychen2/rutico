@@ -9691,7 +9691,15 @@
   "b155a9a21242207e": "コンテキストの引用元",
   "fe3b3460786d3529": "親スレッド",
   "06eaa31e4413f4f0": "親スレッドを開く",
-  "cafa73502ce09dbd": [["count", "plural", { "other": [["count"], " ターン"] }]],
+  "cafa73502ce09dbd": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " ターン"]
+      }
+    ]
+  ],
   "54667f9a590bed16": "以前のターンを読み込む",
   "95e434270986b514": "以前のターンを読み込んでいます…",
   "d4f75b155683fe16": "スキップしたターンを読み込んでいます…",
@@ -12583,7 +12591,15 @@
   "9500b71fdcfd8397": "担当者フィルターを解除",
   "d2a2d2df9577a60e": ["ラベル: ", ["label"]],
   "a1a9b5f825e8ab56": ["ラベルフィルター ", ["label"], " を削除"],
-  "68a79c41255647c1": [["count", "plural", { "other": [["count"], " 件のプロジェクトを非表示"] }]],
+  "68a79c41255647c1": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のプロジェクトを非表示"]
+      }
+    ]
+  ],
   "c1b811c0d252c23e": "新しい順",
   "65a33afca223eaff": ["並び順: ", ["order"]],
   "713eb5f643a0329e": "並び順をリセット",
@@ -17629,6 +17645,12 @@
   "1133859d617c8eea": "CLAUDE_CONFIG_DIR のパス",
   "edc61db5a86061b3": "自動圧縮のしきい値",
   "7fd508716da071e1": "アイドル状態のスレッドを圧縮",
+  "7f6bb8999f4d4c5a": "Weekly carpool warning threshold",
+  "b6650e91b872f72d": "Weekly carpool limit",
+  "16d43422743120c3": "Enforce weekly carpool limit",
+  "607775554f2e03ff": "Warn when weekly carpool Neon-equivalent tokens reach this count. Leave empty for 800,000,000 (800M).",
+  "50a6d442c9575b7d": "Weekly carpool Neon-equivalent token cap (Hydrogen=0.5x, Carbon=4/3x). Leave empty for 1,000,000,000 (1B).",
+  "c5569671f491d749": "Block starting new Antigravity turns on this account once weekly carpool Neon-equivalent usage reaches the limit.",
   "5c23fb5b38762b09": "GCP プロジェクト",
   "fddda8ab066bb6b8": "GCP のロケーション",
   "ec1c7c1a84bb3b28": "ACP のソース",

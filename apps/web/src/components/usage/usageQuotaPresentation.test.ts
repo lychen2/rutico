@@ -14,6 +14,9 @@ import {
   needsAutomaticUsageLimitsRefresh,
 } from "@t3tools/shared/usageLimits";
 import {
+  formatQuotaWindowTokens,
+  isQuotaWindowExhausted,
+  isQuotaWindowWarning,
   quotaForecast,
   quotaForecastState,
   quotaWindowLabel,
@@ -195,4 +198,36 @@ it("uses exact elapsed time for one consistent run-out instant, including fracti
     quotaForecast({ ...reading, resetsAt: new Date(now).toISOString() }, now).runOutAt,
   ).toBeNull();
   expect(quotaForecast({ ...reading, windowDurationMins: undefined }, now).runOutAt).toBeNull();
+});
+
+it("flags warning at 800M and exhausted at 1B Neon tokens and formats readouts", () => {
+  const belowWarn = {
+    id: "gemini-neon-weekly",
+    kind: "weekly" as const,
+    label: "Carpool · Weekly",
+    usedPercent: 75,
+    usedTokens: 750_000_000,
+    warnTokens: 800_000_000,
+    limitTokens: 1_000_000_000,
+  };
+  const atWarn = {
+    ...belowWarn,
+    usedPercent: 80,
+    usedTokens: 800_000_000,
+  };
+  const atCap = {
+    ...belowWarn,
+    usedPercent: 100,
+    usedTokens: 1_000_000_000,
+  };
+  expect(isQuotaWindowWarning(belowWarn)).toBe(false);
+  expect(isQuotaWindowExhausted(belowWarn)).toBe(false);
+  expect(isQuotaWindowWarning(atWarn)).toBe(true);
+  expect(isQuotaWindowExhausted(atWarn)).toBe(false);
+  expect(isQuotaWindowWarning(atCap)).toBe(true);
+  expect(isQuotaWindowExhausted(atCap)).toBe(true);
+  expect(formatQuotaWindowTokens(atWarn, true)).toBe("8亿 / 10亿");
+  expect(formatQuotaWindowTokens(atWarn, false)).toBe("800M / 1B");
+  expect(quotaWindowLabel("Carpool · Weekly", true)).toBe("拼车 · 本周");
+  expect(quotaWindowLabel("Neon · Weekly", true)).toBe("拼车 · 本周");
 });

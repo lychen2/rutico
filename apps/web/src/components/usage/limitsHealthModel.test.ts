@@ -168,6 +168,34 @@ describe("V13 window tone", () => {
     expect(windowTone(bare(50), now)).toBe("ok");
     expect(windowTone(bare(75), now)).toBe("warn");
     expect(windowTone(bare(90), now)).toBe("bad");
+    expect(
+      windowTone(
+        {
+          id: "gemini-neon-weekly",
+          kind: "weekly",
+          label: "Carpool · Weekly",
+          usedPercent: 80,
+          usedTokens: 800_000_000,
+          warnTokens: 800_000_000,
+          limitTokens: 1_000_000_000,
+        },
+        now,
+      ),
+    ).toBe("warn");
+    expect(
+      windowTone(
+        {
+          id: "gemini-neon-weekly",
+          kind: "weekly",
+          label: "Carpool · Weekly",
+          usedPercent: 100,
+          usedTokens: 1_000_000_000,
+          warnTokens: 800_000_000,
+          limitTokens: 1_000_000_000,
+        },
+        now,
+      ),
+    ).toBe("bad");
   });
 });
 

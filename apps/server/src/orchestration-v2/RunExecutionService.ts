@@ -52,6 +52,7 @@ import { PROVIDER_STOP_REASON_SIGNAL } from "@t3tools/provider-core/server/subag
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import type { ProjectionStoreV2Error } from "./ProjectionStore.ts";
 import {
+  findUsageLimitCapError,
   knownProviderFailureMessage,
   makeProviderFailure,
   makeProviderFailureTurnItem,
@@ -2352,10 +2353,21 @@ export const layer: Layer.Layer<
                           },
                           openRunOwnedSubagents: openSubagents,
                           terminal: makeFailedTerminalEvent(
-                            makeProviderFailure({
-                              cause: Cause.squash(cause),
-                              class: Exit.isFailure(shouldStart) ? "unknown" : "provider_error",
-                            }),
+                            (() => {
+                              const squashed = Cause.squash(cause);
+                              const usageLimitCap = findUsageLimitCapError(squashed);
+                              return makeProviderFailure({
+                                cause: squashed,
+                                class: usageLimitCap
+                                  ? "usage_limit"
+                                  : Exit.isFailure(shouldStart)
+                                    ? "unknown"
+                                    : "provider_error",
+                                ...(usageLimitCap?.resetAt === undefined
+                                  ? {}
+                                  : { resetAt: usageLimitCap.resetAt }),
+                              });
+                            })(),
                             latestItemOrdinal + 1,
                           ),
                           failureItemPersisted: false,

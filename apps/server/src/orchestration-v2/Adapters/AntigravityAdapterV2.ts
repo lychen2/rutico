@@ -116,6 +116,7 @@ export interface AntigravityAdapterV2Options {
     session?: { readonly resumed: boolean },
   ) => Effect.Effect<void>;
   readonly onSessionEvent?: AcpAdapterV2Flavor["onSessionEvent"];
+  readonly onPromptFinished?: () => Effect.Effect<void>;
   readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
   readonly continuationRequests?: Parameters<typeof makeAcpAdapterV2>[0]["continuationRequests"];
 }
@@ -242,7 +243,9 @@ export function makeAntigravityAcpAdapterFlavor(
             profileMcpChecked = true;
           }
           reads.reset();
-          return yield* runtime.prompt(payload, promptOptions);
+          return yield* runtime
+            .prompt(payload, promptOptions)
+            .pipe(Effect.ensuring(options.onPromptFinished?.() ?? Effect.void));
         }),
         cancel: Effect.suspend(() =>
           stopProfileMcpWait === undefined

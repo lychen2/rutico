@@ -572,6 +572,23 @@ export const usageZhCN: Readonly<Record<string, string>> = {
   Wed: "周三",
   "Weekday {period} is busiest · Little weekend activity": "工作日{period}最忙 · 周末几乎没用",
   Weekly: "本周",
+  Carpool: "拼车",
+  "Carpool · wk": "拼车 · 周",
+  "Carpool · Weekly": "拼车 · 本周",
+  "Neon · Weekly": "拼车 · 本周",
+  "{account} reached weekly carpool cap": "{account} 本周拼车额度已达上限",
+  "{account} approaching weekly carpool cap": "{account} 拼车用量告警",
+  "Used {used} / {limit} Neon-equivalent tokens this week. Switch Antigravity accounts.":
+    "本周拼车等效 Neon 已用 {used} / {limit}，请切换其他 Antigravity 账号。",
+  "Used {used} / {limit} Neon-equivalent tokens this week.":
+    "本周拼车等效 Neon 已用 {used} / {limit}，已达到告警阈值。",
+  "Used {used} / {limit} Neon-equivalent tokens this week. Switch accounts or raise the limit in settings.":
+    "本周拼车等效 Neon 已用 {used} / {limit}，已停止在该账号启动新回合。请切换其他账号或调整拼车限额。",
+  "Used {used} / {limit} Neon-equivalent tokens this week (warning threshold reached).":
+    "本周拼车等效 Neon 已用 {used} / {limit}（已超过告警阈值），请注意控制用量或准备切换账号。",
+  "Used {used} / {limit} Neon-equivalent tokens this week. Switch accounts or adjust the cap in provider settings.":
+    "本周拼车已消耗 {used} / {limit} 等效 Neon。请切换其他 Antigravity 账号，或在设置中调高/关闭拼车限额。",
+  "Dismiss notice": "关闭提示",
   "Weekly 100%": "本周 100%",
   "Weekly quota and reset times": "查看本周额度与重置时间",
   "Weekly quota is on track": "本周额度都在正常范围",

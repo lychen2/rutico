@@ -1768,6 +1768,9 @@ html:root
 [data-lv9-root] [data-lv9~="v13-verdict"][data-tone="bad"] {
   color: var(--bad);
 }
+[data-lv9-root] [data-lv9~="limit-4grid"]:has([data-compact-rows]) {
+  --lv9-card-h: 244px;
+}
 [data-lv9-root] [data-lv9~="v13-rows"] {
   display: flex;
   flex-direction: column;
@@ -1776,6 +1779,13 @@ html:root
   flex: 1;
   min-height: 0;
   padding-top: 8px;
+}
+[data-lv9-root] [data-lv9~="v13-rows"][data-compact-rows] {
+  gap: 6px;
+  padding-top: 6px;
+}
+[data-lv9-root] [data-lv9~="v13-rows"][data-compact-rows] [data-lv9~="cap-row-head"] {
+  margin-bottom: 3px;
 }
 [data-lv9-root] [data-lv9~="v13-row"] [data-lv9~="cap-row-head"] {
   font-size: 11px;

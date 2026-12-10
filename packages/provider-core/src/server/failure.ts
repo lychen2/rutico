@@ -38,6 +38,35 @@ export class ContextHandoffBackgroundWorkError extends Schema.TaggedError<Contex
   }
 }
 
+export class ProviderUsageLimitCapError extends Schema.TaggedError<ProviderUsageLimitCapError>()(
+  "ProviderUsageLimitCapError",
+  {
+    detail: Schema.String,
+    resetAt: Schema.optional(Schema.String),
+  },
+) {
+  override get message() {
+    return this.detail;
+  }
+}
+
+export function findUsageLimitCapError(cause: unknown): ProviderUsageLimitCapError | undefined {
+  const seen = new Set<unknown>();
+  for (let depth = 0; depth < 16 && cause != null && !seen.has(cause); depth++) {
+    seen.add(cause);
+    if (Cause.isCause(cause)) {
+      cause = Cause.squash(cause);
+      continue;
+    }
+    if (typeof cause !== "object") break;
+    if ((cause as Record<string, unknown>)._tag === "ProviderUsageLimitCapError") {
+      return cause as ProviderUsageLimitCapError;
+    }
+    cause = "cause" in cause ? (cause as { cause?: unknown }).cause : undefined;
+  }
+  return undefined;
+}
+
 export const MAX_PROVIDER_FAILURE_MESSAGE_LENGTH = 4_096;
 const MAX_PROVIDER_FAILURE_CODE_LENGTH = 128;
 
@@ -151,6 +180,7 @@ function curatedCauseMessages(cause: unknown): {
         case "ProviderSetupError":
         case "ProviderAdapterThreadInUseError":
         case "ProviderCompactionUnsupportedError":
+        case "ProviderUsageLimitCapError":
           return { known: stringField(cause, "message"), category: categoryMessage() };
         case "CodexAppServerRequestError": {
           // Only Codex's fixed-shape goal validation and managed-requirements

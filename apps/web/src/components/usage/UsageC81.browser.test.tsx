@@ -317,3 +317,78 @@ it("fills the entire first row when no provider reports quota", async () => {
     .element(screen.getByRole("button", { name: "Collapse recommendation" }))
     .toBeVisible();
 });
+
+it("keeps Antigravity 5h, official weekly, and 1B carpool cap rows visible together", async () => {
+  using _locale = testUiLocale("zh-CN");
+  using _theme = theme();
+  const [fixture] = collectLimitPools(
+    [
+      {
+        key: "antigravity",
+        driver: ProviderDriverKind.make("antigravity"),
+        displayName: "Antigravity",
+        email: undefined,
+        plan: "Google",
+        accentColor: undefined,
+        environments: [],
+        sourceLabel: null,
+        redeem: null,
+        limits: {
+          checkedAt: new Date(now).toISOString(),
+          windows: [
+            {
+              id: "gemini-5h",
+              kind: "session",
+              label: "Gemini · 5-hour",
+              usedPercent: 10,
+              windowDurationMins: 300,
+              resetsAt: new Date(now + 3 * 3_600_000).toISOString(),
+            },
+            {
+              id: "gemini-weekly",
+              kind: "weekly",
+              label: "Gemini · Weekly",
+              usedPercent: 20,
+              windowDurationMins: 10080,
+              resetsAt: new Date(now + 4 * 86_400_000).toISOString(),
+            },
+            {
+              id: "gemini-neon-weekly",
+              kind: "weekly",
+              label: "Carpool · Weekly",
+              usedPercent: 50,
+              usedTokens: 500_000_000,
+              warnTokens: 800_000_000,
+              limitTokens: 1_000_000_000,
+              windowDurationMins: 10080,
+              resetsAt: new Date(now + 4 * 86_400_000).toISOString(),
+            },
+          ],
+        },
+      },
+    ],
+    now,
+  );
+  await using screen = await render(
+    <div style={{ width: 1000 }}>
+      <div data-lv9-root="">
+        <div data-lv9="limit-4grid" data-usage-limit-grid>
+          <section data-usage-card className="usage-limit-ring-card">
+            <UsageLimitRings pool={fixture!} now={now} label="Antigravity">
+              {null}
+            </UsageLimitRings>
+          </section>
+        </div>
+      </div>
+    </div>,
+  );
+  const rows = [...screen.container.querySelectorAll('[data-lv9~="v13-row"]')].map(
+    (el) => el.textContent,
+  );
+  expect(rows).toHaveLength(3);
+  expect(rows.some((text) => text?.includes("Gemini · 本周"))).toBe(true);
+  expect(rows.some((text) => text?.includes("Gemini · 5 小时"))).toBe(true);
+  expect(rows.some((text) => text?.includes("拼车 · 本周") && text?.includes("5亿 / 10亿"))).toBe(
+    true,
+  );
+});

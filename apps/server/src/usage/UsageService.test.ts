@@ -1647,55 +1647,74 @@ describe("UsageService", () => {
       }),
   );
 
-  it.effect(
-    "does not scan private Antigravity history from managed or configured directories",
-    () =>
-      Effect.gen(function* () {
-        const { settings, home } = yield* setup;
-        const prefix = "usage-service-antigravity-default-profile-test";
-        const conversations = NodePath.join(
-          home,
-          prefix,
-          "userdata",
-          "providers",
-          "antigravity",
-          // sha256("antigravity"), the default instance's profile key.
-          "ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32",
-          "antigravity-acp",
-          "conversations",
+  it.effect("scans Antigravity history via ccusage from managed and configured directories", () =>
+    Effect.gen(function* () {
+      const { settings, home } = yield* setup;
+      const prefix = "usage-service-antigravity-default-profile-test";
+      const conversations = NodePath.join(
+        home,
+        prefix,
+        "userdata",
+        "providers",
+        "antigravity",
+        // sha256("antigravity"), the default instance's profile key.
+        "ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32",
+        "antigravity-acp",
+        "conversations",
+      );
+      const configuredDir = NodePath.join(home, "antigravity-private");
+      const ccusageBin = NodePath.join(home, "mock-ccusage");
+      yield* Effect.promise(async () => {
+        await Promise.all([
+          writeAntigravityStep(conversations),
+          writeAntigravityStep(configuredDir),
+        ]);
+        await NodeFSP.writeFile(
+          ccusageBin,
+          [
+            "#!/bin/sh",
+            'if [ "$ANTIGRAVITY_DATA_DIR" = "' + configuredDir + '" ]; then',
+            '  printf \'%s\\n\' \'{"daily":[{"date":"2026-08-01","modelBreakdowns":[{"modelName":"gemini-4-neon","inputTokens":100,"cacheReadTokens":0,"cacheCreationTokens":0,"outputTokens":7,"cost":0.01}]}]}\'',
+            "else",
+            "  printf '%s\\n' '{\"daily\":[]}'",
+            "fi",
+          ].join("\n"),
+          { mode: 0o755 },
         );
-        const configuredDir = NodePath.join(home, "antigravity-private");
-        yield* Effect.promise(() =>
-          Promise.all([writeAntigravityStep(conversations), writeAntigravityStep(configuredDir)]),
-        );
-        const defaults = withDefaultInstances(settings, "antigravity");
-        const summary = yield* Effect.flatMap(UsageService.make, (service) =>
-          service.readSummary(WINDOW),
-        ).pipe(
-          Effect.provide(
-            layerService({
-              prefix,
-              home,
-              settings: {
-                ...defaults,
-                providerInstances: {
-                  ...defaults.providerInstances,
-                  [ProviderInstanceId.make("antigravity-extra")]: {
-                    driver: ProviderDriverKind.make("antigravity"),
-                    environment: [
-                      { name: "ANTIGRAVITY_DATA_DIR", value: configuredDir, sensitive: false },
-                    ],
-                  },
+      });
+      const defaults = withDefaultInstances(settings, "antigravity");
+      const summary = yield* Effect.flatMap(UsageService.make, (service) =>
+        service.readSummary(WINDOW),
+      ).pipe(
+        Effect.provide(
+          layerService({
+            prefix,
+            home,
+            environment: {
+              CCUSAGE_BIN: ccusageBin,
+            },
+            settings: {
+              ...defaults,
+              providerInstances: {
+                ...defaults.providerInstances,
+                [ProviderInstanceId.make("antigravity-extra")]: {
+                  driver: ProviderDriverKind.make("antigravity"),
+                  environment: [
+                    { name: "ANTIGRAVITY_DATA_DIR", value: configuredDir, sensitive: false },
+                  ],
                 },
               },
-            }),
-          ),
-        );
-        assert.isFalse(
-          summary.sources.some((source) => source.fingerprint.provider === "antigravity"),
-        );
-        assert.isFalse(summary.buckets.some((bucket) => bucket.provider === "antigravity"));
-      }),
+            },
+          }),
+        ),
+      );
+      assert.isTrue(
+        summary.sources.some((source) => source.fingerprint.provider === "antigravity"),
+      );
+      const bucket = summary.buckets.find((candidate) => candidate.provider === "antigravity");
+      assert.isDefined(bucket);
+      assert.strictEqual(bucket?.totals.outputTokens, 7);
+    }),
   );
 
   it.effect(
@@ -1715,7 +1734,15 @@ describe("UsageService", () => {
           "antigravity-acp",
           "conversations",
         );
-        yield* Effect.promise(() => writeAntigravityStep(conversations));
+        const ccusageBin = NodePath.join(home, "mock-ccusage-denied");
+        yield* Effect.promise(async () => {
+          await writeAntigravityStep(conversations);
+          await NodeFSP.writeFile(
+            ccusageBin,
+            '#!/bin/sh\nprintf \'%s\\n\' \'{"daily":[{"date":"2026-08-01","modelBreakdowns":[{"modelName":"gemini-4-neon","inputTokens":10,"cacheReadTokens":0,"cacheCreationTokens":0,"outputTokens":5}]}]}\'\n',
+            { mode: 0o755 },
+          );
+        });
         const denied = {
           ...settings,
           providerInstances: {
@@ -1737,7 +1764,16 @@ describe("UsageService", () => {
             summary.sources.map((source) => source.fingerprint.resolvedHomePath),
             conversations,
           );
-        }).pipe(Effect.provide(layerService({ prefix, home, settings: denied })));
+        }).pipe(
+          Effect.provide(
+            layerService({
+              prefix,
+              home,
+              settings: denied,
+              environment: { CCUSAGE_BIN: ccusageBin },
+            }),
+          ),
+        );
       }),
   );
 

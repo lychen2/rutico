@@ -111,6 +111,27 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Auto-compact after", msg("Auto-compact after")],
   ["Compact idle threads", msg("Compact idle threads")],
   ["Sign-in method", msg("Sign-in method")],
+  ["Weekly carpool warning threshold", msg("Weekly carpool warning threshold")],
+  ["Weekly carpool limit", msg("Weekly carpool limit")],
+  ["Enforce weekly carpool limit", msg("Enforce weekly carpool limit")],
+  [
+    "Warn when weekly carpool Neon-equivalent tokens reach this count. Leave empty for 800,000,000 (800M).",
+    msg(
+      "Warn when weekly carpool Neon-equivalent tokens reach this count. Leave empty for 800,000,000 (800M).",
+    ),
+  ],
+  [
+    "Weekly carpool Neon-equivalent token cap (Hydrogen=0.5x, Carbon=4/3x). Leave empty for 1,000,000,000 (1B).",
+    msg(
+      "Weekly carpool Neon-equivalent token cap (Hydrogen=0.5x, Carbon=4/3x). Leave empty for 1,000,000,000 (1B).",
+    ),
+  ],
+  [
+    "Block starting new Antigravity turns on this account once weekly carpool Neon-equivalent usage reaches the limit.",
+    msg(
+      "Block starting new Antigravity turns on this account once weekly carpool Neon-equivalent usage reaches the limit.",
+    ),
+  ],
   ["API key", msg("API key")],
   ["GCP project", msg("GCP project")],
   ["GCP location", msg("GCP location")],

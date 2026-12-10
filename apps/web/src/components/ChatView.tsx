@@ -394,7 +394,12 @@ import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
-import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
+import { ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID } from "@t3tools/shared/antigravityNeonQuota";
+import { isQuotaWindowExhausted, isQuotaWindowWarning } from "./usage/usageQuotaPresentation";
+import {
+  antigravityNeonQuotaBannerItem,
+  modelFallbackBannerItem,
+} from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
@@ -2078,6 +2083,9 @@ export default function ChatView(props: ChatViewProps) {
     null,
     DismissedFallbackWindowSchema,
   );
+  const [dismissedAntigravityAlertKey, setDismissedAntigravityAlertKey] = useState<string | null>(
+    null,
+  );
   const providerStatusDismissalKey = getProviderStatusDismissalKey(
     providerEnvironmentId,
     activeProviderStatus,
@@ -3089,6 +3097,35 @@ export default function ChatView(props: ChatViewProps) {
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
     const extensionStatusBanner = extensionStatusBannerItem(extensionStatuses, isOmpThread);
     const extensionStatusItems = extensionStatusBanner === null ? [] : [extensionStatusBanner];
+    const antigravityNeonBannerItems = (() => {
+      if (activeProviderStatus?.driver !== "antigravity") return [];
+      const neonWindow = activeProviderStatus.usageLimits?.windows.find(
+        (candidate) => candidate.id === ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
+      );
+      if (
+        !neonWindow ||
+        neonWindow.usedTokens === undefined ||
+        neonWindow.warnTokens === undefined ||
+        neonWindow.limitTokens === undefined
+      ) {
+        return [];
+      }
+      const exhausted = isQuotaWindowExhausted(neonWindow);
+      const warning = isQuotaWindowWarning(neonWindow);
+      if (!warning && !exhausted) return [];
+      const alertKey = `${activeProviderStatus.instanceId}:${neonWindow.resetsAt ?? ""}:${exhausted ? "limit" : "warn"}`;
+      if (dismissedAntigravityAlertKey === alertKey) return [];
+      const accountLabel =
+        activeProviderStatus.displayName?.trim() || String(activeProviderStatus.instanceId);
+      return [
+        antigravityNeonQuotaBannerItem({
+          accountLabel,
+          window: neonWindow,
+          exhausted,
+          onDismiss: () => setDismissedAntigravityAlertKey(alertKey),
+        }),
+      ];
+    })();
     const usageLimitsItems = usageLimitsBanner === null ? [] : [usageLimitsBanner];
     const projectCloneItems = projectCloneBannerItem === null ? [] : [projectCloneBannerItem];
     // An approval's feedback goes to that approval; the armed session waits for the next message.
@@ -3111,6 +3148,7 @@ export default function ChatView(props: ChatViewProps) {
         ...limitRecoveryItems,
         ...extensionStatusItems,
         ...usageLimitsItems,
+        ...antigravityNeonBannerItems,
         ...projectCloneItems,
         ...freshSessionItems,
         ...heldSendItems,
@@ -3124,6 +3162,7 @@ export default function ChatView(props: ChatViewProps) {
       ...limitRecoveryItems,
       ...extensionStatusItems,
       ...usageLimitsItems,
+      ...antigravityNeonBannerItems,
       ...projectCloneItems,
       ...freshSessionItems,
       ...heldSendItems,
