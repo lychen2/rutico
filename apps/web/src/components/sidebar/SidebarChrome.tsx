@@ -182,7 +182,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   const gt = useGT();
   return (
     <Link
-      aria-label={gt`Rutico home`}
+      aria-label={gt`Muteki home`}
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring transition-[opacity,scale] duration-150 ease-out any-hover:hover:opacity-80 focus-visible:ring-2 focus-visible:ring-inset active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 md:flex",
         onBackdrop ? "text-white" : "text-foreground",
@@ -198,7 +198,7 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1.5 text-sm font-medium tracking-tight">
       {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-      <T3Wordmark aria-label="Rutico" className="h-[1cap] w-auto shrink-0" />
+      <T3Wordmark aria-label="Muteki" className="h-[1cap] w-auto shrink-0" />
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
@@ -206,7 +206,7 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
         )}
       >
         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-        {"Rutico"}
+        {"Muteki"}
       </span>
     </span>
   );

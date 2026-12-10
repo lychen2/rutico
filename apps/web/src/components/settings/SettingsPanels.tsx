@@ -2724,7 +2724,7 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt`Notices for dependencies, assets, and optional tools used by Rutico.`}
+          description={gt`Notices for dependencies, assets, and optional tools used by Muteki.`}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

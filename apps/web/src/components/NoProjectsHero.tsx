@@ -42,7 +42,7 @@ export function NoProjectsHero() {
                 <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-xs font-medium text-muted-foreground dark:border-white/10">
                   <T3Wordmark animated aria-hidden className="h-3 w-auto text-foreground" />
                   {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-                  <span>Rutico</span>
+                  <span>Muteki</span>
                 </div>
                 <EmptyWireframe variant="workspace" />
                 <div className="t3-draft-hero-title">

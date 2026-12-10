@@ -84,10 +84,10 @@ export function StandalonePageHeader({
     <div data-slot="standalone-page-header" data-tone={tone}>
       <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-        <span className="flex items-baseline gap-1.5" role="img" aria-label="Rutico">
+        <span className="flex items-baseline gap-1.5" role="img" aria-label="Muteki">
           <T3Wordmark animated className="h-3 w-auto shrink-0 text-foreground" aria-hidden />
           {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-          <span className="text-lg font-medium tracking-tight">Rutico</span>
+          <span className="text-lg font-medium tracking-tight">Muteki</span>
         </span>
         {context ? <span className="text-sm">{context}</span> : null}
       </div>

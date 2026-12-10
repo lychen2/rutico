@@ -113,7 +113,7 @@ export function antigravitySessionMeta(
 
 /** Identify this thin-client editor honestly on ACP initialize; never spoof another editor. */
 export function antigravityClientInfo() {
-  return { name: "rutico", title: "Rutico", version: packageJson.version };
+  return { name: "rutico", title: "Muteki", version: packageJson.version };
 }
 
 export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(function* (

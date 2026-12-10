@@ -184,9 +184,9 @@ describe("DesktopAppIdentity", () => {
 
         const runtimeName = calls.setName[0];
         assert.isDefined(runtimeName);
-        assert.equal(runtimeName, `Rutico ${stage}`);
+        assert.equal(runtimeName, `Muteki ${stage}`);
         assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-        assert.equal(calls.setAboutPanelOptions[0]?.applicationName, `Rutico (${stage})`);
+        assert.equal(calls.setAboutPanelOptions[0]?.applicationName, `Muteki (${stage})`);
       }),
       { calls, environment },
     );

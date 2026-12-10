@@ -10,94 +10,83 @@ import { encodePngIco, WINDOWS_ICON_SIZES, type PngIconImage } from "./lib/icon-
 
 type Variant = "prod" | "dev" | "nightly";
 
-const DESKTOP_WALLPAPER_ENV_PATH = process.env.RUTICO_DESKTOP_WALLPAPER_PATH?.trim() || null;
-const DESKTOP_HERO_WEBP_PATH = "apps/web/public/rutico-hero-desktop.webp";
-const DESKTOP_HERO_SIZE = { width: 2048, height: 1152 } as const;
-
-async function extractPortraitMaster(sourcePath: string): Promise<Buffer> {
-  const meta = await sharp(sourcePath).metadata();
-  const width = meta.width ?? DESKTOP_HERO_SIZE.width;
-  const height = meta.height ?? DESKTOP_HERO_SIZE.height;
-  const cropSize = Math.round(height * 0.7052);
-  const centerX = Math.round(width * 0.742);
-  const left = Math.max(0, Math.min(width - cropSize, centerX - Math.floor(cropSize / 2)));
-  const top = Math.max(0, Math.min(height - cropSize, Math.round(height * 0.0051)));
-  return sharp(sourcePath)
-    .extract({ left, top, width: cropSize, height: cropSize })
-    .png()
-    .toBuffer();
-}
-
-const STEM_PATH =
-  "M35 34C35 29.5817 38.5817 26 43 26H66.5C80.5833 26 90 34.4 90 46.5C90 57.6 82.05 65.4 69.8 66.8H51V54.2H65.2C71.7 54.2 75.6 51.3 75.6 46.5C75.6 41.7 71.7 38.8 65.2 38.8H50.2V94C50.2 98.4183 46.6183 102 42.2 102H40.5C37.4624 102 35 99.5376 35 96.5V34Z";
-const LEG_PATH =
-  "M56.5 70.5H72.2C74.9 70.5 77.4 71.9 78.8 74.2L94.4 99.2C95.3 100.6 94.1 102.4 92.5 102L84.8 99.8L79.6 102.5C78.4 103.1 76.9 102.6 76.2 101.5L56.5 70.5Z";
-const SPARK_PATH = "M97 23L99.5 29.5L106 32L99.5 34.5L97 41L94.5 34.5L88 32L94.5 29.5L97 23Z";
+// C2-a ("三段平云" / Muteki) geometry on a 128×128 canvas:
+// Twin-peak M above three twilight cloud-mist pills and a subtle slanted 「夕」 reflection.
+const M_PEAKS_PATH =
+  "M31 61.5V28.8C31 25.8 33.5 23.3 36.5 23.3H38.5C40.5 23.3 42.3 24.3 43.4 25.9L64 48.2L84.6 25.9C85.7 24.3 87.5 23.3 89.5 23.3H91.5C94.5 23.3 97 25.8 97 28.8V61.5C97 63.2 95.7 64.5 94 64.5H86.5C84.8 64.5 83.5 63.2 83.5 61.5V42.8L68 59.3C65.8 61.6 62.2 61.6 60 59.3L44.5 42.8V61.5C44.5 63.2 43.2 64.5 41.5 64.5H34C32.3 64.5 31 63.2 31 61.5Z";
+const WAVE_PATH =
+  "M40 86.2 H84.5 C87.4 86.2 89.1 89.3 87.6 91.8 L83.8 98.2 C82.5 100.4 80.1 101.7 77.6 101.7 H54 C51.9 101.7 50.5 99.6 51.4 97.7 C52 96.5 53.2 95.8 54.6 95.8 H77.2 L79.8 91.6 H40 C38.5 91.6 37.3 90.4 37.3 88.9 C37.3 87.4 38.5 86.2 40 86.2 Z";
 
 const PALETTES: Record<
   Variant,
   {
     readonly bgStart: string;
+    readonly bgMid: string;
     readonly bgEnd: string;
     readonly glowPrimary: string;
     readonly glowSecondary: string;
-    readonly stemTop: string;
-    readonly stemMid: string;
-    readonly stemBot: string;
-    readonly legStart: string;
-    readonly legEnd: string;
-    readonly spark: string;
+    readonly peaksStart: string;
+    readonly peaksMid: string;
+    readonly peaksEnd: string;
+    readonly cloudStart: string;
+    readonly cloudMid: string;
+    readonly cloudEnd: string;
+    readonly waveStart: string;
+    readonly waveMid: string;
+    readonly waveEnd: string;
     readonly borderStroke: string;
-    readonly portraitTint?: string;
-    readonly portraitTintOpacity?: number;
-    readonly portraitInnerBorder: string;
   }
 > = {
   prod: {
-    bgStart: "#2D2740",
-    bgEnd: "#14111E",
-    glowPrimary: "#9D84F0",
-    glowSecondary: "#EE93B2",
-    stemTop: "#F0EAFF",
-    stemMid: "#B7A3F5",
-    stemBot: "#8F75E6",
-    legStart: "#FFD6E3",
-    legEnd: "#EE93B2",
-    spark: "#F8CF86",
-    borderStroke: "rgba(183, 163, 245, 0.45)",
-    portraitInnerBorder: "rgba(183, 163, 245, 0.72)",
+    bgStart: "#28223C",
+    bgMid: "#171326",
+    bgEnd: "#0D0A16",
+    glowPrimary: "#9E85F5",
+    glowSecondary: "#EC96B8",
+    peaksStart: "#FAF7FF",
+    peaksMid: "#C6B6FB",
+    peaksEnd: "#EAA3C7",
+    cloudStart: "#9B84F2",
+    cloudMid: "#F1E7FF",
+    cloudEnd: "#FAD49B",
+    waveStart: "#9A82EE",
+    waveMid: "#DF9FD0",
+    waveEnd: "#F8D29D",
+    borderStroke: "rgba(210, 196, 255, 0.34)",
   },
   dev: {
     bgStart: "#FDFBFF",
-    bgEnd: "#F2EBFF",
+    bgMid: "#F5F0FF",
+    bgEnd: "#EAE2FF",
     glowPrimary: "#B7A3F5",
     glowSecondary: "#EE93B2",
-    stemTop: "#8A70DF",
-    stemMid: "#7053CE",
-    stemBot: "#5E43B8",
-    legStart: "#F199B7",
-    legEnd: "#DF6D96",
-    spark: "#8A70DF",
-    borderStroke: "rgba(125, 114, 242, 0.65)",
-    portraitTint: "#7D72F2",
-    portraitTintOpacity: 0.08,
-    portraitInnerBorder: "rgba(125, 114, 242, 0.88)",
+    peaksStart: "#6F57C9",
+    peaksMid: "#8A70DF",
+    peaksEnd: "#D873A0",
+    cloudStart: "#7D64D6",
+    cloudMid: "#9B80EC",
+    cloudEnd: "#E09768",
+    waveStart: "#7259CC",
+    waveMid: "#B668AC",
+    waveEnd: "#D99463",
+    borderStroke: "rgba(125, 114, 242, 0.58)",
   },
   nightly: {
     bgStart: "#36214D",
-    bgEnd: "#170E24",
+    bgMid: "#221336",
+    bgEnd: "#130B20",
     glowPrimary: "#C77DFF",
     glowSecondary: "#FF75A0",
-    stemTop: "#F8D8FF",
-    stemMid: "#D89EFF",
-    stemBot: "#B46EFF",
-    legStart: "#FFB3CE",
-    legEnd: "#FF75A0",
-    spark: "#FFE082",
-    borderStroke: "rgba(199, 125, 255, 0.75)",
-    portraitTint: "#281442",
-    portraitTintOpacity: 0.24,
-    portraitInnerBorder: "rgba(216, 158, 255, 0.88)",
+    peaksStart: "#FFF2FF",
+    peaksMid: "#D89EFF",
+    peaksEnd: "#FF9EC4",
+    cloudStart: "#B97AFF",
+    cloudMid: "#F8E8FF",
+    cloudEnd: "#FFE099",
+    waveStart: "#B46EFF",
+    waveMid: "#F58CC4",
+    waveEnd: "#FFD58A",
+    borderStroke: "rgba(216, 158, 255, 0.65)",
   },
 };
 
@@ -106,23 +95,35 @@ function buildBrandSvg(
   options: { readonly rounded: boolean; readonly markOnly?: boolean },
 ): string {
   const palette = PALETTES[variant];
-  const id = `rutico-${variant}-${options.rounded ? "sq" : "fb"}`;
+  const id = `muteki-${variant}-${options.rounded ? "sq" : "fb"}`;
+  const markDefs = `
+    <linearGradient id="${id}-peaks" x1="28" y1="22" x2="100" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="${palette.peaksStart}"/>
+      <stop offset="0.5" stop-color="${palette.peaksMid}"/>
+      <stop offset="1" stop-color="${palette.peaksEnd}"/>
+    </linearGradient>
+    <linearGradient id="${id}-cloud" x1="24" y1="74" x2="104" y2="74" gradientUnits="userSpaceOnUse">
+      <stop stop-color="${palette.cloudStart}" stop-opacity="0.86"/>
+      <stop offset="0.5" stop-color="${palette.cloudMid}" stop-opacity="0.98"/>
+      <stop offset="1" stop-color="${palette.cloudEnd}" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="${id}-wave" x1="34" y1="86" x2="94" y2="104" gradientUnits="userSpaceOnUse">
+      <stop stop-color="${palette.waveStart}" stop-opacity="0.88"/>
+      <stop offset="0.55" stop-color="${palette.waveMid}" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="${palette.waveEnd}" stop-opacity="0.86"/>
+    </linearGradient>`;
+  const markShapes = `
+    <path d="${M_PEAKS_PATH}" fill="url(#${id}-peaks)"/>
+    <rect x="25" y="72.5" width="22" height="5.8" rx="2.9" fill="url(#${id}-cloud)" fill-opacity="0.82"/>
+    <rect x="52" y="71.2" width="24" height="6.4" rx="3.2" fill="url(#${id}-cloud)"/>
+    <rect x="81" y="72.5" width="22" height="5.8" rx="2.9" fill="url(#${id}-cloud)" fill-opacity="0.82"/>
+    <path d="${WAVE_PATH}" fill="url(#${id}-wave)"/>
+    <rect x="38" y="96" width="9" height="5.2" rx="2.6" fill="url(#${id}-wave)" fill-opacity="0.55"/>`;
+
   if (options.markOnly) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
-  <defs>
-    <linearGradient id="${id}-stem" x1="35" y1="26" x2="88" y2="102" gradientUnits="userSpaceOnUse">
-      <stop stop-color="${palette.stemTop}"/>
-      <stop offset="0.52" stop-color="${palette.stemMid}"/>
-      <stop offset="1" stop-color="${palette.stemBot}"/>
-    </linearGradient>
-    <linearGradient id="${id}-leg" x1="56" y1="70" x2="96" y2="103" gradientUnits="userSpaceOnUse">
-      <stop stop-color="${palette.legStart}"/>
-      <stop offset="1" stop-color="${palette.legEnd}"/>
-    </linearGradient>
-  </defs>
-  <path d="${STEM_PATH}" fill="url(#${id}-stem)"/>
-  <path d="${LEG_PATH}" fill="url(#${id}-leg)"/>
-  <path d="${SPARK_PATH}" fill="${palette.spark}"/>
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="20 20 88 88" fill="none">
+  <defs>${markDefs}
+  </defs>${markShapes}
 </svg>\n`;
   }
 
@@ -132,6 +133,12 @@ function buildBrandSvg(
   const bgRect = options.rounded
     ? `<rect x="8" y="8" width="112" height="112" rx="26" fill="url(#${id}-bg)"/>`
     : `<rect x="0" y="0" width="128" height="128" fill="url(#${id}-bg)"/>`;
+  const glowRect1 = options.rounded
+    ? `<rect x="8" y="8" width="112" height="112" rx="26" fill="url(#${id}-g1)"/>`
+    : `<rect x="0" y="0" width="128" height="128" fill="url(#${id}-g1)"/>`;
+  const glowRect2 = options.rounded
+    ? `<rect x="8" y="8" width="112" height="112" rx="26" fill="url(#${id}-g2)"/>`
+    : `<rect x="0" y="0" width="128" height="128" fill="url(#${id}-g2)"/>`;
   const borderRect = options.rounded
     ? `<rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" stroke="${palette.borderStroke}" stroke-width="1.5"/>`
     : "";
@@ -140,26 +147,23 @@ function buildBrandSvg(
   <defs>
     <linearGradient id="${id}-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
       <stop stop-color="${palette.bgStart}"/>
+      <stop offset="0.55" stop-color="${palette.bgMid}"/>
       <stop offset="1" stop-color="${palette.bgEnd}"/>
     </linearGradient>
-    <linearGradient id="${id}-stem" x1="35" y1="26" x2="88" y2="102" gradientUnits="userSpaceOnUse">
-      <stop stop-color="${palette.stemTop}"/>
-      <stop offset="0.52" stop-color="${palette.stemMid}"/>
-      <stop offset="1" stop-color="${palette.stemBot}"/>
-    </linearGradient>
-    <linearGradient id="${id}-leg" x1="56" y1="70" x2="96" y2="103" gradientUnits="userSpaceOnUse">
-      <stop stop-color="${palette.legStart}"/>
-      <stop offset="1" stop-color="${palette.legEnd}"/>
-    </linearGradient>
+    <radialGradient id="${id}-g1" cx="0.22" cy="0.16" r="0.68">
+      <stop stop-color="${palette.glowPrimary}" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="${palette.glowPrimary}" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="${id}-g2" cx="0.84" cy="0.86" r="0.62">
+      <stop stop-color="${palette.glowSecondary}" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="${palette.glowSecondary}" stop-opacity="0"/>
+    </radialGradient>${markDefs}
     ${clipDef}
   </defs>
   <g clip-path="url(#${id}-clip)">
     ${bgRect}
-    <circle cx="94" cy="34" r="30" fill="${palette.glowSecondary}" fill-opacity="0.18"/>
-    <circle cx="42" cy="94" r="32" fill="${palette.glowPrimary}" fill-opacity="0.16"/>
-    <path d="${STEM_PATH}" fill="url(#${id}-stem)"/>
-    <path d="${LEG_PATH}" fill="url(#${id}-leg)"/>
-    <path d="${SPARK_PATH}" fill="${palette.spark}"/>
+    ${glowRect1}
+    ${glowRect2}${markShapes}
   </g>
   ${borderRect}
 </svg>\n`;
@@ -169,83 +173,10 @@ async function renderPng(svg: string, size: number): Promise<Buffer> {
   return sharp(Buffer.from(svg), { density: 320 }).resize(size, size).png().toBuffer();
 }
 
-async function renderPortraitIcon(
-  portraitMaster: Buffer,
-  variant: Variant,
-  size: number,
-  options: { readonly rounded: boolean },
-): Promise<Buffer> {
-  const palette = PALETTES[variant];
-  const inset = options.rounded ? Math.round((size * 8) / 128) : 0;
-  const innerSize = size - inset * 2;
-  const rx = Math.round((size * 26) / 128);
-  const outerStroke = Math.max(1.5, size * 0.014);
-  const innerStroke = Math.max(1, size * 0.008);
-
-  const portraitLayer = await sharp(portraitMaster)
-    .resize(innerSize, innerSize, { fit: "cover", position: "center" })
-    .ensureAlpha()
-    .toBuffer();
-
-  const maskSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <rect x="${inset}" y="${inset}" width="${innerSize}" height="${innerSize}" rx="${options.rounded ? rx : 0}" fill="#ffffff"/>
-  </svg>`;
-  const tintRect =
-    palette.portraitTint && palette.portraitTintOpacity
-      ? `<rect x="${inset}" y="${inset}" width="${innerSize}" height="${innerSize}" rx="${options.rounded ? rx : 0}" fill="${palette.portraitTint}" fill-opacity="${palette.portraitTintOpacity}"/>`
-      : "";
-  const borderOverlaySvg = options.rounded
-    ? `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none">
-        ${tintRect}
-        <rect x="${inset + outerStroke / 2}" y="${inset + outerStroke / 2}" width="${innerSize - outerStroke}" height="${innerSize - outerStroke}" rx="${Math.max(2, rx - outerStroke / 2)}" stroke="rgba(255,255,255,0.58)" stroke-width="${outerStroke}"/>
-        <rect x="${inset + outerStroke + innerStroke / 2}" y="${inset + outerStroke + innerStroke / 2}" width="${innerSize - outerStroke * 2 - innerStroke}" height="${innerSize - outerStroke * 2 - innerStroke}" rx="${Math.max(2, rx - outerStroke)}" stroke="${palette.portraitInnerBorder}" stroke-width="${innerStroke}"/>
-      </svg>`
-    : `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none">
-        ${tintRect}
-        <rect x="${innerStroke}" y="${innerStroke}" width="${size - innerStroke * 2}" height="${size - innerStroke * 2}" stroke="${palette.portraitInnerBorder}" stroke-width="${innerStroke * 2}"/>
-      </svg>`;
-
-  const base = await sharp({
-    create: {
-      width: size,
-      height: size,
-      channels: 4,
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    },
-  })
-    .composite([{ input: portraitLayer, left: inset, top: inset }])
-    .png()
-    .toBuffer();
-
-  const masked = options.rounded
-    ? await sharp(base)
-        .composite([{ input: Buffer.from(maskSvg), blend: "dest-in" }])
-        .png()
-        .toBuffer()
-    : base;
-
-  return sharp(masked)
-    .composite([{ input: Buffer.from(borderOverlaySvg), left: 0, top: 0 }])
-    .png()
-    .toBuffer();
-}
-
-async function renderIcoFromPortraitOrSvg(
-  portraitMaster: Buffer | null,
-  variant: Variant,
-  squircleSvg: string,
-  sizes: ReadonlyArray<number>,
-): Promise<Buffer> {
+async function renderIco(squircleSvg: string, sizes: ReadonlyArray<number>): Promise<Buffer> {
   const images: PngIconImage[] = [];
   for (const size of sizes) {
-    if (portraitMaster && size >= 48) {
-      images.push({
-        size,
-        contents: await renderPortraitIcon(portraitMaster, variant, size, { rounded: true }),
-      });
-    } else {
-      images.push({ size, contents: await renderPng(squircleSvg, size) });
-    }
+    images.push({ size, contents: await renderPng(squircleSvg, size) });
   }
   return encodePngIco(images);
 }
@@ -259,18 +190,6 @@ function writeAsset(root: string, relativePath: string, data: Buffer | string): 
 
 async function main(): Promise<void> {
   const root = NodePath.resolve(import.meta.dirname, "..");
-  let portraitMaster: Buffer | null = null;
-  const heroFullPath = NodePath.resolve(root, DESKTOP_HERO_WEBP_PATH);
-  if (DESKTOP_WALLPAPER_ENV_PATH && NodeFS.existsSync(DESKTOP_WALLPAPER_ENV_PATH)) {
-    const heroWebp = await sharp(DESKTOP_WALLPAPER_ENV_PATH)
-      .resize(DESKTOP_HERO_SIZE.width, DESKTOP_HERO_SIZE.height, { fit: "cover" })
-      .webp({ quality: 90 })
-      .toBuffer();
-    writeAsset(root, DESKTOP_HERO_WEBP_PATH, heroWebp);
-    portraitMaster = await extractPortraitMaster(DESKTOP_WALLPAPER_ENV_PATH);
-  } else if (NodeFS.existsSync(heroFullPath)) {
-    portraitMaster = await extractPortraitMaster(heroFullPath);
-  }
 
   const variantTargets: ReadonlyArray<{
     readonly variant: Variant;
@@ -332,28 +251,16 @@ async function main(): Promise<void> {
 
     const [iosPng, macPng, univPng, winIco, webIco, png16, png32, png180, png192, png512] =
       await Promise.all([
-        portraitMaster
-          ? renderPortraitIcon(portraitMaster, target.variant, 1024, { rounded: false })
-          : renderPng(fullBleedSvg, 1024),
-        portraitMaster
-          ? renderPortraitIcon(portraitMaster, target.variant, 1024, { rounded: true })
-          : renderPng(squircleSvg, 1024),
-        portraitMaster
-          ? renderPortraitIcon(portraitMaster, target.variant, 1024, { rounded: true })
-          : renderPng(squircleSvg, 1024),
-        renderIcoFromPortraitOrSvg(portraitMaster, target.variant, squircleSvg, WINDOWS_ICON_SIZES),
-        renderIcoFromPortraitOrSvg(portraitMaster, target.variant, squircleSvg, [16, 32, 48]),
+        renderPng(fullBleedSvg, 1024),
+        renderPng(squircleSvg, 1024),
+        renderPng(squircleSvg, 1024),
+        renderIco(squircleSvg, WINDOWS_ICON_SIZES),
+        renderIco(squircleSvg, [16, 32, 48]),
         renderPng(squircleSvg, 16),
         renderPng(squircleSvg, 32),
-        portraitMaster
-          ? renderPortraitIcon(portraitMaster, target.variant, 180, { rounded: false })
-          : renderPng(fullBleedSvg, 180),
-        portraitMaster
-          ? renderPortraitIcon(portraitMaster, target.variant, 192, { rounded: true })
-          : renderPng(squircleSvg, 192),
-        portraitMaster
-          ? renderPortraitIcon(portraitMaster, target.variant, 512, { rounded: true })
-          : renderPng(squircleSvg, 512),
+        renderPng(fullBleedSvg, 180),
+        renderPng(squircleSvg, 192),
+        renderPng(squircleSvg, 512),
       ]);
 
     writeAsset(root, target.ios, iosPng);

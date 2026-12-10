@@ -649,7 +649,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                 <MenuTrigger
                   render={
                     <Button size="xs" variant="ghost">
-                      <T>Copy Rutico app link</T>
+                      <T>Copy Muteki app link</T>
                       <ChevronDownIcon className="size-3" aria-hidden="true" />
                     </Button>
                   }
@@ -660,7 +660,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                       copyPairingValue(buildRuticoPairingAppLink(qrPairingUrl, "rutico"), "link")
                     }
                   >
-                    <T>Rutico (Release)</T>
+                    <T>Muteki (Release)</T>
                   </MenuItem>
                   <MenuItem
                     onClick={() =>
@@ -670,7 +670,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                       )
                     }
                   >
-                    <T>Rutico Preview / Nightly</T>
+                    <T>Muteki Preview / Nightly</T>
                   </MenuItem>
                   <MenuItem
                     onClick={() =>
@@ -680,7 +680,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                       )
                     }
                   >
-                    <T>Rutico Dev</T>
+                    <T>Muteki Dev</T>
                   </MenuItem>
                 </MenuPopup>
               </Menu>
@@ -693,7 +693,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
               </Button>
             </div>
             <p className="text-muted-foreground text-xs">
-              <T>Scan with Rutico Mobile or the official T3 Code iPad app to pair immediately.</T>
+              <T>Scan with Muteki Mobile or the official T3 Code iPad app to pair immediately.</T>
             </p>
           </div>
           {canRenderQrForSelection ? (

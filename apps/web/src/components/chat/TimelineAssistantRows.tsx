@@ -152,7 +152,7 @@ export function AssistantTimelineRow({
         data-result-landed={isLandedMessage ? "true" : undefined}
       >
         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product name stays English */}
-        <MessageAuthorHeading>Rutico</MessageAuthorHeading>
+        <MessageAuthorHeading>Muteki</MessageAuthorHeading>
         <div
           data-thread-find-text="true"
           ref={(element) => {
@@ -235,7 +235,7 @@ export function SentMessageTimelineRow({
   return (
     <div className="min-w-0 px-1 py-0.5">
       {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product name stays English */}
-      <MessageAuthorHeading>Rutico</MessageAuthorHeading>
+      <MessageAuthorHeading>Muteki</MessageAuthorHeading>
       {/* Sent messages have no message id; citations name their turn item instead. */}
       <AssistantCitationSource
         messageId={MessageId.make(row.id)}

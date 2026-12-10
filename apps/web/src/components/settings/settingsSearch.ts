@@ -391,6 +391,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("transparent transparency solid menus dialogs composer")],
   },
   {
+    id: "setting-backdrop-artwork",
+    title: msg("Background artwork"),
+    to: "/settings/appearance",
+    searchTerms: [msg("wallpaper background backdrop muteki twilight classic artwork")],
+  },
+  {
     id: "diff-color-scheme",
     title: msg("Diff colors"),
     to: "/settings/diffs",

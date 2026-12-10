@@ -128,7 +128,7 @@ function createWindow(
     resizable: false,
     show: false,
     skipTaskbar: true,
-    title: "Rutico Snapshot Animation",
+    title: "Muteki Snapshot Animation",
     transparent: true,
     webPreferences: {
       backgroundThrottling: false,

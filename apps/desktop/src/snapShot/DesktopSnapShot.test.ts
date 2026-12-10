@@ -1085,7 +1085,7 @@ it("does not let a failed transition fail landing or capture completion", async 
   }
 });
 
-it("uses Rutico title, dark-safe canvas backing, and 120ms reduced-motion fade in SnapShotTransition", async () => {
+it("uses Muteki title, dark-safe canvas backing, and 120ms reduced-motion fade in SnapShotTransition", async () => {
   flashWindows.length = 0;
   const transition = new SnapShotTransition();
   try {
@@ -1095,7 +1095,7 @@ it("uses Rutico title, dark-safe canvas backing, and 120ms reduced-motion fade i
       "data:image/png;base64,",
       false,
     );
-    assert.equal(flashWindows[0]?.options.title, "Rutico Snapshot Animation");
+    assert.equal(flashWindows[0]?.options.title, "Muteki Snapshot Animation");
   } finally {
     transition.dispose();
   }

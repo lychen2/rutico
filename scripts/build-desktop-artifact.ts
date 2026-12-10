@@ -2809,8 +2809,8 @@ export function resolvePackageManagerUserAgent(packageManager: string): string {
 
 export function resolveDesktopProductName(version: string): string {
   return resolveDesktopUpdateChannel(version) === "nightly"
-    ? "Rutico (Nightly)"
-    : (desktopPackageJson.productName ?? "Rutico");
+    ? "Muteki (Nightly)"
+    : (desktopPackageJson.productName ?? "Muteki");
 }
 
 export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
@@ -2833,7 +2833,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
     appId: platform === "win" ? WINDOWS_DESKTOP_APP_ID : DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
-    artifactName: "Rutico-${version}-${arch}.${ext}",
+    artifactName: "Muteki-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
     // binary as Node, and that mode still accepts inspector flags.
@@ -2902,23 +2902,23 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         // macOS 26 offers Messages/Mail codes in every text field unless opted out.
         NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac: true,
         NSLocalNetworkUsageDescription:
-          "Rutico connects to devices on your local network for remote environments and commands run by terminals and coding agents.",
+          "Muteki connects to devices on your local network for remote environments and commands run by terminals and coding agents.",
         NSCalendarsUsageDescription:
-          "Commands you run in Rutico may need access to your calendars.",
+          "Commands you run in Muteki may need access to your calendars.",
         NSCalendarsFullAccessUsageDescription:
-          "Commands you run in Rutico may need to read and write your calendar events.",
+          "Commands you run in Muteki may need to read and write your calendar events.",
         NSCalendarsWriteOnlyAccessUsageDescription:
-          "Commands you run in Rutico may need to add events to your calendars.",
+          "Commands you run in Muteki may need to add events to your calendars.",
         NSScreenCaptureUsageDescription:
-          "Rutico captures the active window when you use the window capture shortcut.",
+          "Muteki captures the active window when you use the window capture shortcut.",
         NSCameraUsageDescription:
-          "Rutico lets commands run by terminals and coding agents use the camera.",
+          "Muteki lets commands run by terminals and coding agents use the camera.",
         NSMicrophoneUsageDescription:
-          "Rutico lets commands run by terminals and coding agents use the microphone.",
+          "Muteki lets commands run by terminals and coding agents use the microphone.",
         NSAppleEventsUsageDescription:
-          "Rutico lets commands run by terminals and coding agents control other apps.",
+          "Muteki lets commands run by terminals and coding agents control other apps.",
         NSSpeechRecognitionUsageDescription:
-          "Rutico transcribes your dictation on this Mac when you choose Apple Speech.",
+          "Muteki transcribes your dictation on this Mac when you choose Apple Speech.",
         // macOS lists an app under Default web browser only when it opens web
         // pages as documents as well as http and https links (see protocols).
         CFBundleDocumentTypes: [
@@ -2932,7 +2932,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       },
       protocols: [
         {
-          name: "Rutico",
+          name: "Muteki",
           schemes: [...resolveDesktopProtocolSchemes(version)],
         },
         {
@@ -2982,10 +2982,10 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       icon: "icons",
       category: "Development",
       synopsis: "Desktop GUI for coding agents",
-      maintainer: "Rutico Contributors <noreply@localhost>",
+      maintainer: "Muteki Contributors <noreply@localhost>",
       protocols: [
         {
-          name: "Rutico",
+          name: "Muteki",
           schemes: [...resolveDesktopProtocolSchemes(version)],
         },
       ],
@@ -3016,7 +3016,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     if (buildConfig.publish) {
       buildConfig.appImage = {
         artifactName:
-          updateChannel === "nightly" ? "Rutico-Nightly-${arch}.${ext}" : "Rutico-${arch}.${ext}",
+          updateChannel === "nightly" ? "Muteki-Nightly-${arch}.${ext}" : "Muteki-${arch}.${ext}",
       };
     }
     buildConfig.deb = {
@@ -3046,7 +3046,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     buildConfig.npmRebuild = false;
     buildConfig.protocols = [
       {
-        name: "Rutico",
+        name: "Muteki",
         schemes: [...resolveDesktopProtocolSchemes(version)],
       },
     ];
@@ -3081,7 +3081,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
 
 export function resolveStagePackageName(platform: typeof BuildPlatform.Type): string {
   // Windows NSIS derives its default install directory (%LOCALAPPDATA%\Programs\<name>),
-  // AppData uninstall path, and updater cache from package.json name. Keep Rutico separate
+  // AppData uninstall path, and updater cache from package.json name. Keep Muteki separate
   // from official T3 Code ("t3code") so side-by-side install and uninstall never collide.
   return platform === "win" ? "rutico" : "t3code";
 }
@@ -4139,10 +4139,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     private: true,
     packageManager: rootPackageJson.packageManager,
     description:
-      "Rutico is an unofficial open-source desktop app for coding agents with native OMP and Antigravity support.",
+      "Muteki is an unofficial open-source desktop app for coding agents with native OMP and Antigravity support.",
     license: "MIT",
     homepage: "https://github.com/lychen2/rutico",
-    author: "Rutico Contributors",
+    author: "Muteki Contributors",
     main: "apps/desktop/dist-electron/boot.cjs",
     build: yield* createBuildConfig(
       options.platform,
@@ -4462,7 +4462,7 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
     Flag.optional,
   ),
 }).pipe(
-  Command.withDescription("Build a desktop artifact for Rutico."),
+  Command.withDescription("Build a desktop artifact for Muteki."),
   Command.withHandler((input) => Effect.flatMap(resolveBuildOptions(input), buildDesktopArtifact)),
 );
 

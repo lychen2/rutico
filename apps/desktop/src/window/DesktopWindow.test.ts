@@ -1024,7 +1024,7 @@ describe("DesktopWindow", () => {
     const darkHtml = decodeURIComponent(
       DesktopWindow.buildConnectingSplashDataUrl(true).replace("data:text/html;charset=utf-8,", ""),
     );
-    assert.include(darkHtml, 'viewBox="32 20 76 86"');
+    assert.include(darkHtml, 'viewBox="20 20 88 88"');
     assert.include(darkHtml, "background:#121019");
     assert.include(darkHtml, "@media (prefers-reduced-motion: reduce){.spinner{animation:none;");
     assert.include(darkHtml, "Connecting to WSL…");

@@ -21,6 +21,11 @@ import {
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
+import {
+  DEFAULT_BACKDROP_PRESET,
+  type BackdropPreset,
+  useBackdropPreset,
+} from "../../hooks/useBackdropPreset";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
@@ -94,6 +99,11 @@ const EFFORT_DISPLAY_LABELS: Record<EffortDisplay, string | Msg> = {
   bars: msg({ context: "show effort as bars" })`Bars`,
 };
 
+const BACKDROP_PRESET_LABELS: Record<BackdropPreset, string | Msg> = {
+  muteki: msg("Muteki Twilight"),
+  classic: msg("Classic artwork"),
+};
+
 export function AppearanceSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const {
@@ -109,6 +119,7 @@ export function AppearanceSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
   const customThemes = useCustomThemes();
+  const [backdropPreset, setBackdropPreset] = useBackdropPreset();
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -328,6 +339,43 @@ export function AppearanceSettingsPanel() {
                   value={settings.glassOpacity}
                 />
               </div>
+            </div>
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("setting-backdrop-artwork")}
+          description={gt`Choose the hero backdrop artwork behind translucent surfaces.`}
+          resetAction={
+            backdropPreset !== DEFAULT_BACKDROP_PRESET ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset background artwork to default`}
+                onClick={() => setBackdropPreset(DEFAULT_BACKDROP_PRESET)}
+              />
+            ) : null
+          }
+          control={
+            <div className="w-full sm:w-44">
+              <Select
+                value={backdropPreset}
+                onValueChange={(value) => {
+                  if (value === "muteki" || value === "classic") {
+                    setBackdropPreset(value);
+                  }
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-full min-w-0"
+                  aria-label={gt`Background artwork`}
+                >
+                  <SelectValue>{m(BACKDROP_PRESET_LABELS[backdropPreset])}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem value="muteki">{m(BACKDROP_PRESET_LABELS.muteki)}</SelectItem>
+                  <SelectItem value="classic">{m(BACKDROP_PRESET_LABELS.classic)}</SelectItem>
+                </SelectPopup>
+              </Select>
             </div>
           }
         />

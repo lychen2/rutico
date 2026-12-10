@@ -408,7 +408,7 @@ function Notice({ title, detail }: { readonly title: string; readonly detail?: s
         <div className="mx-auto flex items-center gap-1.5 text-muted-foreground">
           <T3Wordmark className="h-3 w-auto shrink-0 text-foreground" aria-hidden />
           {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-          <span className="text-sm font-medium tracking-tight">Rutico</span>
+          <span className="text-sm font-medium tracking-tight">Muteki</span>
         </div>
         <p className="mt-2 text-base font-medium text-foreground">{title}</p>
         {detail ? <p className="text-xs leading-relaxed text-muted-foreground">{detail}</p> : null}
@@ -452,7 +452,7 @@ function NameForm({
           <span className="flex items-baseline gap-1.5" aria-hidden="true">
             <T3Wordmark className="h-3 w-auto shrink-0 text-foreground" />
             {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-            <span className="text-base font-medium tracking-tight">Rutico</span>
+            <span className="text-base font-medium tracking-tight">Muteki</span>
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 text-2xs font-medium text-muted-foreground">
             <UsersIcon className="size-3" aria-hidden />

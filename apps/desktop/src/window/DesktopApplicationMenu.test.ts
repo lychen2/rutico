@@ -414,7 +414,7 @@ describe("DesktopApplicationMenu", () => {
     }),
   );
 
-  it.effect("uses Rutico branding in every native update dialog state", () =>
+  it.effect("uses Muteki branding in every native update dialog state", () =>
     Effect.gen(function* () {
       const states: ReadonlyArray<Partial<DesktopUpdateState>> = [
         { status: "up-to-date" },
@@ -428,7 +428,7 @@ describe("DesktopApplicationMenu", () => {
       for (const state of states) {
         const dialog = yield* checkForUpdatesFromMacMenu(state);
         const copy = `${dialog.title ?? ""} ${dialog.message} ${dialog.detail ?? ""}`;
-        assert.include(copy, "Rutico", state.status);
+        assert.include(copy, "Muteki", state.status);
         assert.notInclude(copy, "T3 Code", state.status);
       }
     }),

@@ -112,12 +112,7 @@ import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { AnimatedHeight } from "../AnimatedHeight";
-import {
-  AgentRowLayout,
-  RowIcon,
-  SetupAgentRow,
-  useWelcomeSetup,
-} from "./WelcomeAgentSetup";
+import { AgentRowLayout, RowIcon, SetupAgentRow, useWelcomeSetup } from "./WelcomeAgentSetup";
 import { ACPRegistryIcon } from "../Icons";
 import { T3Wordmark } from "../T3Wordmark";
 import { prefersReducedMotion } from "../../lib/motion/springs";
@@ -348,7 +343,7 @@ export function WelcomePage({
                   className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
                   data-welcome-hero="title"
                 >
-                  <T>Welcome to Rutico</T>
+                  <T>Welcome to Muteki</T>
                 </h1>
                 <p className="mt-1.5 text-sm text-muted-foreground" data-welcome-hero="subtitle">
                   <T>
@@ -487,7 +482,7 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
       {telemetryOff === undefined ? (
         <T>
-          Rutico collects pseudonymous product usage data to improve the app. To opt out, see the{" "}
+          Muteki collects pseudonymous product usage data to improve the app. To opt out, see the{" "}
           <a
             className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
             href={PRIVACY_POLICY_URL}

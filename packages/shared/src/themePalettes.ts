@@ -920,7 +920,7 @@ export const IRIS_THEME: ThemeDefinition = {
 
 export const RUTICO_THEME: ThemeDefinition = {
   id: "rutico",
-  label: "Rutico Wisteria",
+  label: "Muteki Twilight",
   appearance: "light",
   colors: {
     canvas: "oklch(0.976 0.011 306)",

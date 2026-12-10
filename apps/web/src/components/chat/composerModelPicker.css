@@ -226,21 +226,79 @@
 }
 
 [data-cosmic-stage-well] {
-  margin: 6px 0 5px;
-  padding: 3px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
-  box-shadow: inset 0 1px 2px #0002;
+  position: relative;
+  margin: 7px 0 6px;
+  padding: 2px 0;
+  display: flex;
+  align-items: center;
 }
 
 [data-cosmic-track] {
   position: relative;
-  height: 50px;
+  width: 100%;
+  height: 30px;
   overflow: hidden;
-  border-radius: inherit;
-  background: #0b1730;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+  background: #141024;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.2);
   touch-action: none;
   user-select: none;
+}
+
+[data-optical-prism-bar] {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 7px;
+  height: 32px;
+  margin-left: -3.5px;
+  margin-top: -16px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(246, 240, 255, 0.7) 26%,
+    rgba(255, 255, 255, 0.4) 52%,
+    rgba(246, 236, 255, 0.74) 80%,
+    rgba(255, 250, 240, 0.96) 100%
+  );
+  border: 0.75px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(180, 160, 248, 0.45),
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    0 0 14px var(--prism-glow, rgba(180, 160, 248, 0.45));
+  backdrop-filter: blur(2px) brightness(1.16);
+  -webkit-backdrop-filter: blur(2px) brightness(1.16);
+  pointer-events: none;
+  transform-origin: center center;
+  will-change: transform;
+  transition:
+    height 180ms var(--ease-spring-gentle),
+    margin-top 180ms var(--ease-spring-gentle),
+    box-shadow 220ms ease;
+}
+
+[data-optical-prism-bar]::after {
+  content: "";
+  position: absolute;
+  inset: 4px 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.95),
+    var(--prism-core, rgba(235, 196, 230, 0.85)),
+    rgba(255, 255, 255, 0.95)
+  );
+  opacity: 0.92;
+}
+
+[data-cosmic-stage-well][data-dragging] [data-optical-prism-bar] {
+  height: 34px;
+  margin-top: -17px;
 }
 
 [data-cosmic-track][data-locked] {

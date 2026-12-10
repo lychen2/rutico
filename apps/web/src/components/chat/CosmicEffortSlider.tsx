@@ -1,132 +1,84 @@
-// V17-B Fusion Core Overclock (聚变核心超频) renderer from T3 Stardust Kit, MIT; see LICENSE.
+// Muteki S3 Optical Twilight Prism reasoning effort slider: slim 30px frosted optical strip with
+// velocity-driven chromatic dispersion, Fresnel glass rim highlights, velvety focus blooms, and
+// 1:1 stop alignment with the radio buttons rendered below.
 import { part, plural, useGT, useLocale } from "gt-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import {
-  REACTOR_STORY_ZH,
-  type ReactorStoryBeat,
-  drawReactorScene,
-  reactorStoryAtRatio,
-  sampleReactorAccent,
-  sampleReactorFlash,
-} from "./fusionReactorScene";
+  OPTICAL_STORY_ZH,
+  type OpticalFocusPulse,
+  type OpticalStoryBeat,
+  drawMutekiOpticalScene,
+  opticalRgbCss,
+  opticalStoryAtRatio,
+  sampleOpticalAccent,
+  sampleOpticalRgb,
+} from "./mutekiOpticalScene";
 
-// V18 Starship Launch Stack geometry: 50px canvas (+ 3px bevel = 56px track), 50x44 glass lens.
-const TRACK_H = 50;
-const PAD = 28;
-const LENS_W = 50;
-const LENS_H = 44;
-const LENS_SHADOW_PAD = 18;
-const LENS_SPRITE_SCALE = 2;
-const SNAP = 0.032;
-// Idle open-popover repaint cadence (~24fps keeps fluid motion silky while staying light on GPU).
-const IDLE_FRAME_MS = 1000 / 24;
-// Auto-sleep the canvas loop once settled so an open popover drops idle GPU/CPU cost to zero quickly.
-const IDLE_SLEEP_MS = 900;
+const TRACK_H = 30;
+const IDLE_SLEEP_MS = 1050;
+const FALLBACK_PAD = 18;
 
-interface LensSprites {
-  readonly shadowIdle: HTMLCanvasElement;
-  readonly shadowDrag: HTMLCanvasElement;
-  readonly gloss: HTMLCanvasElement;
+const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
+
+function readIsLightTheme(): boolean {
+  if (typeof document === "undefined") return false;
+  const root = document.documentElement;
+  if (root.classList.contains("dark")) return false;
+  if (root.classList.contains("light")) return true;
+  return !window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-let cachedLensSprites: LensSprites | null = null;
-
-function createLensShadowSprite(blur: number): HTMLCanvasElement {
-  const cssW = LENS_W + LENS_SHADOW_PAD * 2;
-  const cssH = LENS_H + LENS_SHADOW_PAD * 2;
-  const canvas = document.createElement("canvas");
-  canvas.width = cssW * LENS_SPRITE_SCALE;
-  canvas.height = cssH * LENS_SPRITE_SCALE;
-  const gctx = canvas.getContext("2d");
-  if (!gctx) return canvas;
-  gctx.scale(LENS_SPRITE_SCALE, LENS_SPRITE_SCALE);
-  gctx.shadowColor = "rgba(0,0,0,0.42)";
-  gctx.shadowBlur = blur;
-  gctx.shadowOffsetY = 2.5;
-  gctx.fillStyle = "rgba(0,0,0,0.18)";
-  gctx.beginPath();
-  gctx.roundRect(LENS_SHADOW_PAD, LENS_SHADOW_PAD, LENS_W, LENS_H, LENS_H / 2);
-  gctx.fill();
-  return canvas;
-}
-
-function createLensGlossSprite(): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = LENS_W * LENS_SPRITE_SCALE;
-  canvas.height = LENS_H * LENS_SPRITE_SCALE;
-  const gctx = canvas.getContext("2d");
-  if (!gctx) return canvas;
-  gctx.scale(LENS_SPRITE_SCALE, LENS_SPRITE_SCALE);
-  const kr = LENS_H / 2;
-  gctx.beginPath();
-  gctx.roundRect(0, 0, LENS_W, LENS_H, kr);
-  gctx.clip();
-  const gg = gctx.createLinearGradient(0, 0, 0, LENS_H);
-  gg.addColorStop(0, "rgba(255,255,255,0.34)");
-  gg.addColorStop(0.2, "rgba(255,255,255,0.02)");
-  gg.addColorStop(0.84, "rgba(255,255,255,0.01)");
-  gg.addColorStop(1, "rgba(255,255,255,0.22)");
-  gctx.fillStyle = gg;
-  gctx.fillRect(0, 0, LENS_W, LENS_H);
-  gctx.fillStyle = "rgba(255,255,255,0.68)";
-  gctx.beginPath();
-  gctx.ellipse(
-    LENS_W / 2 - 2,
-    LENS_H / 2 - LENS_H * 0.36,
-    LENS_W * 0.28,
-    LENS_H * 0.06,
-    0,
-    0,
-    Math.PI * 2,
-  );
-  gctx.fill();
-  return canvas;
-}
-
-function getLensSprites(): LensSprites {
-  if (!cachedLensSprites) {
-    cachedLensSprites = {
-      shadowIdle: createLensShadowSprite(9),
-      shadowDrag: createLensShadowSprite(14),
-      gloss: createLensGlossSprite(),
-    };
+function computeStopXs(
+  root: HTMLElement | null,
+  wrap: HTMLElement | null,
+  count: number,
+  trackWidth: number,
+): number[] {
+  if (root && wrap && trackWidth > 0) {
+    const radios = Array.from(root.querySelectorAll<HTMLElement>('[role="radio"]'));
+    if (radios.length === count && count > 1) {
+      const wrapRect = wrap.getBoundingClientRect();
+      const measured = radios.map((radio) => {
+        const rect = radio.getBoundingClientRect();
+        return rect.left - wrapRect.left + rect.width / 2;
+      });
+      if (measured.every((x) => Number.isFinite(x) && x > 0 && x < trackWidth)) {
+        return measured;
+      }
+    }
   }
-  return cachedLensSprites;
+  const usableW = Math.max(1, trackWidth);
+  if (count <= 1) return [usableW / 2];
+  const cell = usableW / count;
+  return Array.from({ length: count }, (_, i) => {
+    const centered = (i + 0.5) * cell;
+    return Math.max(FALLBACK_PAD, Math.min(usableW - FALLBACK_PAD, centered));
+  });
 }
 
-function applyShiftJuice(
-  st: {
-    flash: number;
-    shake: number;
-    recoil: number;
-    chroma: number;
-    shock: number;
-  },
-  nextIdx: number,
-  prevIdx: number,
-): void {
-  const up = nextIdx > prevIdx;
-  if (up) {
-    st.flash = 0.32;
-    st.shake = 0.85;
-    st.recoil = -4.5;
-    st.chroma = 1;
-    st.shock = 1;
-  } else {
-    st.flash = 0.1;
-    st.shake = 0.22;
-    st.recoil = 2.2;
-    st.chroma = 0.3;
-    st.shock = 0;
-  }
+function resolveXForRatio(stopXs: readonly number[], ratio: number, trackWidth: number): number {
+  if (stopXs.length < 2) return stopXs[0] ?? trackWidth / 2;
+  const first = stopXs[0]!;
+  const last = stopXs[stopXs.length - 1]!;
+  return first + clamp01(ratio) * (last - first);
+}
+
+function appendFocusPulse(
+  pulses: readonly OpticalFocusPulse[],
+  elapsed: number,
+  idx: number,
+  count: number,
+): OpticalFocusPulse[] {
+  const ratio = count <= 1 ? 0 : idx / (count - 1);
+  return [...pulses.slice(-4), { idx, born: elapsed, rgb: sampleOpticalRgb(ratio) }];
 }
 
 /**
- * V18 "Starship Launch Stack" reasoning effort slider: one continuous cinematic Starship flight
- * from cold launchpad standby to deep-space warp with 180ms tactile upshift feedback. Level radios
- * are passed in as `children` and render under the track for keyboard and screen readers.
+ * Muteki S3 Optical Twilight Prism reasoning effort slider. Level radios are passed in as
+ * `children` and render directly below the track; each optical stop dot and the crystal prism
+ * bar align 1:1 with the horizontal centers of those radio buttons.
  */
 export function CosmicEffortSlider(props: {
   readonly label: string;
@@ -140,10 +92,12 @@ export function CosmicEffortSlider(props: {
   const locale = useLocale();
   const isZh = locale.toLowerCase().startsWith("zh");
   const { options, value, disabled = false, onChange } = props;
+
+  const rootRef = useRef<HTMLDivElement>(null);
   const wellRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const offCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const prismRef = useRef<HTMLDivElement>(null);
 
   const foundIndex = options.findIndex((o) => o.id === value);
   const selectedIndex = Math.max(0, foundIndex);
@@ -152,49 +106,43 @@ export function CosmicEffortSlider(props: {
 
   const pointerId = useRef<number | null>(null);
   const committedOnUpRef = useRef(false);
-  const dragGeometryRef = useRef<{
-    left: number;
-    width: number;
-    clientWidth: number;
-  } | null>(null);
-  const layoutWidthRef = useRef(0);
+  const stopXsRef = useRef<number[]>([]);
   const [dragging, setDragging] = useState(false);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
-  const [dragStory, setDragStory] = useState<ReactorStoryBeat | null>(null);
+  const [dragStory, setDragStory] = useState<OpticalStoryBeat | null>(null);
 
   const stateRef = useRef({
-    val: targetRatio,
+    ratio: targetRatio,
     target: targetRatio,
+    vel: 0,
+    tilt: 0,
+    dispersion: 0,
     dragging: false,
+    hoverX: null as number | null,
     lastIdx: selectedIndex,
-    t: 2.4,
-    flash: 0,
-    shake: 0,
-    recoil: 0,
-    chroma: 0,
-    shock: 0,
-    lastIdlePaintMs: 0,
+    elapsed: 0,
     lastActivityMs: 0,
     hasPainted: false,
+    focusPulses: [] as OpticalFocusPulse[],
   });
 
   const wakeLoopRef = useRef<(() => void) | null>(null);
 
-  // Sync external selection changes into the spring target & upshift juice.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives imperative Canvas 2D spring & shift juice when selection prop changes
+  // Sync external selection changes into the spring target & soft optical focus pulse.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives imperative Canvas 2D spring & focus bloom when selection prop changes
   useEffect(() => {
     const st = stateRef.current;
     if (!st.dragging) {
       if (st.lastIdx !== selectedIndex) {
-        applyShiftJuice(st, selectedIndex, st.lastIdx);
+        st.focusPulses = appendFocusPulse(st.focusPulses, st.elapsed, selectedIndex, count);
         st.lastIdx = selectedIndex;
       }
       st.target = targetRatio;
       wakeLoopRef.current?.();
     }
-  }, [selectedIndex, targetRatio]);
+  }, [selectedIndex, targetRatio, count]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns imperative Canvas 2D render loop & resize/visibility listeners
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns imperative Canvas 2D render loop & resize/theme listeners
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
@@ -202,281 +150,172 @@ export function CosmicEffortSlider(props: {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    if (!offCanvasRef.current) offCanvasRef.current = document.createElement("canvas");
-    const off = offCanvasRef.current;
-    const octx = off.getContext("2d");
-    if (!octx) return;
-
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const well = wellRef.current;
-    const lensSprites = getLensSprites();
-
     let raf = 0;
     let lastTs = performance.now();
-    let rimGradKey = "";
-    let rimGrad: CanvasGradient | null = null;
-    layoutWidthRef.current = wrap.clientWidth;
 
-    const drawFrame = (now: number) => {
-      const reducedMotion = motion.matches;
-      if (document.hidden) {
-        raf = 0;
-        canvas.dataset.renderState = "sleeping";
-        return;
-      }
-
-      // Use ResizeObserver-cached layout width so rAF frames never trigger sync layout reads.
-      const layoutW = layoutWidthRef.current;
-      if (layoutW < 2) {
-        raf = 0;
-        return;
+    const paint = (now: number, dt: number) => {
+      const w = wrap.clientWidth || 320;
+      const h = TRACK_H;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetCanvasW = Math.round(w * dpr);
+      const targetCanvasH = Math.round(h * dpr);
+      if (canvas.width !== targetCanvasW || canvas.height !== targetCanvasH) {
+        canvas.width = targetCanvasW;
+        canvas.height = targetCanvasH;
       }
 
       const st = stateRef.current;
-      const activeMotion =
-        st.dragging ||
-        st.flash > 0.01 ||
-        st.shake > 0.02 ||
-        Math.abs(st.recoil) > 0.08 ||
-        st.chroma > 0.01 ||
-        st.shock > 0.01 ||
-        Math.abs(st.target - st.val) > 0.001;
+      const stopXs = computeStopXs(rootRef.current, wrap, count, w);
+      stopXsRef.current = stopXs;
+      const nx = resolveXForRatio(stopXs, st.ratio, w);
 
-      if (activeMotion) {
-        st.lastActivityMs = now;
-      } else if (!reducedMotion && st.hasPainted && now - st.lastActivityMs >= IDLE_SLEEP_MS) {
-        // Settled & idle: stop scheduling frames until the user interacts again.
-        raf = 0;
+      st.focusPulses = st.focusPulses.filter((p) => st.elapsed - p.born < 0.65);
+
+      drawMutekiOpticalScene(ctx, {
+        width: w,
+        height: h,
+        dpr,
+        ratio: st.ratio,
+        nx,
+        velocity: st.vel,
+        dispersion: st.dispersion,
+        dragging: st.dragging,
+        hoverX: st.hoverX,
+        stopXs,
+        focusPulses: st.focusPulses,
+        elapsed: st.elapsed,
+        isLight: readIsLightTheme(),
+      });
+
+      const prism = prismRef.current;
+      if (prism) {
+        const rgb = sampleOpticalRgb(st.ratio);
+        prism.style.transform = `translate3d(${nx.toFixed(2)}px, 0, 0) rotate(${st.tilt.toFixed(2)}deg)`;
+        prism.style.setProperty("--prism-glow", opticalRgbCss(rgb, 0.52));
+        prism.style.setProperty("--prism-core", opticalRgbCss(rgb, 0.85));
+      }
+
+      st.hasPainted = true;
+      void now;
+      void dt;
+    };
+
+    const drawFrame = (now: number) => {
+      raf = 0;
+      const st = stateRef.current;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      st.elapsed += dt;
+
+      if (motion.matches) {
+        st.ratio = st.target;
+        st.vel = 0;
+        st.tilt = 0;
+        st.dispersion = 0;
+        st.focusPulses = [];
+        paint(now, 0);
         canvas.dataset.renderState = "sleeping";
         return;
       }
 
-      const cssW = Math.max(120, Math.min(720, Math.round(layoutW)));
-      const cssH = TRACK_H;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const cw = Math.round(cssW * dpr);
-      const ch = Math.round(cssH * dpr);
-      const needsResize = canvas.width !== cw || canvas.height !== ch;
+      const stiffness = st.dragging ? 255 : 190;
+      const damping = st.dragging ? 27 : 22;
+      const diff = st.target - st.ratio;
+      st.vel += (diff * stiffness - st.vel * damping) * dt;
+      st.ratio = clamp01(st.ratio + st.vel * dt);
 
-      if (
-        !reducedMotion &&
-        !activeMotion &&
-        !needsResize &&
-        st.hasPainted &&
-        now - st.lastIdlePaintMs < IDLE_FRAME_MS
-      ) {
-        raf = window.requestAnimationFrame(drawFrame);
+      const desiredTilt = Math.max(-4.0, Math.min(4.0, st.vel * 4.5));
+      st.tilt += (desiredTilt - st.tilt) * Math.min(1, dt * 18);
+
+      const desiredDisp = Math.min(1, Math.abs(st.vel) * 1.5 + (st.dragging ? 0.22 : 0));
+      st.dispersion += (desiredDisp - st.dispersion) * Math.min(1, dt * 10);
+
+      paint(now, dt);
+
+      const settled =
+        !st.dragging &&
+        Math.abs(diff) < 0.0005 &&
+        Math.abs(st.vel) < 0.001 &&
+        Math.abs(st.tilt) < 0.04 &&
+        st.dispersion < 0.01 &&
+        st.focusPulses.length === 0 &&
+        now - st.lastActivityMs > IDLE_SLEEP_MS;
+
+      if (settled) {
+        st.ratio = st.target;
+        st.vel = 0;
+        st.tilt = 0;
+        st.dispersion = 0;
+        paint(now, 0);
+        canvas.dataset.renderState = "sleeping";
         return;
       }
 
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-      st.lastIdlePaintMs = now;
-
-      if (needsResize) {
-        canvas.width = cw;
-        canvas.height = ch;
-        off.width = cw;
-        off.height = ch;
-      }
-
-      if (reducedMotion) {
-        st.val = st.target;
-        st.flash = 0;
-        st.shake = 0;
-        st.recoil = 0;
-        st.chroma = 0;
-        st.shock = 0;
-      } else {
-        st.t += dt;
-        const followRate = st.dragging ? 28 : 16;
-        st.val += (st.target - st.val) * (1 - Math.exp(-followRate * dt));
-        if (Math.abs(st.target - st.val) < 0.0005) st.val = st.target;
-        st.flash = Math.max(0, st.flash - dt * 4.6);
-        st.shake = Math.max(0, st.shake - dt * 6.4);
-        st.recoil *= Math.pow(0.0008, dt);
-        if (Math.abs(st.recoil) < 0.05) st.recoil = 0;
-        st.chroma = Math.max(0, st.chroma - dt * 7.2);
-        st.shock = Math.max(0, st.shock - dt * 4.5);
-      }
-
-      if (well) {
-        if (!reducedMotion && st.shake > 0.02) {
-          const dx = (Math.sin(now * 0.095) * 1.7 * st.shake).toFixed(2);
-          const dy = (Math.cos(now * 0.13) * 1.2 * st.shake).toFixed(2);
-          well.style.transform = `translate3d(${dx}px,${dy}px,0)`;
-        } else if (well.style.transform) {
-          well.style.transform = "";
-        }
-      }
-
-      const kx = PAD + st.val * (cssW - PAD * 2) + st.recoil;
-      const ky = cssH / 2;
-
-      octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      octx.clearRect(0, 0, cssW, cssH);
-      drawReactorScene(octx, cssW, cssH, st.val, kx, st.t, st.shock);
-
-      // Detent dots along the lower rim, one per level.
-      for (let i = 0; i < count; i++) {
-        const dx = count <= 1 ? cssW / 2 : PAD + (i / (count - 1)) * (cssW - PAD * 2);
-        octx.fillStyle = i <= st.lastIdx ? "rgba(255,255,255,0.88)" : "rgba(255,255,255,0.24)";
-        octx.beginPath();
-        octx.arc(dx, cssH - 4.2, i === st.lastIdx ? 1.8 : 1, 0, Math.PI * 2);
-        octx.fill();
-      }
-
-      // Single-frame upshift exposure flash.
-      if (!reducedMotion && st.flash > 0.01) {
-        octx.save();
-        octx.fillStyle = sampleReactorFlash(st.val);
-        octx.globalAlpha = st.flash;
-        octx.fillRect(0, 0, cssW, cssH);
-        octx.restore();
-      }
-
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, cw, ch);
-      ctx.drawImage(off, 0, 0);
-
-      // Crystal-clear Liquid Glass capsule lens using pre-baked shadow and gloss sprites.
-      ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const kw = LENS_W + st.chroma * 3;
-      const kh = LENS_H - st.chroma * 1.4;
-      const kr = kh / 2;
-      const lensX = kx - kw / 2;
-      const lensY = ky - kh / 2;
-
-      const shadowSprite = st.dragging ? lensSprites.shadowDrag : lensSprites.shadowIdle;
-      const padX = (LENS_SHADOW_PAD * kw) / LENS_W;
-      const padY = (LENS_SHADOW_PAD * kh) / LENS_H;
-      ctx.drawImage(shadowSprite, lensX - padX, lensY - padY, kw + padX * 2, kh + padY * 2);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(lensX, lensY, kw, kh, kr);
-      ctx.clip();
-      const mag = st.dragging ? 1.32 : 1.22;
-      const sw = (kw / mag) * dpr;
-      const sh = (kh / mag) * dpr;
-      const sx = Math.max(0, Math.min(cw - sw, kx * dpr - sw / 2));
-      const sy = Math.max(0, Math.min(ch - sh, ky * dpr - sh / 2));
-      ctx.drawImage(off, sx, sy, sw, sh, lensX, lensY, kw, kh);
-
-      // Only run chromatic dispersion screen passes during the brief shift-juice burst.
-      if (st.chroma > 0.05) {
-        const disp = 1.2 + st.chroma * 2.6;
-        ctx.globalCompositeOperation = "screen";
-        ctx.globalAlpha = 0.18 + st.chroma * 0.25;
-        ctx.drawImage(off, Math.max(0, sx - disp * dpr), sy, sw, sh, lensX - disp, lensY, kw, kh);
-        ctx.drawImage(
-          off,
-          Math.min(cw - sw, sx + disp * dpr),
-          sy,
-          sw,
-          sh,
-          lensX + disp,
-          lensY,
-          kw,
-          kh,
-        );
-        ctx.globalCompositeOperation = "source-over";
-        ctx.globalAlpha = 1;
-      }
-
-      ctx.drawImage(lensSprites.gloss, lensX, lensY, kw, kh);
-      ctx.restore();
-
-      const rimAccent = sampleReactorAccent(st.val);
-      const nextRimKey = `${lensY.toFixed(1)}:${kh.toFixed(1)}:${rimAccent}`;
-      if (rimGradKey !== nextRimKey || !rimGrad) {
-        rimGrad = ctx.createLinearGradient(0, lensY, 0, lensY + kh);
-        rimGrad.addColorStop(0, "rgba(255,255,255,0.92)");
-        rimGrad.addColorStop(0.5, "rgba(255,255,255,0.28)");
-        rimGrad.addColorStop(1, rimAccent);
-        rimGradKey = nextRimKey;
-      }
-      ctx.strokeStyle = rimGrad;
-      ctx.lineWidth = st.dragging || st.chroma > 0.2 ? 1.8 : 1.3;
-      ctx.beginPath();
-      ctx.roundRect(lensX + 0.65, lensY + 0.65, kw - 1.3, kh - 1.3, kr);
-      ctx.stroke();
-      ctx.restore();
-
-      st.hasPainted = true;
-      canvas.dataset.renderState = reducedMotion ? "sleeping" : "active";
-      raf = reducedMotion ? 0 : window.requestAnimationFrame(drawFrame);
+      canvas.dataset.renderState = "active";
+      raf = requestAnimationFrame(drawFrame);
     };
 
     const wake = () => {
-      if (layoutWidthRef.current < 2) {
-        layoutWidthRef.current = wrap.clientWidth;
+      stateRef.current.lastActivityMs = performance.now();
+      canvas.dataset.renderState = "active";
+      if (raf === 0) {
+        lastTs = performance.now();
+        raf = requestAnimationFrame(drawFrame);
       }
-      const now = performance.now();
-      stateRef.current.lastActivityMs = now;
-      if (!raf) {
-        lastTs = now;
-        raf = window.requestAnimationFrame(drawFrame);
-      }
-    };
-
-    const onResize = () => {
-      layoutWidthRef.current = wrap.clientWidth;
-      wake();
-    };
-
-    const onVisibilityChange = () => {
-      if (!document.hidden) wake();
     };
 
     wakeLoopRef.current = wake;
+    const stopResize = observeResize(wrap, () => {
+      stopXsRef.current = [];
+      wake();
+    });
+    const onMotionChange = () => wake();
+    motion.addEventListener("change", onMotionChange);
     wake();
-    const stopObserve = observeResize(wrap, onResize);
-    motion.addEventListener("change", wake);
-    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       wakeLoopRef.current = null;
-      if (raf) window.cancelAnimationFrame(raf);
-      if (well) well.style.transform = "";
-      stopObserve();
-      motion.removeEventListener("change", wake);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      stopResize();
+      motion.removeEventListener("change", onMotionChange);
+      if (raf !== 0) cancelAnimationFrame(raf);
     };
   }, [count]);
 
-  const updateDragPreview = (clientX: number, track: HTMLDivElement): number | null => {
-    const geom = dragGeometryRef.current;
-    const left = geom ? geom.left : track.getBoundingClientRect().left;
-    const width = geom ? geom.width : track.getBoundingClientRect().width;
-    const clientWidth = geom ? geom.clientWidth : track.clientWidth;
-    if (width <= 0 || count <= 1) return null;
-    const pointerX = ((clientX - left) / width) * clientWidth;
-    const raw = Math.max(0, Math.min(1, (pointerX - PAD) / Math.max(1, clientWidth - PAD * 2)));
-    const idx = Math.round(raw * (count - 1));
-    const detent = idx / (count - 1);
-    const ratio = Math.abs(raw - detent) < SNAP ? detent : raw;
-    const state = stateRef.current;
-    state.target = ratio;
-    const nextStory = reactorStoryAtRatio(ratio);
-    setDragStory((prev) => (prev === nextStory ? prev : nextStory));
-    if (idx !== state.lastIdx) {
-      applyShiftJuice(state, idx, state.lastIdx);
-      state.lastIdx = idx;
-      setPreviewIdx(idx);
+  const updateDragPreview = (clientX: number, trackEl: HTMLDivElement): number => {
+    const rect = trackEl.getBoundingClientRect();
+    const w = trackEl.clientWidth || rect.width || 320;
+    const xs =
+      stopXsRef.current.length === count
+        ? stopXsRef.current
+        : (stopXsRef.current = computeStopXs(rootRef.current, wrapRef.current, count, w));
+    const localX = clientX - rect.left;
+    const first = xs[0] ?? FALLBACK_PAD;
+    const last = xs[xs.length - 1] ?? Math.max(first + 1, w - FALLBACK_PAD);
+    const ratio = clamp01((localX - first) / Math.max(1, last - first));
+    const nearIdx = count <= 1 ? 0 : Math.round(ratio * (count - 1));
+    const st = stateRef.current;
+    st.target = ratio;
+    st.hoverX = localX;
+    if (nearIdx !== st.lastIdx) {
+      st.lastIdx = nearIdx;
+      st.focusPulses = appendFocusPulse(st.focusPulses, st.elapsed, nearIdx, count);
+      setPreviewIdx(nearIdx);
+      setDragStory(opticalStoryAtRatio(count <= 1 ? 0 : nearIdx / (count - 1)));
     }
-    return idx;
+    return nearIdx;
   };
 
   const finishDrag = (commit: boolean, finalIdx?: number | null) => {
     pointerId.current = null;
-    dragGeometryRef.current = null;
-    const state = stateRef.current;
-    state.dragging = false;
-    const targetIdx = commit ? (finalIdx ?? state.lastIdx) : selectedIndex;
-    state.lastIdx = targetIdx;
-    state.target = count <= 1 ? 0 : targetIdx / (count - 1);
+    const st = stateRef.current;
+    st.dragging = false;
+    const targetIdx = commit ? (finalIdx ?? st.lastIdx) : selectedIndex;
+    st.lastIdx = targetIdx;
+    st.target = count <= 1 ? 0 : targetIdx / (count - 1);
+    if (commit) {
+      st.focusPulses = appendFocusPulse(st.focusPulses, st.elapsed, targetIdx, count);
+    }
     setDragging(false);
     setPreviewIdx(null);
     setDragStory(null);
@@ -491,14 +330,15 @@ export function CosmicEffortSlider(props: {
   const displayRatio = count <= 1 ? 0 : displayIdx / (count - 1);
   const activeOpt =
     previewIdx !== null ? options[previewIdx] : foundIndex >= 0 ? options[foundIndex] : undefined;
-  const activeColor = sampleReactorAccent(displayRatio);
+  const activeColor = sampleOpticalAccent(displayRatio);
   const levelLabel = activeOpt?.label ?? props.label;
-  const storyKey = dragStory ?? reactorStoryAtRatio(displayRatio);
+  const storyKey = dragStory ?? opticalStoryAtRatio(displayRatio);
 
   return (
     <div
+      ref={rootRef}
       data-cosmic-effort-slider
-      data-cosmic-scene="reactor"
+      data-cosmic-scene="optical"
       className={cn(disabled && "opacity-60")}
       onPointerEnter={() => wakeLoopRef.current?.()}
       onFocus={() => wakeLoopRef.current?.()}
@@ -517,7 +357,7 @@ export function CosmicEffortSlider(props: {
       </div>
       <div data-cosmic-sub-row>
         <span key={storyKey} className="truncate" data-cosmic-story={storyKey}>
-          {isZh ? REACTOR_STORY_ZH[storyKey] : storyKey}
+          {isZh ? OPTICAL_STORY_ZH[storyKey] : storyKey}
         </span>
         <span className="shrink-0 tabular-nums" data-cosmic-stage>
           {gt`${plural({ count }, { one: part`${{ count }} level`, other: part`${{ count }} levels` })}`}
@@ -525,7 +365,7 @@ export function CosmicEffortSlider(props: {
       </div>
 
       {count > 1 ? (
-        <div ref={wellRef} data-cosmic-stage-well>
+        <div ref={wellRef} data-cosmic-stage-well data-dragging={dragging || undefined}>
           <div
             ref={wrapRef}
             aria-hidden="true"
@@ -541,12 +381,7 @@ export function CosmicEffortSlider(props: {
               } catch {
                 // Synthetic pointer events in tests may not be capturable.
               }
-              const rect = event.currentTarget.getBoundingClientRect();
-              dragGeometryRef.current = {
-                left: rect.left,
-                width: rect.width,
-                clientWidth: event.currentTarget.clientWidth,
-              };
+              stopXsRef.current = [];
               pointerId.current = event.pointerId;
               committedOnUpRef.current = false;
               stateRef.current.dragging = true;
@@ -557,9 +392,16 @@ export function CosmicEffortSlider(props: {
               wakeLoopRef.current?.();
             }}
             onPointerMove={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              stateRef.current.hoverX = event.clientX - rect.left;
               if (!disabled && pointerId.current === event.pointerId) {
                 updateDragPreview(event.clientX, event.currentTarget);
               }
+              wakeLoopRef.current?.();
+            }}
+            onPointerLeave={() => {
+              stateRef.current.hoverX = null;
+              wakeLoopRef.current?.();
             }}
             onPointerUp={(event) => {
               if (!disabled && pointerId.current === event.pointerId) {
@@ -582,6 +424,12 @@ export function CosmicEffortSlider(props: {
               className="pointer-events-none absolute inset-0 block size-full rounded-full"
             />
           </div>
+          <div
+            ref={prismRef}
+            aria-hidden="true"
+            data-optical-prism-bar
+            style={{ "--prism-glow": activeColor, "--prism-core": activeColor } as CSSProperties}
+          />
         </div>
       ) : null}
       {props.children}
