@@ -345,6 +345,7 @@ const makeEventStore = Effect.gen(function* () {
           correlation_id,
           actor_kind,
           payload_json,
+          restored_payload_bytes,
           metadata_json,
           application_event_version
         )
@@ -370,6 +371,7 @@ const makeEventStore = Effect.gen(function* () {
           ${request.correlationId},
           ${request.actorKind},
           ${request.payloadJson},
+          octet_length(${request.payloadJson}),
           ${request.metadataJson},
           2
         )
@@ -480,6 +482,7 @@ const makeEventStore = Effect.gen(function* () {
             subagent === undefined ? undefined : `${event.threadId}:${event.type}:${subagent.id}`;
           const hint = promptKey === undefined ? undefined : promptHints.get(promptKey);
           const payloadJson = yield* encodeJson(encoded.payload);
+          const restoredPayloadBytes = Buffer.byteLength(payloadJson, "utf8");
           // Deduplicate repeated progress prompts via anchor rows; pruning keeps anchors that retained rows reference.
           const storedPayload =
             hint !== undefined && subagent !== undefined
@@ -509,6 +512,7 @@ const makeEventStore = Effect.gen(function* () {
               correlation_id,
               actor_kind,
               payload_json,
+              restored_payload_bytes,
               metadata_json,
               application_event_version
             )
@@ -531,6 +535,7 @@ const makeEventStore = Effect.gen(function* () {
               ${input.commandId ?? null},
               ${event.rawEventId === undefined ? "server" : "provider"},
               ${storedPayload},
+              ${restoredPayloadBytes},
               ${yield* encodeJson(metadataForV2Event(event))},
               2
             )
@@ -631,7 +636,9 @@ const makeEventStore = Effect.gen(function* () {
         COALESCE(SUM(payload_bytes), 0) AS "rawPayloadBytes",
         COALESCE(MAX(event_type = 'thread.created'), 0) AS "hasCreateEvent"
       FROM (
-        SELECT octet_length(${restoredPayloadJson}) AS payload_bytes, event_type
+        SELECT
+          COALESCE(orchestration_events.restored_payload_bytes, octet_length(${restoredPayloadJson})) AS payload_bytes,
+          event_type
         FROM orchestration_events INDEXED BY idx_orchestration_events_agent_stream_sequence
         WHERE aggregate_kind = 'thread'
           AND stream_id = ${input.threadId}
@@ -655,7 +662,10 @@ const makeEventStore = Effect.gen(function* () {
     sql<{ readonly eventCount: number; readonly rawPayloadBytes: number }>`
       SELECT
         COUNT(*) AS "eventCount",
-        COALESCE(SUM(octet_length(${restoredPayloadJson})), 0) AS "rawPayloadBytes"
+        COALESCE(
+          SUM(COALESCE(orchestration_events.restored_payload_bytes, octet_length(${restoredPayloadJson}))),
+          0
+        ) AS "rawPayloadBytes"
       FROM orchestration_events INDEXED BY idx_orchestration_events_application_high_water
       WHERE sequence > ${input.afterSequence}
         AND sequence <= ${input.throughSequence}

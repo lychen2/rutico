@@ -116,6 +116,7 @@ describe("V2 preview upgrade", () => {
         [134, "StripStoredToolOutputImageBytes"],
         [135, "RefreshLinkLabelSearchText"],
         [136, "ScheduledTaskGateScript"],
+        [137, "OrchestrationEventRestoredPayloadBytes"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -275,6 +276,7 @@ describe("V2 preview upgrade", () => {
         [134, "StripStoredToolOutputImageBytes"],
         [135, "RefreshLinkLabelSearchText"],
         [136, "ScheduledTaskGateScript"],
+        [137, "OrchestrationEventRestoredPayloadBytes"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
