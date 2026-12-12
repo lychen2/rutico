@@ -13,6 +13,7 @@ import { SharedSlotTitle } from "./SharedSlotTitle";
 import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
 import type { PullRequestFilterMenu } from "../../pull-requests/PullRequestListFilters";
 import { openSettings } from "../../settings/settings-navigation";
+import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
 
 const TOOLBAR_ENTERING = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 const TOOLBAR_LAYOUT = LinearTransition.springify()
@@ -35,6 +36,7 @@ export function ListSearchToolbar(props: {
   const { onRequestVisibility } = props;
   const tab = useWorkspaceTabsSelector((state) => state.tabs[section])!;
   const searching = tab.searchMode !== "resting";
+  const openPullRequestReference = useOpenPullRequestReference();
   const openSearch = () => {
     triggerSemanticHaptic("contextClick");
     onRequestVisibility?.();
@@ -82,6 +84,10 @@ export function ListSearchToolbar(props: {
         search={{
           value: tab.query,
           onChangeText: (query) => dispatch({ type: "query", tab: section, query }),
+          onSubmit: () => {
+            if (section === "pullRequests" && openPullRequestReference(tab.query))
+              dispatch({ type: "query", tab: section, query: "" });
+          },
           placeholder: section === "issues" ? gt`Search issues` : gt`Search pull requests`,
           active: searching,
           onOpen: openSearch,

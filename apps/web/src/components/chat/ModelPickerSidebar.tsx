@@ -280,7 +280,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
             aria-hidden="true"
             data-shared-indicator="model-picker-provider"
             className={cn(
-              "pointer-events-none absolute top-0 left-0 z-0 opacity-0 will-change-transform",
+              "pointer-events-none absolute top-0 left-0 z-0 opacity-0 will-change-transform forced-colors:bg-[Highlight]",
               horizontal ? "rounded-full bg-foreground" : "rounded-md bg-accent",
             )}
           />

@@ -158,7 +158,9 @@ function RailRow({
       onClick={onClick}
       className={cn(
         "relative z-1 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
-        active ? "text-accent-foreground" : "hover:bg-accent/45",
+        active
+          ? "text-accent-foreground forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2 forced-colors:focus-visible:outline-4 forced-colors:focus-visible:-outline-offset-4"
+          : "hover:bg-accent/45",
       )}
     >
       {lead}

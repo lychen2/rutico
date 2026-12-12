@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - keeps the summary type/parser without outbound telemetry.
 import type { MissReason, UploadFailure } from "./taskOutcomes.ts";
 
 // Only a bucket of the HTTP status leaves the machine, never the error text.

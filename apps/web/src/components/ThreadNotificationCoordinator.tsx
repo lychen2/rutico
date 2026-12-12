@@ -56,6 +56,14 @@ import {
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  buildSidebarProjectSnapshots,
+  resolveSidebarProjectScope,
+} from "../sidebarProjectGrouping";
+import { useUiStateStore } from "../uiStateStore";
+import { environmentProjects } from "../state/projects";
+import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
@@ -99,6 +107,9 @@ export function startThreadNotifications(
   let lastTraySignature = "";
   let clearGeneration = 0;
   let disposed = false;
+  let scopedProjectKeys: ReadonlySet<string> | null = null;
+  const inProjectScope = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) =>
+    scopedProjectKeys === null || scopedProjectKeys.has(`${environmentId}:${thread.projectId}`);
 
   const totalPendingBadgeCount = () => pending.size + pendingNative.size;
 
@@ -283,7 +294,15 @@ export function startThreadNotifications(
   // A notification shown before the tag filter turned on must not stay on screen. While hiding,
   // one whose thread left the live list (archived) cannot be judged, so it closes too.
   const closeHiddenPending = () => {
-    const shouldClose = createHiddenThreadPredicate();
+    const isHidden = createHiddenThreadPredicate();
+    const shouldClose = (key: string) => {
+      const ref = parseThreadKey(key);
+      const state = watched.get(ref.environmentId)?.previous.get(ref.threadId);
+      return (
+        isHidden(key) ||
+        (scopedProjectKeys !== null && (!state || !inProjectScope(ref.environmentId, state.thread)))
+      );
+    };
     closeToasts(shouldClose);
     const beforeCount = totalPendingBadgeCount();
     for (const [tag, entry] of pending) {
@@ -318,7 +337,7 @@ export function startThreadNotifications(
   ) => {
     const { thread, status } = state;
     const key = threadKey({ environmentId, threadId: thread.id });
-    if (createHiddenThreadPredicate()(key)) return;
+    if (!inProjectScope(environmentId, thread) || createHiddenThreadPredicate()(key)) return;
     const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
     const active = activeThread();
     const title =
@@ -550,7 +569,8 @@ export function startThreadNotifications(
     for (const [prior, state] of changed) {
       entry.gate.observe(state.thread.id, prior, state, {
         archived: state.thread.archivedAt !== null,
-        quiet: state.raw.latestRunStopRequested === true,
+        quiet:
+          state.raw.latestRunStopRequested === true || !inProjectScope(environmentId, state.thread),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }
@@ -676,7 +696,32 @@ export function startThreadNotifications(
     };
   };
 
+  const syncProjectScope = () => {
+    const settings = selectProjectGroupingSettings(getClientSettings());
+    const groups = buildSidebarProjectSnapshots({
+      projects: registry.get(environmentProjects.projectsAtom),
+      settings,
+      groupScratchProjects: true,
+      primaryEnvironmentId: registry.get(primaryEnvironmentIdAtom),
+      resolveEnvironmentLabel: () => null,
+    });
+    const scope = resolveSidebarProjectScope({
+      groups,
+      keys: useUiStateStore.getState().sidebarProjectScopeKeys,
+      settings,
+    });
+    scopedProjectKeys = scope.scopedProjectKeys;
+    closeHiddenPending();
+  };
+  const unsubscribeProjectScope = useUiStateStore.subscribe((state, previous) => {
+    if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) syncProjectScope();
+  });
+  const unsubscribeProjects = [
+    registry.subscribe(environmentProjects.projectsAtom, syncProjectScope),
+    registry.subscribe(primaryEnvironmentIdAtom, syncProjectScope),
+  ];
   const onSettings = () => {
+    syncProjectScope();
     applyMode();
     syncEnvironments();
   };
@@ -699,6 +744,8 @@ export function startThreadNotifications(
   return () => {
     disposed = true;
     unsubscribeSettings();
+    unsubscribeProjectScope();
+    for (const unsubscribe of unsubscribeProjects) unsubscribe();
     unsubscribeEnvironmentIds();
     for (const unsubscribe of unsubscribeHidden) unsubscribe();
     unsubscribeRoute();

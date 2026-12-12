@@ -11,7 +11,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { ompUsageReader, piUsageReader } from "./usage.ts";
+import { ompUsageReader, piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
+import { PiMaintenanceResolver } from "./maintenance.ts";
 import { makePiTextGeneration } from "./textGeneration.ts";
 import {
   OMP_PROVIDER,
@@ -47,7 +48,6 @@ import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/
 import { EMPTY_PI_MODEL_CAPABILITIES } from "./modelCapabilities.ts";
 import {
   makeCachedProviderMaintenanceResolution,
-  makePackageManagedProviderMaintenanceResolver,
   resolveProviderMaintenanceCapabilitiesEffect,
 } from "@t3tools/provider-core/server/maintenanceResolver";
 import {
@@ -57,12 +57,6 @@ import {
 } from "@t3tools/provider-core/server/snapshotSettings";
 
 const DRIVER_KIND = PI_PROVIDER;
-const UPDATE = makePackageManagedProviderMaintenanceResolver({
-  provider: DRIVER_KIND,
-  npmPackageName: "@earendil-works/pi-coding-agent",
-  mise: { tool: "pi" },
-  nativeUpdate: { args: ["update", "--self"] },
-});
 
 export type PiDriverEnv =
   | PiAdapterV2DriverEnv
@@ -211,7 +205,7 @@ const withInstanceIdentity =
     continuation: { groupKey: input.continuationGroupKey },
   });
 
-export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, Path.Path> = {
+export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv> = {
   driverKind: DRIVER_KIND,
   metadata: {
     displayName: "Pi",
@@ -249,7 +243,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, Path.Path> = {
     });
     const effectiveConfig = { ...config, enabled } satisfies PiSettings;
     const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
-      resolveProviderMaintenanceCapabilitiesEffect(UPDATE, {
+      resolveProviderMaintenanceCapabilitiesEffect(PiMaintenanceResolver, {
         binaryPath: effectiveConfig.binaryPath,
         env: processEnv,
         npmCacheDir: pathService.join(host.paths.providerStatusCacheDir, "npm"),

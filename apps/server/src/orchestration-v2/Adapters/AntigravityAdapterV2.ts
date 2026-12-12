@@ -34,6 +34,12 @@ import {
   ANTIGRAVITY_SUBAGENT_BATCH_TITLE,
   antigravitySubagentLaunches,
   describeAntigravitySubagentLaunches,
+  readAntigravityChildrenAtWork,
+  readAntigravityDetachedChildrenAtWork,
+  readAntigravityExecutedModel,
+  readAntigravityPendingReply,
+  readAntigravityPromptBackgroundActivity,
+  readAntigravitySubagentTranscript,
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
 import {
@@ -41,6 +47,7 @@ import {
   antigravityApprovalPresentation,
   antigravitySwarmAddChildSessionId,
   antigravitySwarmAddModel,
+  antigravityToolMayChangeOutlivingSubagents,
   antigravityToolOutlivesPrompt,
   antigravityCommandOutlivesPrompt,
   antigravitySubagentOutput,
@@ -323,10 +330,14 @@ export function makeAntigravityAcpAdapterFlavor(
       ),
     // Loading history replays tool calls; resume avoids replay.
     preferResumeSession: true,
+    // agy auto-resumes interrupted sessions during startup before session/resume attaches T3 MCP;
+    // cancelling before the restart continuation keeps MCP tools bound to the resumed turn.
+    cancelResumedSessionBeforeRestartContinuation: true,
     subagentsIdleOnTurnCompletion: true,
     // A finished background command or timer wakes the agent with no prompt open: it streams a
     // reply and asks for permissions, and no prompt response ever ends that reply.
     enablePostSettleContinuation: true,
+    backgroundTasksEndWithProcess: true,
     deferFinalizeForBackgroundWork: true,
     wakeOnDetachedRequest: true,
     replyEndsWithUsageUpdate: true,
@@ -340,6 +351,8 @@ export function makeAntigravityAcpAdapterFlavor(
     // session/cancel ends the agent's running commands, so only Stop sends it once the prompt
     // has ended. A message sent while a command runs leaves the command alone.
     preserveRuntimeOnSettledInterrupt: true,
+    // Recycle agy on explicit Stop so an off-by-one/wedged prompt cannot poison later turns.
+    restartRuntimeAfterInterrupt: true,
     // `agy acp` reads a prompt sent mid-turn as a steer; cancel-and-restart killed its subagents.
     steersWithPrompt: antigravitySteersWithPrompt,
     promptSteerBoundary: createAntigravityPromptSteerBoundary,
@@ -395,6 +408,56 @@ export function makeAntigravityAcpAdapterFlavor(
     promptInactivityTimeout: "15 minutes",
     reportsPerTurnPromptUsage: true,
     geminiPromptUsage: true,
+    ...(options.profileDirectory === undefined
+      ? {}
+      : {
+          subagentsOutlivingPrompt: ({ sessionId, nativeTaskIds, childSessionIds }) =>
+            readAntigravityChildrenAtWork({
+              profileDirectory: options.profileDirectory!,
+              rootSessionId: sessionId,
+              toolCallIds: nativeTaskIds,
+              ...(childSessionIds === undefined ? {} : { childSessionIds }),
+            }),
+          toolMayChangeOutlivingSubagents: antigravityToolMayChangeOutlivingSubagents,
+          outlivingSubagentsAtWork: ({ sessionId }) =>
+            readAntigravityDetachedChildrenAtWork({
+              profileDirectory: options.profileDirectory!,
+              rootSessionId: sessionId,
+            }),
+          readSubagentTranscript: ({
+            sessionId,
+            nativeTaskId,
+            childSessionId,
+            launch,
+            siblings,
+            finalize,
+          }) =>
+            readAntigravitySubagentTranscript({
+              profileDirectory: options.profileDirectory!,
+              rootSessionId: sessionId,
+              nativeTaskId,
+              childSessionId,
+              launch,
+              siblings,
+              finalize,
+            }),
+          hasPendingReply: (sessionId: string) =>
+            readAntigravityPendingReply({
+              profileDirectory: options.profileDirectory!,
+              sessionId,
+            }),
+          readPromptBackgroundActivity: (sessionId: string, agentStartedAt: number) =>
+            readAntigravityPromptBackgroundActivity({
+              profileDirectory: options.profileDirectory!,
+              rootSessionId: sessionId,
+              agentStartedAt,
+            }),
+          executedModel: (sessionId: string) =>
+            readAntigravityExecutedModel({
+              profileDirectory: options.profileDirectory!,
+              sessionId,
+            }),
+        }),
   };
 }
 

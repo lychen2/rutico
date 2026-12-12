@@ -57,6 +57,7 @@ import {
 } from "../ui/combobox";
 import type { ModelEsque } from "./providerIconUtils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { registerModelPickerContent } from "../../modelPickerVisibility";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import {
@@ -349,15 +350,16 @@ function ModelPickerList({
 
 // Capture gives picker shortcuts priority over the composer.
 function WindowKeyDownListener({ onKeyDown }: { onKeyDown: (event: KeyboardEvent) => void }) {
+  const view = useOwnerWindow();
   const handleKeyDown = useEffectEvent(onKeyDown);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes a capture-phase window keydown listener for the picker's lifetime
   useEffect(() => {
     const listener = (event: KeyboardEvent) => handleKeyDown(event);
-    window.addEventListener("keydown", listener, true);
+    view.addEventListener("keydown", listener, true);
     return () => {
-      window.removeEventListener("keydown", listener, true);
+      view.removeEventListener("keydown", listener, true);
     };
-  }, []);
+  }, [view]);
   return null;
 }
 
@@ -405,8 +407,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   } = props;
   const [searchQuery, setSearchQuery] = useState("");
   const modelListRef = useRef<LegendListRef | null>(null);
+  const view = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this picker's mount to global keydown handlers
-  useLayoutEffect(() => registerModelPickerContent(), []);
+  useLayoutEffect(() => registerModelPickerContent(view.document), [view]);
   const highlightedModelKeyRef = useRef<string | null>(null);
   const usageSources = useAtomValue(modelPickerUsageSourcesAtom(props.environmentId));
   // Recheck open rows as their quota readings age or pass a reset.
@@ -519,8 +522,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const handleSelectInstance = (instanceId: ProviderInstanceId | "favorites") => {
     setSelectedInstanceId(instanceId);
     // Focusing the search on touch raises the on-screen keyboard on every provider tap.
-    if (window.matchMedia("(pointer: coarse)").matches) return;
-    window.requestAnimationFrame(() => {
+    if (view.matchMedia("(pointer: coarse)").matches) return;
+    view.requestAnimationFrame(() => {
       focusSearchInput();
     });
   };
@@ -901,7 +904,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       event.repeat ||
       event.isComposing ||
       event.keyCode === 229 ||
-      isCommandPaletteOpen()
+      isCommandPaletteOpen(view)
     ) {
       return;
     }

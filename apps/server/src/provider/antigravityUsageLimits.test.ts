@@ -70,7 +70,7 @@ const nativeProbe = Effect.fn("AntigravityUsageProbeTest.nativeProbe")(function*
     yield* fs.chmod(busctl, 0o755);
     yield* fs.writeFileString(keyringMarker, "stale");
   }
-  const probe = yield* makeAntigravityUsageProbe({
+  const usage = yield* makeAntigravityUsageProbe({
     profile:
       options.profileMode === "isolated"
         ? { mode: "isolated", directory: isolatedDir }
@@ -91,7 +91,14 @@ const nativeProbe = Effect.fn("AntigravityUsageProbeTest.nativeProbe")(function*
     },
     platform,
   });
-  return { probe, fs, marker, keyringMarker, userHome };
+  return {
+    probe: usage.probe,
+    accountEmail: usage.accountEmail,
+    fs,
+    marker,
+    keyringMarker,
+    userHome,
+  };
 });
 
 it.layer(NodeServices.layer)("Antigravity quota command", (it) => {
@@ -260,5 +267,48 @@ it.layer(NodeServices.layer)("Antigravity quota command", (it) => {
         expect((yield* unlocked.probe).unavailable).toBeUndefined();
         expect(yield* unlocked.fs.exists(unlocked.keyringMarker)).toBe(false);
       }),
+  );
+  it.effect.each([
+    {
+      name: "the token file's account",
+      token: JSON.stringify({ token: { access_token: "a" }, id_token_email: " person@x.com " }),
+      expected: "person@x.com",
+    },
+    {
+      name: "nothing for an API key",
+      authMethod: "gemini-api-key" as const,
+      token: JSON.stringify({ id_token_email: "person@x.com" }),
+      expected: undefined,
+    },
+    { name: "nothing without a token file", token: undefined, expected: undefined },
+    { name: "nothing for malformed JSON", token: "{", expected: undefined },
+    {
+      name: "nothing for an empty email",
+      token: JSON.stringify({ id_token_email: "" }),
+      expected: undefined,
+    },
+  ])("reports $name as the account email", ({ token, authMethod, expected }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const profileDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-email-" });
+      if (token !== undefined) {
+        yield* fs.makeDirectory(path.join(profileDirectory, "antigravity-acp"));
+        yield* fs.writeFileString(
+          path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token"),
+          token,
+        );
+      }
+      const usage = yield* makeAntigravityUsageProbe({
+        profile: { mode: "isolated", directory: profileDirectory },
+        authMethod: authMethod ?? "oauth-personal",
+        gcpProject: "",
+        gcpLocation: "",
+        environment: { PATH: "/usr/bin:/bin", HOME: profileDirectory },
+        executable: Effect.die("not spawned"),
+        platform,
+      });
+      expect(yield* usage.accountEmail).toBe(expected);
+    }).pipe(Effect.scoped),
   );
 });

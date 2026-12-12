@@ -507,11 +507,15 @@ function OpenContentSearchDialog(props: {
                             }
                             data-highlighted={isSelected ? "" : undefined}
                             className={cn(
-                              "relative z-1 flex h-7 w-full min-w-0 cursor-pointer items-center gap-3 px-3 text-left font-mono text-xs transition-[background-color,color,scale] duration-120 ease-out hover:bg-accent/45 motion-safe:active:scale-[0.995] motion-reduce:transition-none disabled:pointer-events-none",
-                              isSelected && "text-accent-foreground hover:bg-transparent",
+                              "relative z-1 flex h-7 w-full min-w-0 scroll-mt-2 cursor-pointer items-center gap-3 px-3 text-left font-mono text-xs transition-[background-color,color,scale] duration-120 ease-out hover:bg-accent/45 motion-safe:active:scale-[0.995] motion-reduce:transition-none disabled:pointer-events-none",
+                              isSelected &&
+                                "text-accent-foreground hover:bg-transparent forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
                             )}
                             disabled={!canOpenMatches}
-                            onMouseEnter={() => setSelectedIndex(match.resultIndex)}
+                            onMouseEnter={() => {
+                              setScrollSelectionIntoView(false);
+                              setSelectedIndex(match.resultIndex);
+                            }}
                             onClick={() => openMatch(match)}
                           >
                             <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground/70">

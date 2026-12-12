@@ -65,7 +65,7 @@ export async function refreshUsageLimits<A>(
     return automatic ? undefined : ((await pending.done) as A);
   }
   const refreshAfter = limitsRefreshAfter.get(environmentId) ?? 0;
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- plain async function that throttles automatic refreshes against a wall-clock cooldown
   if (automatic && Date.now() < refreshAfter) return;
   // A manual refresh asks providers to read again, so it runs after an automatic one, not with it.
   let succeeded = false;
@@ -86,7 +86,7 @@ export async function refreshUsageLimits<A>(
     const cooldownMs = succeeded
       ? USAGE_LIMITS_AUTO_REFRESH_COOLDOWN_MS
       : USAGE_LIMITS_FAILURE_COOLDOWN_MS;
-    // @effect-diagnostics-next-line globalDate:off
+    // oxlint-disable-next-line effecttsgo/global-date -- plain async function that stamps the next allowed automatic refresh
     limitsRefreshAfter.set(environmentId, Date.now() + cooldownMs);
   }
 }

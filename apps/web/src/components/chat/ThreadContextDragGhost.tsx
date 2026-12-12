@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 
 import { computeDragFlightTiltDeg } from "~/components/files/fileTreeDragMention";
 import { prefersReducedMotion } from "~/lib/motion/springs";
+import { textDirection } from "~/textDirection";
 import { useThreadContextDragGhost } from "./threadContextDrag";
 
 export function ThreadContextDragGhost() {
@@ -101,7 +102,9 @@ export function ThreadContextDragGhost() {
         ) : null}
         <div className="surface-optical-chrome surface-elevated-rim relative flex max-w-72 items-center gap-2 rounded-lg px-3 py-2 text-sm">
           <MessagesSquareIcon className="size-4 shrink-0 text-secondary-label" />
-          <span className="truncate">{ghost.title}</span>
+          <span className="truncate" dir={textDirection(ghost.title)}>
+            {ghost.title}
+          </span>
           {ghost.count > 1 ? (
             <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 font-mono text-2xs font-medium tabular-nums text-primary-foreground">
               +{ghost.count - 1}

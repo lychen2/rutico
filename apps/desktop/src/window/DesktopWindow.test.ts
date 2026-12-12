@@ -41,6 +41,7 @@ vi.mock("electron", async (importOriginal) => ({
     getDisplayMatching: vi.fn(() => ({
       scaleFactor: 1.5,
       bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+      workAreaSize: { width: 1024, height: 1040 },
     })),
   },
 }));
@@ -1852,7 +1853,15 @@ describe("DesktopWindow", () => {
         assert.deepEqual(openHandler(popout), { action: "deny" });
         yield* desktopWindow.allowThreadPopout("t3-thread-popout:1");
         assert.deepEqual(openHandler({ ...popout, frameName: "other" }), { action: "deny" });
-        assert.strictEqual(openHandler(popout).action, "allow");
+        const admitted = openHandler(popout);
+        assert.strictEqual(admitted.action, "allow");
+        // It has the main window's title bar, and fits a display narrower than its default size.
+        const options =
+          admitted.action === "allow" ? admitted.overrideBrowserWindowOptions : undefined;
+        assert.deepEqual(
+          [options?.width, options?.height, options?.titleBarStyle],
+          [1024, 800, "hiddenInset"],
+        );
         assert.deepEqual(openHandler(popout), { action: "deny" });
 
         const answerPermission = vi.mocked(

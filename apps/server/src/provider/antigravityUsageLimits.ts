@@ -54,6 +54,9 @@ const UsageOutput = Schema.Struct({
   }),
 });
 const decodeUsageOutput = Schema.decodeEffect(Schema.fromJsonString(UsageOutput));
+const decodeTokenEmail = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ id_token_email: Schema.optional(Schema.String) })),
+);
 const WINDOW_MINS: Readonly<Partial<Record<string, number>>> = {
   "5h": 5 * 60,
   weekly: 7 * 24 * 60,
@@ -141,18 +144,19 @@ export const makeAntigravityUsageProbe = Effect.fn("AntigravityUsageProbe.make")
       ? yield* resolveAntigravityCaBundle(platform, input.environment)
       : undefined;
 
-  return Effect.gen(function* () {
+  // `agy usage` ignores GEMINI_HOME and reads credentials under the process home instead.
+  const credentialFile = "antigravity-oauth-token";
+  const isolatedTokenPath =
+    profile.mode === "isolated"
+      ? path.join(profile.directory, "antigravity-acp", credentialFile)
+      : undefined;
+
+  const probe = Effect.gen(function* () {
     const now = yield* DateTime.now;
     const checkedAt = DateTime.formatIso(now);
     if (authMethod !== "oauth-personal" && authMethod !== "oauth-business") {
       return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
     }
-    // `agy usage` ignores GEMINI_HOME and reads credentials under the process home instead.
-    const credentialFile = "antigravity-oauth-token";
-    const isolatedTokenPath =
-      profile.mode === "isolated"
-        ? path.join(profile.directory, "antigravity-acp", credentialFile)
-        : undefined;
     const hasIsolatedToken =
       isolatedTokenPath !== undefined ? yield* fs.exists(isolatedTokenPath) : false;
     if (profile.mode === "isolated" && !hasIsolatedToken && authMethod !== "oauth-personal") {
@@ -293,4 +297,21 @@ export const makeAntigravityUsageProbe = Effect.fn("AntigravityUsageProbe.make")
       ),
     ),
   );
+
+  return {
+    probe,
+    // Only the address is decoded, so the same account merges across machines and instances.
+    accountEmail:
+      isolatedTokenPath !== undefined &&
+      (authMethod === "oauth-personal" || authMethod === "oauth-business")
+        ? fs.readFileString(isolatedTokenPath).pipe(
+            Effect.map(
+              (text) =>
+                Option.getOrUndefined(decodeTokenEmail(text))?.id_token_email?.trim() || undefined,
+            ),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : Effect.undefined,
+    clear: Effect.void,
+  };
 });

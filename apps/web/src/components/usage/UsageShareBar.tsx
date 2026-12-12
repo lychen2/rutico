@@ -55,7 +55,11 @@ export function UsageShareBar({
                     isHovered && "scale-y-125",
                     isDimmed && "opacity-40",
                   )}
-                  style={{ flex: `${segment.value} 1 0`, backgroundColor: segment.color }}
+                  // Grow by percent share: flex-grow values summing under 1 leave part of the track empty.
+                  style={{
+                    flex: `${(segment.value / total) * 100} 1 0`,
+                    backgroundColor: segment.color,
+                  }}
                 />
               }
               label={

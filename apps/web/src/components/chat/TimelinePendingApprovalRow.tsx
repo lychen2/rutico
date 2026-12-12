@@ -16,6 +16,7 @@ import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions
 import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
 import { ToolActivityIconView, type WorkEntryIconName } from "./TimelineToolActivityIcon";
 import { TimelineRowCtx } from "./timelineRowContext";
+import { cn } from "~/lib/utils";
 
 const APPROVAL_PRESENTATION = {
   command: {
@@ -44,6 +45,7 @@ const APPROVAL_PRESENTATION = {
   { icon: WorkEntryIconName; label: string | Msg; detailLabel: string | Msg }
 >;
 
+/** A pending approval as one card: what is asked, the request itself, then the answers. */
 export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalRow({
   approval,
 }: {
@@ -100,7 +102,10 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
           <ApprovalText
             text={approval.detail || m(presentation.label)}
             label={m(presentation.detailLabel)}
-            className="rounded-lg border border-border/75 bg-code/70 px-3 py-2"
+            className={cn(
+              "rounded-lg border border-border/75 bg-code/70 px-3 py-2",
+              approval.requestKind !== "command" && "font-sans text-muted-foreground",
+            )}
           />
         </div>
       )}

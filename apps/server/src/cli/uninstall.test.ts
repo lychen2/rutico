@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The test observes a real cleanup-shell spawn failure.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The test observes a real cleanup-shell spawn failure.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -6,6 +6,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Path from "effect/Path";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
@@ -26,6 +27,8 @@ import {
 vi.mock("node:child_process", { spy: true });
 
 afterEach(() => vi.restoreAllMocks());
+
+const layerTest = Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.layer);
 
 it.live(
   "runs the Windows cleanup from System32 and reports failure when its shell cannot start",
@@ -100,10 +103,10 @@ it.live(
           T3_UNINSTALL_RUNTIME: runtimeDir,
         },
       });
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NetService.layer))),
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 
-it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("t3 uninstall command", (it) => {
+it.layer(layerTest)("t3 uninstall command", (it) => {
   it.effect.each([
     {
       label: "names another home's service it leaves installed",
@@ -173,7 +176,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("t3 uninstall com
         const path = yield* Path.Path;
         const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-uninstall-cli-test-" });
         const baseDir = path.join(home, ".t3");
-        const entry = (version: string) => path.join(baseDir, "runtime/versions", version, "t3");
+        const entry = (version: string) =>
+          path.join(baseDir, "runtime/rutico/versions", version, "t3");
         const installed = entry("0.1.0");
         for (const executable of [installed, entry(packageJson.version)]) {
           yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
@@ -214,7 +218,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("t3 uninstall com
           Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
         );
 
-        assert.isFalse(yield* fs.exists(path.join(baseDir, "runtime")));
+        assert.isFalse(yield* fs.exists(path.join(baseDir, "runtime", "rutico")));
         assert.isFalse(yield* fs.readLink(launcher).pipe(Effect.isSuccess));
       }),
   );
@@ -329,17 +333,31 @@ it.layer(NodeServices.layer)("t3 uninstall launcher", (it) => {
       // On Windows only an unedited t3.cmd is ours; a hand-edited wrapper belongs to the user.
       const cmd = path.join(root, "bin/t3.cmd");
       const edited = path.join(root, "bin/edited.cmd");
+      // A shim written through a junctioned home names the junction, not the real path.
+      const cmdThroughAlias = path.join(root, "bin/t3-alias.cmd");
+      const aliasExe = path.join(root, "alias/runtime/rutico/versions/1.0.0/t3");
       yield* fs.writeFileString(cmd, `@echo off\r\n"${exe}" %*`);
       yield* fs.writeFileString(edited, `@echo off\r\nset "T3CODE_HOME=D:\\other"\r\n"${exe}" %*`);
+      yield* fs.writeFileString(cmdThroughAlias, `@echo off\r\n"${aliasExe}" %*`);
       yield* fs.writeFileString(
         path.join(root, "runtime/rutico/launchers"),
-        `${cmd}\r\n${edited}\r\n`,
+        `${cmd}\r\n${edited}\r\n${cmdThroughAlias}\r\n`,
       );
       assert.deepStrictEqual(
         yield* findRecordedLaunchers(versionsDir).pipe(
           Effect.provideService(HostProcess.Platform, "win32"),
         ),
-        [cmd],
+        [cmd, cmdThroughAlias],
+      );
+      assert.equal(
+        yield* fs
+          .writeFileString(shim, `@echo off\r\n"${aliasExe}" %*`)
+          .pipe(
+            Effect.andThen(findOwnedLauncher({ launchedAs: aliasExe, versionsDir })),
+            Effect.provideService(HostProcess.Platform, "win32"),
+            Effect.provideService(HostProcess.Environment, { PATH: shimDir }),
+          ),
+        shim,
       );
     }).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );

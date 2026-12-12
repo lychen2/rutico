@@ -118,7 +118,9 @@ function PullRequestRowImpl({
       data-pull-request-key={statsKey}
       className={cn(
         "group/pr-row relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px]",
-        selected ? "bg-accent ring-1 ring-inset ring-primary/18" : "hover:bg-accent/60",
+        selected
+          ? "bg-accent ring-1 ring-inset ring-primary/18 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
+          : "hover:bg-accent/60",
       )}
     >
       <span

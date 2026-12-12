@@ -95,7 +95,8 @@ function WorkLogLine({
             "min-w-0 flex-1 text-secondary-label",
             rowInteractive &&
               "transition-colors duration-150 ease-out group-hover/work-line:text-foreground motion-reduce:transition-none",
-            !wrapLabel && "truncate [&_*]:whitespace-nowrap",
+            // A wrapped label with no spaces still has to break, or the lane clips it unmarked.
+            wrapLabel ? "wrap-anywhere" : "truncate [&_*]:whitespace-nowrap",
           )}
         >
           {label}

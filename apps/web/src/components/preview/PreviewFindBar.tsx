@@ -1,11 +1,6 @@
 import { useGT } from "gt-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
-import { Button } from "../ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
-import { Kbd } from "../ui/kbd";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { cn } from "~/lib/utils";
+import { useEffect, useState } from "react";
+import { FindBar } from "../FindBar";
 import { previewBridge } from "./previewBridge";
 
 interface PreviewFindBarProps {
@@ -16,16 +11,8 @@ interface PreviewFindBarProps {
 
 export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBarProps) {
   const gt = useGT();
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{ active: number; matches: number } | null>(null);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses and selects the input DOM node when the bar opens or a find shortcut fires
-  useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each find shortcut bumps the request id, so an already-open bar refocuses and reselects its query.
-  }, [focusRequestId]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to Chromium find results for this tab and stops the search on unmount
   useEffect(() => {
@@ -64,121 +51,21 @@ export function PreviewFindBar({ tabId, focusRequestId, onClose }: PreviewFindBa
     search(query, { forward, newSession: false });
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-      step(!event.shiftKey);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    }
-  };
-
   const hasQuery = query.length > 0;
-  const noResults = hasQuery && result !== null && result.matches === 0;
-  const label =
-    hasQuery && result ? `${result.matches === 0 ? 0 : result.active}/${result.matches}` : "";
-  const navigationDisabled = !result || result.matches === 0;
-
   return (
-    <div className="pointer-events-auto absolute top-3 right-3 z-40 w-[min(22rem,calc(100%-1.5rem))] transition-[opacity,translate] duration-200 ease-(--ease-spring-gentle) starting:-translate-y-1.5 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-y-0">
-      <InputGroup
-        variant="popover"
-        size="lg"
-        role="search"
-        aria-label={gt`Find in page`}
-        className="w-full"
-      >
-        <InputGroupInput
-          ref={inputRef}
-          type="search"
-          size="sm"
-          value={query}
-          aria-label={gt`Find in page`}
-          placeholder={gt`Find in page`}
-          maxLength={200}
-          spellCheck={false}
-          autoComplete="off"
-          onChange={(event) => handleQueryChange(event.target.value)}
-          onKeyDown={handleKeyDown}
-        />
-        <InputGroupAddon align="inline-end" inset="pill">
-          <span
-            aria-live="polite"
-            className={cn(
-              "min-w-10 text-center text-xs tabular-nums",
-              noResults ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {label}
-          </span>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={gt`Previous match`}
-                  disabled={navigationDisabled}
-                  onClick={() => step(false)}
-                />
-              }
-            >
-              <ChevronUpIcon />
-            </TooltipTrigger>
-            <TooltipPopup side="bottom">
-              <span className="inline-flex items-center gap-1.5">
-                {gt`Previous match`}
-                <Kbd>⇧↵</Kbd>
-              </span>
-            </TooltipPopup>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={gt`Next match`}
-                  disabled={navigationDisabled}
-                  onClick={() => step(true)}
-                />
-              }
-            >
-              <ChevronDownIcon />
-            </TooltipTrigger>
-            <TooltipPopup side="bottom">
-              <span className="inline-flex items-center gap-1.5">
-                {gt`Next match`}
-                <Kbd>↵</Kbd>
-              </span>
-            </TooltipPopup>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={gt`Close find`}
-                  onClick={onClose}
-                />
-              }
-            >
-              <XIcon />
-            </TooltipTrigger>
-            <TooltipPopup side="bottom">
-              <span className="inline-flex items-center gap-1.5">
-                {gt`Close find`}
-                <Kbd>Esc</Kbd>
-              </span>
-            </TooltipPopup>
-          </Tooltip>
-        </InputGroupAddon>
-      </InputGroup>
-    </div>
+    <FindBar
+      label={gt`Find in page`}
+      query={query}
+      countLabel={
+        hasQuery && result ? `${result.matches === 0 ? 0 : result.active}/${result.matches}` : ""
+      }
+      noResults={hasQuery && result !== null && result.matches === 0}
+      navigationDisabled={!result || result.matches === 0}
+      focusRequestId={focusRequestId}
+      onQueryChange={handleQueryChange}
+      onStep={step}
+      onClose={onClose}
+      className="transition-[opacity,translate] duration-200 ease-(--ease-spring-gentle) starting:-translate-y-1.5 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-y-0"
+    />
   );
 }

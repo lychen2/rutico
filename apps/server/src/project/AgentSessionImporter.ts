@@ -392,9 +392,24 @@ const make = Effect.gen(function* () {
               return yield* new AgentSessionThreadModifiedError({ threadId });
             }
             if (existing.value.thread.deletedAt !== null) return { _tag: "unchanged" } as const;
-            if (existing.value.runs.length > 0) return { _tag: "conflict" } as const;
-
             const stored = existing.value.messages;
+            if (existing.value.runs.length > 0) {
+              // Turns run here shift positions against a capped transcript window, so match
+              // by content: only a transcript message the thread lacks counts as a conflict.
+              const unmatched = new Map<string, number>();
+              for (const { role, text } of stored) {
+                const key = `${role}:${text}`;
+                unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
+              }
+              const holdsAll = thread.messages.every(({ role, text }) => {
+                const key = `${role}:${text}`;
+                const left = unmatched.get(key) ?? 0;
+                unmatched.set(key, left - 1);
+                return left > 0;
+              });
+              return holdsAll ? ({ _tag: "unchanged" } as const) : ({ _tag: "conflict" } as const);
+            }
+
             const appendStart = findImportAppendStart(
               stored,
               thread.messages,

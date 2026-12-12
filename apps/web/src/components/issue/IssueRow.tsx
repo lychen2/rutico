@@ -51,8 +51,10 @@ function IssueRowImpl({
       data-selected={selected ? "true" : "false"}
       className={cn(
         "relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px]",
+        // The browser anchors scrolling on the selected row; a write that moves it to the top
+        // would drag the list there with it.
         selected
-          ? "bg-accent ring-1 ring-inset ring-primary/18 [overflow-anchor:none]"
+          ? "bg-accent ring-1 ring-inset ring-primary/18 [overflow-anchor:none] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
           : "hover:bg-accent/60",
       )}
     >

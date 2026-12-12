@@ -14,6 +14,7 @@ import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { AttachmentImage } from "../media/AttachmentImage";
+import { cancelDetachedImage } from "../media/cancelDetachedImage";
 import { FileSurfaceAction, FileSurfaceFailure } from "./fileSurfaceChrome";
 import { previewDownloadFailure, type PreviewFailure } from "./previewFailure";
 import { previewErrorText } from "./previewFailureMessages";
@@ -41,7 +42,7 @@ export default function PreviewImageContent(props: {
   const allowLargeFile = props.isLocalFile === true || loadAnyway || props.src.startsWith("blob:");
   const [expanded, setExpanded] = useState(false);
   const [natural, setNatural] = useState({ width: 0, height: 0, src: props.src });
-  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState<number | null>(null);
   const [backdrop, setBackdrop] = useState<StageBackdrop>("checkerboard");
   const [zoomHudVisible, setZoomHudVisible] = useState(false);
@@ -97,17 +98,19 @@ export default function PreviewImageContent(props: {
     update();
     return observeResize(node, update);
   }, [error]);
-  const fit = natural.width
-    ? Math.min(
-        1,
-        Math.max(1, viewport.width - 32) / natural.width,
-        Math.max(1, viewport.height - 32) / natural.height,
-      )
-    : 1;
+  const fit =
+    natural.width && viewport
+      ? Math.min(
+          1,
+          Math.max(1, viewport.width - 32) / natural.width,
+          Math.max(1, viewport.height - 32) / natural.height,
+        )
+      : 1;
   const scale = zoom ?? fit;
 
   const canPan =
     natural.width > 0 &&
+    viewport !== null &&
     (natural.width * scale + 32 > viewport.width + 1 ||
       natural.height * scale + 32 > viewport.height + 1);
 
@@ -320,9 +323,11 @@ export default function PreviewImageContent(props: {
               }}
             >
               <AttachmentImage
+                ref={cancelDetachedImage}
                 name={props.name}
                 mimeType={props.mimeType}
-                src={props.src}
+                // A discarded render never mounts, so it cannot cancel a download it started.
+                src={viewport ? props.src : undefined}
                 allowLargeFile={allowLargeFile}
                 alt={props.name}
                 draggable={false}

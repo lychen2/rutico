@@ -27,6 +27,7 @@ const { Children, harness } = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  ActivityIndicator: () => null,
   Animated: {
     View: Children,
     loop: () => ({ start: () => {}, stop: () => {} }),

@@ -822,11 +822,12 @@ export const AntigravityDriver: ProviderDriver<
         .makeTempDirectoryScoped({ prefix: "t3-antigravity-setup-" })
         .pipe(
           Effect.mapError(
-            () =>
+            (cause) =>
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
                 detail: "Could not create an Antigravity setup workspace.",
+                cause,
               }),
           ),
         );
@@ -848,11 +849,12 @@ export const AntigravityDriver: ProviderDriver<
         .makeTempDirectoryScoped({ prefix: "t3-antigravity-login-" })
         .pipe(
           Effect.mapError(
-            () =>
+            (cause) =>
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
                 detail: "Could not create an Antigravity setup workspace.",
+                cause,
               }),
           ),
         );
@@ -1080,7 +1082,7 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
-    const probeOfficialUsage = yield* makeAntigravityUsageProbe({
+    const officialUsage = yield* makeAntigravityUsageProbe({
       profile: nativeProfile
         ? { mode: "native", userHome }
         : { mode: "isolated", directory: profileDirectory },
@@ -1109,7 +1111,7 @@ export const AntigravityDriver: ProviderDriver<
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
     );
-    const probeUsage = Effect.all([probeOfficialUsage, probeCcusage], {
+    const probeUsage = Effect.all([officialUsage.probe, probeCcusage], {
       concurrency: "unbounded",
     }).pipe(
       Effect.map(([official, ccusage]) => {
@@ -1171,7 +1173,10 @@ export const AntigravityDriver: ProviderDriver<
       probe,
       probeUsage,
       usageAccess,
-      clearUsage: Effect.sync(() => invalidateAntigravityCcusageCache()),
+      clearUsage: officialUsage.clear.pipe(
+        Effect.andThen(Effect.sync(() => invalidateAntigravityCcusageCache())),
+      ),
+      readAccountEmail: officialUsage.accountEmail,
       ...(rememberedUsageLimits ? { rememberedUsageLimits } : {}),
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),

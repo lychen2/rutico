@@ -488,7 +488,7 @@ function MicrophonePlayback({
               if (audio.current) audio.current.currentTime = next;
               setPosition(next);
             }}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring forced-colors:opacity-100 forced-colors:appearance-auto forced-colors:[&::-webkit-slider-thumb]:appearance-auto"
           />
         </div>
       )}

@@ -140,21 +140,22 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
       // Provider failures (bad key, rate limit, 5xx) arrive on the assistant
       // `message_end`. Keep only the latest, since Pi can retry and still answer.
       let turnError: string | undefined;
-      yield* Effect.gen(function* () {
-        while (true) {
-          const event = yield* Queue.take(connection.events);
-          if (event["type"] === "agent_settled" || (omp && event["type"] === "session_settled"))
-            return;
-          if (omp && event["type"] === "prompt_result" && event["sessionSettled"] === true) return;
-          const message = event["message"];
-          if (event["type"] === "message_end" && piRecordString(message, "role") === "assistant") {
-            turnError =
-              piRecordString(message, "stopReason") === "error"
-                ? piTurnErrorDetail(piRecordString(message, "errorMessage"))
-                : undefined;
-          }
+      while (true) {
+        const event = yield* Queue.take(connection.events);
+        if (event["type"] === "agent_settled" || (omp && event["type"] === "session_settled")) {
+          break;
         }
-      });
+        if (omp && event["type"] === "prompt_result" && event["sessionSettled"] === true) {
+          break;
+        }
+        const message = event["message"];
+        if (event["type"] === "message_end" && piRecordString(message, "role") === "assistant") {
+          turnError =
+            piRecordString(message, "stopReason") === "error"
+              ? piTurnErrorDetail(piRecordString(message, "errorMessage"))
+              : undefined;
+        }
+      }
       if (turnError !== undefined) {
         return yield* new TextGenerationError({ operation, detail: turnError });
       }

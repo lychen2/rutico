@@ -166,7 +166,7 @@ export function WizardSteps({
                 onStepChange &&
                   "cursor-pointer hover:bg-card/60 disabled:cursor-default disabled:hover:bg-transparent",
                 index === currentStep &&
-                  "text-foreground hover:bg-transparent in-[[data-slot=wizard-steps]:not(:has([data-slot=wizard-step-indicator][data-indicator-ready=true]))]:bg-card",
+                  "text-foreground hover:bg-transparent in-[[data-slot=wizard-steps]:not(:has([data-slot=wizard-step-indicator][data-indicator-ready=true]))]:bg-card forced-colors:bg-[Highlight]! forced-colors:text-[HighlightText]! forced-colors:forced-color-adjust-none forced-colors:[&_*]:text-[HighlightText]! forced-colors:[&_*]:bg-transparent!",
               )}
               aria-current={index === currentStep ? "step" : undefined}
               aria-label={
@@ -273,7 +273,7 @@ export function WizardPanel({
       data-slot="dialog-panel"
       className="flex min-h-0 min-w-0 flex-col bg-background/80 ring-1 ring-black/5 dark:bg-white/2 dark:ring-white/5"
     >
-      <ScrollArea className="min-h-0">
+      <ScrollArea className="min-h-0" observeContent>
         <div className={cn("px-6 py-5", className)}>
           <AnimatedHeight
             {...(stepKey !== undefined ? { contentKey: stepKey } : {})}

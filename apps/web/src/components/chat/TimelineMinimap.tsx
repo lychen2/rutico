@@ -715,10 +715,10 @@ export function TimelineMinimap({
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
-                moveKeyboardIndex((activeIndexRef.current ?? 0) + 1);
+                moveKeyboardIndex((activeIndexRef.current ?? resolvedCurrentIndex ?? 0) + 1);
               } else if (event.key === "ArrowUp") {
                 event.preventDefault();
-                moveKeyboardIndex((activeIndexRef.current ?? 0) - 1);
+                moveKeyboardIndex((activeIndexRef.current ?? resolvedCurrentIndex ?? 0) - 1);
               } else if (event.key === "Home") {
                 event.preventDefault();
                 moveKeyboardIndex(0);

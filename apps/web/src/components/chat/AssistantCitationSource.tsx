@@ -20,14 +20,8 @@ const CITATION_HIGHLIGHT_OPACITY = "--assistant-citation-highlight-opacity";
 const CITATION_HIGHLIGHT_PEAK = 0.45;
 const CITATION_LOCK_DURATION_MS = 360;
 const COMMENT_HIGHLIGHT_NAME = "t3-assistant-citation-comment";
-/** On the root while a comment quote is painted; its `::highlight` rule matches only under it. */
+/** The body belongs to this window. A pop-out mirrors the main window's root attributes. */
 const COMMENT_HIGHLIGHT_MARKER = "data-citation-comment-highlights";
-
-function getCssHighlightsRegistry(): HighlightRegistry | undefined {
-  return typeof Highlight !== "undefined" && typeof CSS !== "undefined"
-    ? CSS.highlights
-    : undefined;
-}
 
 export function observeAssistantCitationCommentSource({
   anchor,
@@ -39,7 +33,9 @@ export function observeAssistantCitationCommentSource({
   onUnavailable: () => void;
 }): () => void {
   const { source, range, viewport } = anchor;
-  const registry = getCssHighlightsRegistry();
+  const view = source.ownerDocument.defaultView;
+  const registry = view?.CSS?.highlights;
+  const body = source.ownerDocument.body;
   let highlight: Highlight | null = null;
   let activeRange: Range | null = null;
   let lockAnimation: Animation | null = null;
@@ -51,23 +47,23 @@ export function observeAssistantCitationCommentSource({
     activeRange = null;
     if (highlight.size === 0 && registry?.get(COMMENT_HIGHLIGHT_NAME) === highlight) {
       registry.delete(COMMENT_HIGHLIGHT_NAME);
-      document.documentElement.removeAttribute(COMMENT_HIGHLIGHT_MARKER);
+      body.removeAttribute(COMMENT_HIGHLIGHT_MARKER);
     }
   };
 
   const attachFreshRange = (nextRange: Range) => {
-    if (!registry) {
+    if (!view?.Highlight || !registry) {
       source.dataset.citationCommentFallback = "true";
       return;
     }
     detachRange();
     const existing = registry.get(COMMENT_HIGHLIGHT_NAME);
-    highlight = existing ?? new Highlight();
+    highlight = existing ?? new view.Highlight();
     activeRange = nextRange.cloneRange();
     highlight.add(activeRange);
     if (!existing) {
       registry.set(COMMENT_HIGHLIGHT_NAME, highlight);
-      document.documentElement.setAttribute(COMMENT_HIGHLIGHT_MARKER, "");
+      body.setAttribute(COMMENT_HIGHLIGHT_MARKER, "");
     }
     source.dataset.citationCommentActive = "true";
   };
@@ -123,8 +119,9 @@ export function observeAssistantCitationCommentSource({
   if (!validate(false)) return dispose;
   attachFreshRange(range);
   if (
+    view?.Highlight &&
     registry &&
-    !prefersReducedMotion(source.ownerDocument.defaultView ?? undefined) &&
+    !prefersReducedMotion(view ?? undefined) &&
     typeof source.animate === "function"
   ) {
     const timing = getSpringWaapiTiming("snappy");
@@ -173,6 +170,9 @@ function observeAssistantCitationSource({
   const scrollNode = list.getScrollableNode();
   if (!(scrollNode instanceof HTMLElement)) return;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The window that shows the quote paints it: a thread pop-out has its own highlight registry.
+  const view = root.ownerDocument.defaultView;
+  const registry = view?.CSS?.highlights;
   let highlighted: Highlight | null = null;
   let ownedRange: Range | null = null;
   let selected: { range: Range; snapshot: Range } | null = null;
@@ -190,7 +190,6 @@ function observeAssistantCitationSource({
     selected.range.endContainer === selected.snapshot.endContainer &&
     selected.range.endOffset === selected.snapshot.endOffset;
   const clear = () => {
-    const registry = getCssHighlightsRegistry();
     if (highlighted && registry?.get("t3-assistant-citation") === highlighted) {
       if (ownedRange) highlighted.delete(ownedRange);
       registry.delete("t3-assistant-citation");
@@ -284,14 +283,13 @@ function observeAssistantCitationSource({
       finishHighlight();
       return;
     }
-    const registry = getCssHighlightsRegistry();
-    if (registry) {
+    if (view?.Highlight && registry) {
       // Astra P1-4: always delete stale Range and install a fresh Range on arrival/re-resolve.
       if (highlighted && ownedRange) {
         highlighted.delete(ownedRange);
       }
       const freshRange = range.cloneRange();
-      highlighted = new Highlight(freshRange);
+      highlighted = new view.Highlight(freshRange);
       registry.set("t3-assistant-citation", highlighted);
       ownedRange = freshRange;
       root.dataset.citationHighlighted = "true";

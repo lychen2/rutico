@@ -1,5 +1,7 @@
 import type { DesktopBridge } from "@t3tools/contracts";
 
+import { focusedThreadPopout } from "../threadPopoutStore";
+
 export const DESKTOP_PASTE_AS_TEXT_EVENT = "t3:paste-as-text";
 
 const PASTE_PULSE_DURATION_MS = 280;
@@ -77,10 +79,8 @@ function showPasteCaretPulse(
 }
 
 /**
- * Arm composer paste handling before Electron delivers the native clipboard event. The event
- * bubbles from the focused element, so a composer can listen on its own form or on `target`.
- * On Linux, also provides subtle caret-area confirmation for Ctrl+Shift+V and middle-click
- * Primary Selection paste (respecting `gtk-enable-primary-paste`).
+ * Arm paste-as-text on the focused window (main or thread pop-out) before Electron dispatches the
+ * native paste event; on Linux also shows a brief caret confirmation for Ctrl+Shift+V / middle-click.
  */
 export function installDesktopPasteAsText(
   bridge:
@@ -94,10 +94,15 @@ export function installDesktopPasteAsText(
   if (!bridge) return undefined;
   const disposeMenuAction = bridge.onMenuAction((action) => {
     if (action !== "paste-as-text") return;
-    const active = document.activeElement;
-    (active ?? target).dispatchEvent(new Event(DESKTOP_PASTE_AS_TEXT_EVENT, { bubbles: true }));
-    showPasteCaretPulse(active, "paste-as-text");
-    void bridge.pasteAsText();
+    const popout = focusedThreadPopout();
+    const focused = popout
+      ? (popout.window.document.activeElement ?? popout.window)
+      : (document.activeElement ?? target);
+    focused.dispatchEvent(new Event(DESKTOP_PASTE_AS_TEXT_EVENT, { bubbles: true }));
+    if (!popout) {
+      showPasteCaretPulse(document.activeElement, "paste-as-text");
+    }
+    void bridge.pasteAsText(popout?.name);
   });
 
   const isLinux =
