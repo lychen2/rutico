@@ -1139,4 +1139,68 @@ describe("withLiveTextDeltas", () => {
         ]);
       }),
   );
+
+  it.effect(
+    "fuses turn-item.updated followed by message.updated (Pi/OMP order) into one mirrored text-delta",
+    () =>
+      Effect.gen(function* () {
+        const initialMessage = messagePayload("Start", { streaming: true });
+        const initialReply = replyItemPayload("Start", { streaming: true, ordinal: 1 });
+        const snapshot = buildBoundedThreadStreamSnapshot({
+          snapshotSequence: 10,
+          projection: {
+            ...emptyProjection(),
+            messages: [initialMessage],
+            turnItems: [initialReply],
+            visibleTurnItems: [
+              {
+                position: 0,
+                visibility: "local" as const,
+                sourceThreadId: THREAD_ID,
+                sourceItemId: initialReply.id,
+                item: initialReply,
+              },
+            ],
+          },
+          compactTurnItems: true,
+          dedupeBodies: true,
+          compactIds: true,
+        });
+        const t1 = atMs(50);
+        const batches: Array<ReadonlyArray<OrchestrationV2ThreadStreamItem>> = [
+          [snapshot, { kind: "synchronized" }],
+          [
+            eventItem(11, {
+              type: "turn-item.updated",
+              occurredAt: t1,
+              payload: replyItemPayload("Start + pi", { ordinal: 1, updatedAt: t1 }),
+            }),
+            eventItem(12, {
+              type: "message.updated",
+              occurredAt: t1,
+              payload: messagePayload("Start + pi", { updatedAt: t1 }),
+            }),
+            { kind: "synchronized" },
+          ],
+        ];
+
+        const chunks = yield* Stream.runCollect(
+          chunkedStream(batches).pipe(withLiveTextDeltas, Stream.chunks),
+        );
+        expect(chunks.map((chunk) => chunk.map((item) => item.kind))).toEqual([
+          ["snapshot", "synchronized"],
+          ["text-delta", "synchronized"],
+        ]);
+        const delta = chunks[1]?.[0];
+        expect(delta).toMatchObject({
+          kind: "text-delta",
+          sequence: 12,
+          target: "message",
+          id: MESSAGE_ID,
+          mirrorItemId: REPLY_ITEM_ID,
+          offset: 5,
+          chunk: " + pi",
+        });
+      }),
+  );
 });

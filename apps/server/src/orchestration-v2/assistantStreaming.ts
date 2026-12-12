@@ -174,6 +174,8 @@ function readyBoundary(scan: AssistantTextScan): number {
 // Long enough to ride out normal gaps between chunks; short enough that text written before a
 // long tool call or background wait does not look lost.
 const ASSISTANT_IDLE_FLUSH_MS = 800;
+// Ceiling on how long continuous single-paragraph or fenced streaming can be held without output.
+const ASSISTANT_MAX_HOLD_MS = 1_200;
 
 type StreamedMessage = {
   readonly id: string;
@@ -186,6 +188,8 @@ interface StreamTrack {
   readonly at: number;
   // Latest snapshot whose text has not all been delivered yet.
   readonly held: ProviderAdapter.ProviderAdapterV2Event | null;
+  // First timestamp a still-unflushed snapshot was held, so continuous streaming hits a ceiling.
+  readonly heldSince: number | null;
   readonly dueAt: number;
   readonly scan: AssistantTextScan;
 }
@@ -221,10 +225,11 @@ function withText(
 export function makeAssistantStreamingFilter(
   mode: ResponseStreamingMode,
   idleFlushMs = ASSISTANT_IDLE_FLUSH_MS,
+  maxHoldMs = Math.max(idleFlushMs + 400, ASSISTANT_MAX_HOLD_MS),
 ) {
   const tracks = new Map<string, StreamTrack>();
   // Earliest deadline of any held snapshot, or earlier: a newer snapshot only pushes its own
-  // deadline later, so the cache stays O(1) per event and is recomputed when it comes due.
+  // deadline later (capped by heldSince + maxHoldMs), so the cache stays O(1) per event.
   let nextDueAt: number | null = null;
   const track = (key: string, value: StreamTrack) => {
     tracks.set(key, value);
@@ -254,17 +259,31 @@ export function makeAssistantStreamingFilter(
     if (mode === "turn") return { delivered: null };
     const previous = tracks.get(key);
     const delivered = previous?.text ?? "";
-    const hold = (scan = previous?.scan ?? EMPTY_SCAN) => ({
-      delivered: null,
-      key,
-      track: {
-        text: delivered,
-        at: previous?.at ?? Number.NEGATIVE_INFINITY,
-        held: message.text !== delivered ? event : null,
-        dueAt: now + idleFlushMs,
-        scan,
-      },
-    });
+    const hold = (scan = previous?.scan ?? EMPTY_SCAN) => {
+      const held = message.text !== delivered ? event : null;
+      const heldSince =
+        held === null
+          ? null
+          : previous?.held !== null &&
+              previous?.heldSince !== null &&
+              previous?.heldSince !== undefined
+            ? previous.heldSince
+            : now;
+      const dueAt =
+        heldSince === null ? now + idleFlushMs : Math.min(now + idleFlushMs, heldSince + maxHoldMs);
+      return {
+        delivered: null,
+        key,
+        track: {
+          text: delivered,
+          at: previous?.at ?? Number.NEGATIVE_INFINITY,
+          held,
+          heldSince,
+          dueAt,
+          scan,
+        },
+      };
+    };
     if (previous && now - previous.at < 400) return hold();
     const scan = advanceScan(previous?.scan ?? EMPTY_SCAN, message.text);
     const boundary = readyBoundary(scan);
@@ -272,13 +291,16 @@ export function makeAssistantStreamingFilter(
     // An idle delivery may already show more than the next boundary; never shrink it. A
     // provider rewrite or truncation is not a prefix and replaces it.
     if (extendsPrefix(delivered, ready)) return hold(scan);
+    const held = ready !== message.text ? event : null;
+    const heldSince = held === null ? null : now;
     return {
       delivered: withText(event, ready),
       key,
       track: {
         text: ready,
         at: now,
-        held: ready !== message.text ? event : null,
+        held,
+        heldSince,
         dueAt: now + idleFlushMs,
         scan,
       },
@@ -316,6 +338,7 @@ export function makeAssistantStreamingFilter(
           text: streamedMessage(event)?.text ?? current.text,
           at: now,
           held: null,
+          heldSince: null,
           dueAt: now,
           scan: current.scan,
         });

@@ -709,27 +709,87 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     const applyTextDelta = (
       current: EnvironmentThreadState,
       item: OrchestrationV2ThreadTextDelta,
+      batchDrafts?: ProjectionBatchDraftContext,
     ): readonly [boolean, EnvironmentThreadState] => {
       if (Option.isNone(current.data)) return [false, current];
       const next = applyOrchestrationV2ThreadTextDelta(
         current.data.value,
         item,
-        partialFor(current),
+        partialFor(current, batchDrafts),
       );
       if (next === null) return [false, current];
       return [true, { ...current, data: Option.some(next), error: Option.none() }];
     };
 
+    const isDoneDelta = (delta: OrchestrationV2ThreadTextDelta): boolean =>
+      delta.target !== "plan" && delta.done === true;
+    const deltaMirrorItemId = (delta: OrchestrationV2ThreadTextDelta) =>
+      delta.target === "turn-item" ? undefined : delta.mirrorItemId;
+
+    const coalesceBatchItems = <T extends (typeof fresh)[number]>(
+      items: ReadonlyArray<T>,
+    ): ReadonlyArray<T> => {
+      if (items.length <= 1) return items;
+      let out: Array<T> | null = null;
+      let index = 0;
+      while (index < items.length) {
+        const current = items[index]!;
+        if (current.kind !== "text-delta" || isDoneDelta(current)) {
+          out?.push(current);
+          index += 1;
+          continue;
+        }
+        const currentMirror = deltaMirrorItemId(current);
+        let end = index + 1;
+        let expectedOffset = current.offset + current.chunk.length;
+        let last: OrchestrationV2ThreadTextDelta = current;
+        while (end < items.length) {
+          const candidate = items[end]!;
+          if (
+            candidate.kind !== "text-delta" ||
+            candidate.target !== current.target ||
+            candidate.id !== current.id ||
+            deltaMirrorItemId(candidate) !== currentMirror ||
+            candidate.offset !== expectedOffset
+          ) {
+            break;
+          }
+          expectedOffset += candidate.chunk.length;
+          last = candidate;
+          end += 1;
+          if (isDoneDelta(candidate)) break;
+        }
+        if (end === index + 1) {
+          out?.push(current);
+          index += 1;
+          continue;
+        }
+        out ??= items.slice(0, index);
+        const chunks: Array<string> = [];
+        for (let cursor = index; cursor < end; cursor += 1) {
+          chunks.push((items[cursor] as OrchestrationV2ThreadTextDelta).chunk);
+        }
+        out.push({
+          ...last,
+          offset: current.offset,
+          chunk: chunks.join(""),
+        } as T);
+        index = end;
+      }
+      return out ?? items;
+    };
+
     const result = yield* SubscriptionRef.modify(
       state,
       (initial): readonly [BatchApplyResult, EnvironmentThreadState] => {
-        const batchDrafts = fresh.length > 1 ? createProjectionBatchDraftContext() : undefined;
+        const batch = coalesceBatchItems(fresh);
+        const batchDrafts = batch.length > 1 ? createProjectionBatchDraftContext() : undefined;
         let current = initial;
         let committedSequence = appliedSequence;
         let applied = false;
         let deleted = false;
         let mismatch: OrchestrationV2ThreadTextDelta | null = null;
-        for (const item of fresh) {
+        for (const item of batch) {
           if (item.kind === "unknown-event") {
             committedSequence = item.sequence;
             continue;
@@ -739,7 +799,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
               committedSequence = item.sequence;
               continue;
             }
-            const [ok, next] = applyTextDelta(current, item);
+            const [ok, next] = applyTextDelta(current, item, batchDrafts);
             if (!ok) {
               mismatch = item;
               break;

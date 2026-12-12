@@ -577,6 +577,89 @@ function makeLiveTextDeltaBatchEncoder(): (
           out.push(item);
           continue;
         }
+        const nextItem = items[index + 1];
+        if (
+          matched.next.type === "assistant_message" &&
+          nextItem !== undefined &&
+          nextItem.kind === "event" &&
+          nextItem.event.type === "message.updated" &&
+          nextItem.event.threadId === event.threadId &&
+          nextItem.sequence >= item.sequence &&
+          nextItem.event.payload.id === matched.next.messageId
+        ) {
+          const mirror = matchMessageDelta(messages.get(nextItem.event.payload.id), {
+            ...nextItem,
+            event: nextItem.event,
+          });
+          if (
+            mirror !== null &&
+            mirror.offset === matched.offset &&
+            mirror.chunk === matched.chunk &&
+            mirror.done === matched.done
+          ) {
+            recordTurnItem(matched.next);
+            recordMessage(mirror.next);
+            const occurredAt = mirror.occurredAt;
+            const delta: OrchestrationV2ThreadTextDelta = {
+              kind: "text-delta",
+              sequence: nextItem.sequence,
+              target: "message",
+              id: mirror.next.id,
+              mirrorItemId: matched.next.id,
+              offset: mirror.offset,
+              chunk: mirror.chunk,
+              occurredAt,
+              ...(sameInstant(mirror.updatedAt, occurredAt) ? {} : { updatedAt: mirror.updatedAt }),
+              ...(sameInstant(matched.updatedAt, mirror.updatedAt)
+                ? {}
+                : { mirrorUpdatedAt: matched.updatedAt }),
+              ...(mirror.done ? { done: true as const } : {}),
+            };
+            out.push(delta);
+            index += 1;
+            continue;
+          }
+        }
+        if (
+          matched.next.type === "proposed_plan" &&
+          !matched.done &&
+          nextItem !== undefined &&
+          nextItem.kind === "event" &&
+          nextItem.event.type === "plan.updated" &&
+          nextItem.event.threadId === event.threadId &&
+          nextItem.sequence >= item.sequence &&
+          nextItem.event.payload.id === matched.next.planId
+        ) {
+          const mirror = matchPlanDelta(plans.get(nextItem.event.payload.id), {
+            ...nextItem,
+            event: nextItem.event,
+          });
+          if (
+            mirror !== null &&
+            mirror.offset === matched.offset &&
+            mirror.chunk === matched.chunk
+          ) {
+            recordTurnItem(matched.next);
+            recordPlan(mirror.next);
+            const occurredAt = mirror.occurredAt;
+            const delta: OrchestrationV2ThreadTextDelta = {
+              kind: "text-delta",
+              sequence: nextItem.sequence,
+              target: "plan",
+              id: mirror.next.id,
+              mirrorItemId: matched.next.id,
+              offset: mirror.offset,
+              chunk: mirror.chunk,
+              occurredAt,
+              ...(sameInstant(matched.updatedAt, occurredAt)
+                ? {}
+                : { mirrorUpdatedAt: matched.updatedAt }),
+            };
+            out.push(delta);
+            index += 1;
+            continue;
+          }
+        }
         recordTurnItem(matched.next);
         const delta: OrchestrationV2ThreadTextDelta = {
           kind: "text-delta",

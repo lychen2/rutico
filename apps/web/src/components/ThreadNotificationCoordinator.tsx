@@ -105,6 +105,8 @@ export function startThreadNotifications(
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
   let notificationSequence = 0;
   let lastTraySignature = "";
+  let lastTaskbarRunning: boolean | null = null;
+  let batchingTraySync = false;
   let clearGeneration = 0;
   let disposed = false;
   let scopedProjectKeys: ReadonlySet<string> | null = null;
@@ -141,17 +143,18 @@ export function startThreadNotifications(
   };
 
   const syncDesktopTray = () => {
+    if (batchingTraySync) return;
     const setTrayState = window.desktopBridge?.setTrayState;
     if (typeof setTrayState !== "function") return;
 
+    const MAX_TRAY_THREADS = 5;
     const isHidden = createHiddenThreadPredicate();
     let runningCount = 0;
     let approvalCount = 0;
     let errorCount = 0;
-    const rankedThreads: Array<{
-      readonly priority: number;
-      readonly item: DesktopTrayThreadItem;
-    }> = [];
+    const approvalItems: Array<DesktopTrayThreadItem> = [];
+    const errorItems: Array<DesktopTrayThreadItem> = [];
+    const runningItems: Array<DesktopTrayThreadItem> = [];
 
     for (const [environmentId, entry] of watched) {
       for (const state of entry.previous.values()) {
@@ -160,43 +163,46 @@ export function startThreadNotifications(
         const itemStatus = trayStatusForThread(state);
         if (itemStatus === "approval") {
           approvalCount += 1;
-          rankedThreads.push({
-            priority: 4,
-            item: {
+          if (approvalItems.length < MAX_TRAY_THREADS) {
+            approvalItems.push({
               environmentId,
               threadId: state.thread.id,
               title: state.thread.title.slice(0, 120),
               status: itemStatus,
-            },
-          });
+            });
+          }
         } else if (itemStatus === "error") {
           errorCount += 1;
-          rankedThreads.push({
-            priority: 3,
-            item: {
+          if (errorItems.length < MAX_TRAY_THREADS) {
+            errorItems.push({
               environmentId,
               threadId: state.thread.id,
               title: state.thread.title.slice(0, 120),
               status: itemStatus,
-            },
-          });
+            });
+          }
         } else if (itemStatus === "running") {
           runningCount += 1;
-          rankedThreads.push({
-            priority: 2,
-            item: {
+          if (runningItems.length < MAX_TRAY_THREADS) {
+            runningItems.push({
               environmentId,
               threadId: state.thread.id,
               title: state.thread.title.slice(0, 120),
               status: itemStatus,
-            },
-          });
+            });
+          }
         }
       }
     }
 
-    rankedThreads.sort((left, right) => right.priority - left.priority);
-    const threads = rankedThreads.slice(0, 5).map((entry) => entry.item);
+    const threads: Array<DesktopTrayThreadItem> = [];
+    for (const bucket of [approvalItems, errorItems, runningItems]) {
+      for (const item of bucket) {
+        if (threads.length >= MAX_TRAY_THREADS) break;
+        threads.push(item);
+      }
+      if (threads.length >= MAX_TRAY_THREADS) break;
+    }
     const unreadCount = totalPendingBadgeCount();
     const status: DesktopTrayAgentStatus =
       approvalCount > 0
@@ -209,10 +215,14 @@ export function startThreadNotifications(
               ? "completed"
               : "idle";
 
-    if (runningCount > 0) {
-      setTaskbarProgress({ progress: 2, mode: "indeterminate" });
-    } else {
-      setTaskbarProgress({ progress: -1, mode: "none" });
+    const isRunning = runningCount > 0;
+    if (isRunning !== lastTaskbarRunning) {
+      lastTaskbarRunning = isRunning;
+      if (isRunning) {
+        setTaskbarProgress({ progress: 2, mode: "indeterminate" });
+      } else {
+        setTaskbarProgress({ progress: -1, mode: "none" });
+      }
     }
 
     const payload: DesktopTrayState = {
@@ -636,8 +646,14 @@ export function startThreadNotifications(
       entry.unsubscribe();
       watched.delete(environmentId);
     }
-    for (const environmentId of environmentIds) {
-      if (!watched.has(environmentId)) watched.set(environmentId, watchEnvironment(environmentId));
+    batchingTraySync = true;
+    try {
+      for (const environmentId of environmentIds) {
+        if (!watched.has(environmentId))
+          watched.set(environmentId, watchEnvironment(environmentId));
+      }
+    } finally {
+      batchingTraySync = false;
     }
     syncDesktopTray();
   };

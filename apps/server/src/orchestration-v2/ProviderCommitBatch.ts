@@ -43,13 +43,39 @@ type Snapshot =
   | {
       readonly type: "plan.updated";
       readonly plan: { readonly id: string; readonly threadId: string };
+    }
+  | {
+      readonly type: "provider_turn.updated";
+      readonly threadId: string;
+      readonly providerTurn: {
+        readonly id: string;
+        readonly status: string;
+        readonly completedAt: unknown;
+      };
     };
-const isSnapshot = (event: { readonly type: string }): event is Snapshot =>
-  event.type === "node.updated" ||
-  event.type === "message.updated" ||
-  event.type === "turn_item.updated" ||
-  event.type === "plan.updated";
+const isSnapshot = (event: { readonly type: string }): event is Snapshot => {
+  if (
+    event.type === "node.updated" ||
+    event.type === "message.updated" ||
+    event.type === "turn_item.updated" ||
+    event.type === "plan.updated"
+  ) {
+    return true;
+  }
+  if (event.type === "provider_turn.updated") {
+    const providerTurn = (
+      event as {
+        readonly providerTurn?: { readonly status?: unknown; readonly completedAt?: unknown };
+      }
+    ).providerTurn;
+    return providerTurn?.status === "running" && providerTurn.completedAt === null;
+  }
+  return false;
+};
 const snapshotEntity = (event: Snapshot) => {
+  if (event.type === "provider_turn.updated") {
+    return { key: `${event.type}:${event.providerTurn.id}`, threadId: event.threadId };
+  }
   const entity =
     event.type === "node.updated"
       ? event.node

@@ -278,15 +278,30 @@ const inFlightWeekly = new Map<
   string,
   Deferred.Deferred<AntigravityWeeklyCcusageResult, AntigravityCcusageError>
 >();
+let globalCacheGeneration = 0;
+const dirCacheGenerations = new Map<string, number>();
+
+export function antigravityCcusageCacheDirKey(target: AntigravityCcusageTarget): string {
+  return target.dataDirEnv ?? `native:${target.userHome}`;
+}
 
 export function invalidateAntigravityCcusageCache(dataDirKey?: string): void {
   if (dataDirKey === undefined) {
+    globalCacheGeneration += 1;
     weeklyCache.clear();
+    inFlightWeekly.clear();
     return;
   }
+  dirCacheGenerations.set(dataDirKey, (dirCacheGenerations.get(dataDirKey) ?? 0) + 1);
+  const prefix = `${dataDirKey}\0`;
   for (const key of weeklyCache.keys()) {
-    if (key.startsWith(`${dataDirKey}\0`)) {
+    if (key.startsWith(prefix)) {
       weeklyCache.delete(key);
+    }
+  }
+  for (const key of inFlightWeekly.keys()) {
+    if (key.startsWith(prefix)) {
+      inFlightWeekly.delete(key);
     }
   }
 }
@@ -405,7 +420,7 @@ export const readAntigravityCcusageWeekly = Effect.fn("antigravityCcusage.readWe
     readonly forceRefresh?: boolean;
   }) {
     const weekKey = startOfLocalWeekMondayKey(input.nowMs);
-    const dirKey = input.target.dataDirEnv ?? `native:${input.target.userHome}`;
+    const dirKey = antigravityCcusageCacheDirKey(input.target);
     const cacheKey = `${dirKey}\0${weekKey}`;
     if (!input.forceRefresh) {
       const cached = weeklyCache.get(cacheKey);
@@ -463,6 +478,8 @@ export const readAntigravityCcusageWeekly = Effect.fn("antigravityCcusage.readWe
       return yield* Deferred.await(existing);
     }
 
+    const startGlobalGeneration = globalCacheGeneration;
+    const startDirGeneration = dirCacheGenerations.get(dirKey) ?? 0;
     const deferred = yield* Deferred.make<
       AntigravityWeeklyCcusageResult,
       AntigravityCcusageError
@@ -471,12 +488,19 @@ export const readAntigravityCcusageWeekly = Effect.fn("antigravityCcusage.readWe
     const exit = yield* Effect.exit(fetchEffect).pipe(
       Effect.ensuring(
         Effect.sync(() => {
-          inFlightWeekly.delete(cacheKey);
+          if (inFlightWeekly.get(cacheKey) === deferred) {
+            inFlightWeekly.delete(cacheKey);
+          }
         }),
       ),
     );
     if (Exit.isSuccess(exit)) {
-      weeklyCache.set(cacheKey, { fetchedAtMs: input.nowMs, value: exit.value });
+      if (
+        globalCacheGeneration === startGlobalGeneration &&
+        (dirCacheGenerations.get(dirKey) ?? 0) === startDirGeneration
+      ) {
+        weeklyCache.set(cacheKey, { fetchedAtMs: input.nowMs, value: exit.value });
+      }
       yield* Deferred.succeed(deferred, exit.value);
       return exit.value;
     }

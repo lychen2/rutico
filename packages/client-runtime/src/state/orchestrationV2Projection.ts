@@ -573,7 +573,7 @@ export function applyOrchestrationV2ProjectionEvent(
   }
 }
 
-function applyTurnItemTextDelta(
+function resolveTurnItemTextDelta(
   projection: OrchestrationV2ThreadProjection,
   input: {
     readonly id: TurnItemId;
@@ -581,12 +581,10 @@ function applyTurnItemTextDelta(
     readonly expectedRecordId?: MessageId | PlanId;
     readonly offset: number;
     readonly chunk: string;
-    readonly occurredAt: DateTime.Utc;
     readonly updatedAt: DateTime.Utc;
     readonly done?: true;
   },
-  options?: ApplyOrchestrationV2ProjectionEventOptions,
-): OrchestrationV2ThreadProjection | null {
+): { readonly itemIndex: number; readonly nextItem: OrchestrationV2TurnItem } | null {
   let itemIndex = projection.turnItems.length - 1;
   while (itemIndex >= 0 && projection.turnItems[itemIndex]!.id !== input.id) {
     itemIndex -= 1;
@@ -644,16 +642,36 @@ function applyTurnItemTextDelta(
           text: nextText,
           updatedAt: input.updatedAt,
         };
+  return { itemIndex, nextItem };
+}
 
+function commitTurnItemTextDelta(
+  projection: OrchestrationV2ThreadProjection,
+  resolved: { readonly itemIndex: number; readonly nextItem: OrchestrationV2TurnItem },
+  occurredAt: DateTime.Utc,
+  options?: ApplyOrchestrationV2ProjectionEventOptions,
+): OrchestrationV2ThreadProjection {
   const partialTimeline = options?.partialTimeline === true;
   const latestLocalTurnOrdinal = options?.latestLocalTurnOrdinal;
-  const turnItems = replaceProjectionArrayItem(projection.turnItems, itemIndex, nextItem);
-  const next = { ...projection, updatedAt: input.occurredAt, turnItems };
+  const batchDrafts = options?.batchDrafts;
+  const turnItems = replaceProjectionArrayItem(
+    projection.turnItems,
+    resolved.itemIndex,
+    resolved.nextItem,
+    batchDrafts,
+  );
+  const next = { ...projection, updatedAt: occurredAt, turnItems };
   return {
     ...next,
-    visibleTurnItems: shouldShowLocalTurnItem(next, nextItem)
-      ? upsertVisibleTurnItem(next, nextItem, partialTimeline, latestLocalTurnOrdinal)
-      : removeVisibleItem(next.visibleTurnItems, nextItem.id),
+    visibleTurnItems: shouldShowLocalTurnItem(next, resolved.nextItem)
+      ? upsertVisibleTurnItem(
+          next,
+          resolved.nextItem,
+          partialTimeline,
+          latestLocalTurnOrdinal,
+          batchDrafts,
+        )
+      : removeVisibleItem(next.visibleTurnItems, resolved.nextItem.id),
   };
 }
 
@@ -664,6 +682,7 @@ export function applyOrchestrationV2ThreadTextDelta(
   options?: ApplyOrchestrationV2ProjectionEventOptions,
 ): OrchestrationV2ThreadProjection | null {
   if (projection === null) return null;
+  const batchDrafts = options?.batchDrafts;
   switch (delta.target) {
     case "message": {
       let messageIndex = projection.messages.length - 1;
@@ -674,48 +693,52 @@ export function applyOrchestrationV2ThreadTextDelta(
       const existing = projection.messages[messageIndex]!;
       if (!existing.streaming || existing.text.length !== delta.offset) return null;
       const messageUpdatedAt = delta.updatedAt ?? delta.occurredAt;
+      // Validate mirrored turn item before mutating any batch draft arrays.
+      const resolvedMirror =
+        delta.mirrorItemId === undefined
+          ? undefined
+          : resolveTurnItemTextDelta(projection, {
+              id: delta.mirrorItemId,
+              expectedType: "assistant_message",
+              expectedRecordId: delta.id,
+              offset: delta.offset,
+              chunk: delta.chunk,
+              updatedAt: delta.mirrorUpdatedAt ?? messageUpdatedAt,
+              ...(delta.done === true ? { done: true as const } : {}),
+            });
+      if (delta.mirrorItemId !== undefined && resolvedMirror === null) return null;
       const nextMessage = {
         ...existing,
         text: `${existing.text}${delta.chunk}`,
         updatedAt: messageUpdatedAt,
         streaming: delta.done === true ? false : existing.streaming,
       };
-      const messages = replaceProjectionArrayItem(projection.messages, messageIndex, nextMessage);
+      const messages = replaceProjectionArrayItem(
+        projection.messages,
+        messageIndex,
+        nextMessage,
+        batchDrafts,
+      );
       const nextProjection: OrchestrationV2ThreadProjection = {
         ...projection,
         updatedAt: delta.occurredAt,
         messages,
       };
-      if (delta.mirrorItemId === undefined) return nextProjection;
-      return applyTurnItemTextDelta(
-        nextProjection,
-        {
-          id: delta.mirrorItemId,
-          expectedType: "assistant_message",
-          expectedRecordId: delta.id,
-          offset: delta.offset,
-          chunk: delta.chunk,
-          occurredAt: delta.occurredAt,
-          updatedAt: delta.mirrorUpdatedAt ?? messageUpdatedAt,
-          ...(delta.done === true ? { done: true as const } : {}),
-        },
-        options,
-      );
+      if (resolvedMirror === undefined || resolvedMirror === null) return nextProjection;
+      return commitTurnItemTextDelta(nextProjection, resolvedMirror, delta.occurredAt, options);
     }
-    case "turn-item":
-      return applyTurnItemTextDelta(
-        projection,
-        {
-          id: delta.id,
-          expectedType: "any",
-          offset: delta.offset,
-          chunk: delta.chunk,
-          occurredAt: delta.occurredAt,
-          updatedAt: delta.updatedAt ?? delta.occurredAt,
-          ...(delta.done === true ? { done: true as const } : {}),
-        },
-        options,
-      );
+    case "turn-item": {
+      const resolved = resolveTurnItemTextDelta(projection, {
+        id: delta.id,
+        expectedType: "any",
+        offset: delta.offset,
+        chunk: delta.chunk,
+        updatedAt: delta.updatedAt ?? delta.occurredAt,
+        ...(delta.done === true ? { done: true as const } : {}),
+      });
+      if (resolved === null) return null;
+      return commitTurnItemTextDelta(projection, resolved, delta.occurredAt, options);
+    }
     case "plan": {
       let planIndex = projection.plans.length - 1;
       while (planIndex >= 0 && projection.plans[planIndex]!.id !== delta.id) {
@@ -730,30 +753,31 @@ export function applyOrchestrationV2ThreadTextDelta(
       ) {
         return null;
       }
+      // Validate mirrored turn item before mutating any batch draft arrays.
+      const resolvedMirror =
+        delta.mirrorItemId === undefined
+          ? undefined
+          : resolveTurnItemTextDelta(projection, {
+              id: delta.mirrorItemId,
+              expectedType: "proposed_plan",
+              expectedRecordId: delta.id,
+              offset: delta.offset,
+              chunk: delta.chunk,
+              updatedAt: delta.mirrorUpdatedAt ?? delta.occurredAt,
+            });
+      if (delta.mirrorItemId !== undefined && resolvedMirror === null) return null;
       const nextPlan = {
         ...existing,
         markdown: `${existing.markdown}${delta.chunk}`,
       };
-      const plans = replaceProjectionArrayItem(projection.plans, planIndex, nextPlan);
+      const plans = replaceProjectionArrayItem(projection.plans, planIndex, nextPlan, batchDrafts);
       const nextProjection: OrchestrationV2ThreadProjection = {
         ...projection,
         updatedAt: delta.occurredAt,
         plans,
       };
-      if (delta.mirrorItemId === undefined) return nextProjection;
-      return applyTurnItemTextDelta(
-        nextProjection,
-        {
-          id: delta.mirrorItemId,
-          expectedType: "proposed_plan",
-          expectedRecordId: delta.id,
-          offset: delta.offset,
-          chunk: delta.chunk,
-          occurredAt: delta.occurredAt,
-          updatedAt: delta.mirrorUpdatedAt ?? delta.occurredAt,
-        },
-        options,
-      );
+      if (resolvedMirror === undefined || resolvedMirror === null) return nextProjection;
+      return commitTurnItemTextDelta(nextProjection, resolvedMirror, delta.occurredAt, options);
     }
   }
 }

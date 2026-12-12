@@ -180,6 +180,18 @@ const paragraphCases: ReadonlyArray<{
     ],
   },
   {
+    name: "continuous single-paragraph streaming hits max-hold ceiling",
+    steps: [
+      { at: 0, text: "Hello", shows: null },
+      { at: 500, text: "Hello world", shows: null },
+      { at: 1_000, text: "Hello world streaming", shows: null },
+      { idle: 1_199, shows: [] },
+      { dueAt: 1_200 },
+      { idle: 1_200, shows: ["Hello world streaming"] },
+      { dueAt: null },
+    ],
+  },
+  {
     name: "turn mode",
     mode: "turn",
     steps: [{ at: 0, text: "A\n\nB", shows: null }, { dueAt: null }],

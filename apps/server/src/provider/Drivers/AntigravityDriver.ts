@@ -61,8 +61,10 @@ import {
   ANTIGRAVITY_NEON_WEEKLY_WINDOW_ID,
 } from "@t3tools/shared/antigravityNeonQuota";
 import {
+  antigravityCcusageCacheDirKey,
   invalidateAntigravityCcusageCache,
   makeAntigravityCcusageProbe,
+  resolveAntigravityCcusageTarget,
   resolveAntigravityNeonThresholds,
 } from "../antigravityCcusage.ts";
 import { isLauncherExecutable } from "../localBinaryProbe.ts";
@@ -1097,11 +1099,20 @@ export const AntigravityDriver: ProviderDriver<
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
     );
+    const ccusageProfile = nativeProfile
+      ? ({ mode: "native", userHome } as const)
+      : ({ mode: "isolated", directory: profileDirectory } as const);
+    const ccusageTarget = yield* resolveAntigravityCcusageTarget({
+      profile: ccusageProfile,
+      environment: processEnvironment,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const ccusageDirKey = antigravityCcusageCacheDirKey(ccusageTarget);
     const probeCcusage = yield* makeAntigravityCcusageProbe({
       instanceId,
-      profile: nativeProfile
-        ? { mode: "native", userHome }
-        : { mode: "isolated", directory: profileDirectory },
+      profile: ccusageProfile,
       authMethod: auth.authMethod,
       settings,
       environment: processEnvironment,
@@ -1174,7 +1185,7 @@ export const AntigravityDriver: ProviderDriver<
       probeUsage,
       usageAccess,
       clearUsage: officialUsage.clear.pipe(
-        Effect.andThen(Effect.sync(() => invalidateAntigravityCcusageCache())),
+        Effect.andThen(Effect.sync(() => invalidateAntigravityCcusageCache(ccusageDirKey))),
       ),
       readAccountEmail: officialUsage.accountEmail,
       ...(rememberedUsageLimits ? { rememberedUsageLimits } : {}),
@@ -1244,7 +1255,7 @@ export const AntigravityDriver: ProviderDriver<
           : Effect.void;
       },
       onPromptFinished: () => {
-        invalidateAntigravityCcusageCache();
+        invalidateAntigravityCcusageCache(ccusageDirKey);
         return provider.snapshot.refreshUsage
           ? Effect.forkDetach(provider.snapshot.refreshUsage().pipe(Effect.ignore)).pipe(
               Effect.asVoid,
