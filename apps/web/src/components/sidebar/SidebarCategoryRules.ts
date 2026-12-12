@@ -47,6 +47,29 @@ export const SIDEBAR_PRESET_CATEGORY_IDS = Object.values(SIDEBAR_PRESET_RULES).f
   rules.map(([id]) => id),
 );
 
+const ASCII_WORD = /^[a-z0-9]+$/;
+
+const COMPILED_PRESET_RULES = {
+  general: SIDEBAR_PRESET_RULES.general.map(([id, keywords]) => ({
+    id,
+    ascii: keywords.filter((word) => ASCII_WORD.test(word)),
+    substrings: keywords.filter((word) => !ASCII_WORD.test(word)),
+  })),
+  developer: SIDEBAR_PRESET_RULES.developer.map(([id, keywords]) => ({
+    id,
+    ascii: keywords.filter((word) => ASCII_WORD.test(word)),
+    substrings: keywords.filter((word) => !ASCII_WORD.test(word)),
+  })),
+  creator: SIDEBAR_PRESET_RULES.creator.map(([id, keywords]) => ({
+    id,
+    ascii: keywords.filter((word) => ASCII_WORD.test(word)),
+    substrings: keywords.filter((word) => !ASCII_WORD.test(word)),
+  })),
+};
+
+const MAX_CATEGORY_CACHE_ENTRIES = 4_096;
+const resolvedCategoryCache = new Map<string, string>();
+
 export function isClassifiableSidebarTitle(title: string) {
   const trimmed = title.trim();
   return trimmed.length > 0 && !/^(<image|\[external unsupported|Call your built-in)/.test(trimmed);
@@ -58,23 +81,40 @@ export function resolveSidebarCategory(input: {
   readonly preset: SidebarCategoryPreset;
   readonly automatic: boolean;
 }) {
-  if (!input.automatic || input.preset === "project" || !isClassifiableSidebarTitle(input.title)) {
+  if (!input.automatic || input.preset === "project") {
     return UNCATEGORIZED;
   }
-  if (input.preset === "legacy")
-    return classifyThread({ title: input.title, projectName: input.projectName });
-  const title = input.title.normalize("NFKC").toLowerCase();
-  const tokens = new Set(title.split(/[^a-z0-9]+/));
-  for (const [id, keywords] of SIDEBAR_PRESET_RULES[input.preset]) {
-    if (
-      keywords.some((keyword) =>
-        /^[a-z0-9]+$/.test(keyword) ? tokens.has(keyword) : title.includes(keyword),
-      )
-    ) {
-      return id;
+  const cacheKey =
+    input.preset === "legacy"
+      ? `legacy\0${input.title}\0${input.projectName ?? ""}`
+      : `${input.preset}\0${input.title}`;
+  const cached = resolvedCategoryCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  let resolved: string = UNCATEGORIZED;
+  if (isClassifiableSidebarTitle(input.title)) {
+    if (input.preset === "legacy") {
+      resolved = classifyThread({ title: input.title, projectName: input.projectName });
+    } else {
+      const title = input.title.normalize("NFKC").toLowerCase();
+      const tokens = new Set(title.split(/[^a-z0-9]+/));
+      for (const rule of COMPILED_PRESET_RULES[input.preset]) {
+        if (
+          rule.ascii.some((keyword) => tokens.has(keyword)) ||
+          rule.substrings.some((keyword) => title.includes(keyword))
+        ) {
+          resolved = rule.id;
+          break;
+        }
+      }
     }
   }
-  return UNCATEGORIZED;
+
+  if (resolvedCategoryCache.size >= MAX_CATEGORY_CACHE_ENTRIES) {
+    resolvedCategoryCache.clear();
+  }
+  resolvedCategoryCache.set(cacheKey, resolved);
+  return resolved;
 }
 
 export const BUILT_IN_CATEGORY_IDS = [

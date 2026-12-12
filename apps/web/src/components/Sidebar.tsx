@@ -612,14 +612,16 @@ function useSidebarThreads(input: {
       sectionByThreadKey.set(key, section);
       const projectKey = `${thread.environmentId}:${thread.projectId}`;
       const id =
-        assignments[key] ??
-        resolveSidebarCategory({
-          title: thread.title,
-          projectName:
-            projectDisplayNameByKey.get(projectKey) ?? projectByKey.get(projectKey)?.title,
-          preset: categoryPreset,
-          automatic: automaticCategories,
-        });
+        folders.length === 0
+          ? UNCATEGORIZED
+          : (assignments[key] ??
+            resolveSidebarCategory({
+              title: thread.title,
+              projectName:
+                projectDisplayNameByKey.get(projectKey) ?? projectByKey.get(projectKey)?.title,
+              preset: categoryPreset,
+              automatic: automaticCategories,
+            }));
       const folder = categoryThreads.get(id);
       if (folder === undefined) {
         uncategorized[section].push(thread);
