@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - One-shot brand icon generator uses synchronous Node filesystem APIs.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- One-shot brand icon generator uses synchronous Node filesystem APIs.
 
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -38,21 +38,21 @@ const PALETTES: Record<
   }
 > = {
   prod: {
-    bgStart: "#28223C",
-    bgMid: "#171326",
-    bgEnd: "#0D0A16",
-    glowPrimary: "#9E85F5",
-    glowSecondary: "#EC96B8",
-    peaksStart: "#FAF7FF",
-    peaksMid: "#C6B6FB",
-    peaksEnd: "#EAA3C7",
-    cloudStart: "#9B84F2",
-    cloudMid: "#F1E7FF",
-    cloudEnd: "#FAD49B",
-    waveStart: "#9A82EE",
-    waveMid: "#DF9FD0",
-    waveEnd: "#F8D29D",
-    borderStroke: "rgba(210, 196, 255, 0.34)",
+    bgStart: "#FDFBFF",
+    bgMid: "#F5F0FF",
+    bgEnd: "#EAE2FF",
+    glowPrimary: "#B7A3F5",
+    glowSecondary: "#EE93B2",
+    peaksStart: "#6F57C9",
+    peaksMid: "#8A70DF",
+    peaksEnd: "#D873A0",
+    cloudStart: "#7D64D6",
+    cloudMid: "#9B80EC",
+    cloudEnd: "#E09768",
+    waveStart: "#7259CC",
+    waveMid: "#B668AC",
+    waveEnd: "#D99463",
+    borderStroke: "rgba(125, 114, 242, 0.36)",
   },
   dev: {
     bgStart: "#FDFBFF",
@@ -72,21 +72,21 @@ const PALETTES: Record<
     borderStroke: "rgba(125, 114, 242, 0.58)",
   },
   nightly: {
-    bgStart: "#36214D",
-    bgMid: "#221336",
-    bgEnd: "#130B20",
-    glowPrimary: "#C77DFF",
-    glowSecondary: "#FF75A0",
-    peaksStart: "#FFF2FF",
-    peaksMid: "#D89EFF",
-    peaksEnd: "#FF9EC4",
-    cloudStart: "#B97AFF",
-    cloudMid: "#F8E8FF",
-    cloudEnd: "#FFE099",
-    waveStart: "#B46EFF",
-    waveMid: "#F58CC4",
-    waveEnd: "#FFD58A",
-    borderStroke: "rgba(216, 158, 255, 0.65)",
+    bgStart: "#FFFBFD",
+    bgMid: "#F9EFFB",
+    bgEnd: "#F0E3FA",
+    glowPrimary: "#D3A4FA",
+    glowSecondary: "#F59DC0",
+    peaksStart: "#7E4ED4",
+    peaksMid: "#A85CE2",
+    peaksEnd: "#E2679E",
+    cloudStart: "#8F5BDD",
+    cloudMid: "#B872EE",
+    cloudEnd: "#E89368",
+    waveStart: "#824FD6",
+    waveMid: "#C95FA8",
+    waveEnd: "#E28E62",
+    borderStroke: "rgba(196, 110, 232, 0.56)",
   },
 };
 

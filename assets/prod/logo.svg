@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="20 20 88 88" fill="none">
   <defs>
     <linearGradient id="muteki-prod-fb-peaks" x1="28" y1="22" x2="100" y2="64" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FAF7FF"/>
-      <stop offset="0.5" stop-color="#C6B6FB"/>
-      <stop offset="1" stop-color="#EAA3C7"/>
+      <stop stop-color="#6F57C9"/>
+      <stop offset="0.5" stop-color="#8A70DF"/>
+      <stop offset="1" stop-color="#D873A0"/>
     </linearGradient>
     <linearGradient id="muteki-prod-fb-cloud" x1="24" y1="74" x2="104" y2="74" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#9B84F2" stop-opacity="0.86"/>
-      <stop offset="0.5" stop-color="#F1E7FF" stop-opacity="0.98"/>
-      <stop offset="1" stop-color="#FAD49B" stop-opacity="0.92"/>
+      <stop stop-color="#7D64D6" stop-opacity="0.86"/>
+      <stop offset="0.5" stop-color="#9B80EC" stop-opacity="0.98"/>
+      <stop offset="1" stop-color="#E09768" stop-opacity="0.92"/>
     </linearGradient>
     <linearGradient id="muteki-prod-fb-wave" x1="34" y1="86" x2="94" y2="104" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#9A82EE" stop-opacity="0.88"/>
-      <stop offset="0.55" stop-color="#DF9FD0" stop-opacity="0.92"/>
-      <stop offset="1" stop-color="#F8D29D" stop-opacity="0.86"/>
+      <stop stop-color="#7259CC" stop-opacity="0.88"/>
+      <stop offset="0.55" stop-color="#B668AC" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#D99463" stop-opacity="0.86"/>
     </linearGradient>
   </defs>
     <path d="M31 61.5V28.8C31 25.8 33.5 23.3 36.5 23.3H38.5C40.5 23.3 42.3 24.3 43.4 25.9L64 48.2L84.6 25.9C85.7 24.3 87.5 23.3 89.5 23.3H91.5C94.5 23.3 97 25.8 97 28.8V61.5C97 63.2 95.7 64.5 94 64.5H86.5C84.8 64.5 83.5 63.2 83.5 61.5V42.8L68 59.3C65.8 61.6 62.2 61.6 60 59.3L44.5 42.8V61.5C44.5 63.2 43.2 64.5 41.5 64.5H34C32.3 64.5 31 63.2 31 61.5Z" fill="url(#muteki-prod-fb-peaks)"/>
