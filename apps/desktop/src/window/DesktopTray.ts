@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Pure PNG tray icon synthesis uses node:zlib deflateSync without external image dependencies.
 import * as NodeZlib from "node:zlib";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -356,12 +355,16 @@ function loadBaseIconRgba(iconPath: string | null, size: number): Uint8Array | n
 function buildCachedStatusImages(
   iconPath: string | null,
 ): Record<DesktopTrayAgentStatus, Electron.NativeImage> {
-  const base1x = loadBaseIconRgba(iconPath, 22);
-  const base2x = loadBaseIconRgba(iconPath, 44);
-  const cache = {} as Record<DesktopTrayAgentStatus, Electron.NativeImage>;
-  for (const status of TRAY_STATUSES) {
-    const img1x = composeTrayIconPng(base1x, status, 22);
-    const img2x = composeTrayIconPng(base2x, status, 44);
+  let base1x: Uint8Array | null | undefined;
+  let base2x: Uint8Array | null | undefined;
+  const resolved = new Map<DesktopTrayAgentStatus, Electron.NativeImage>();
+  const getStatusImage = (status: DesktopTrayAgentStatus): Electron.NativeImage => {
+    const existing = resolved.get(status);
+    if (existing !== undefined) return existing;
+    const rgba1x = base1x === undefined ? (base1x = loadBaseIconRgba(iconPath, 22)) : base1x;
+    const rgba2x = base2x === undefined ? (base2x = loadBaseIconRgba(iconPath, 44)) : base2x;
+    const img1x = composeTrayIconPng(rgba1x, status, 22);
+    const img2x = composeTrayIconPng(rgba2x, status, 44);
     const nativeImg = Electron.nativeImage.createFromBuffer(img1x, {
       width: 22,
       height: 22,
@@ -375,7 +378,15 @@ function buildCachedStatusImages(
         buffer: img2x,
       });
     }
-    cache[status] = nativeImg;
+    resolved.set(status, nativeImg);
+    return nativeImg;
+  };
+  const cache = {} as Record<DesktopTrayAgentStatus, Electron.NativeImage>;
+  for (const status of TRAY_STATUSES) {
+    Object.defineProperty(cache, status, {
+      enumerable: true,
+      get: () => getStatusImage(status),
+    });
   }
   return cache;
 }
