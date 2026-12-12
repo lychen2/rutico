@@ -658,6 +658,7 @@ type MessagesTimelineRowContent =
       runId: RunId;
       label: string;
       expanded: boolean;
+      stats?: TurnFoldSummaryStats;
     }
   | {
       kind: "attempt-fold";
@@ -1963,6 +1964,43 @@ export function deriveActiveTurnExecutionSummary(
   };
 }
 
+function computeTurnFoldStats(
+  fold: TurnFold,
+  entryById: ReadonlyMap<string, TimelineEntry>,
+  diffSummaryByRunId: ReadonlyMap<RunId, TurnDiffSummary>,
+  latestRun: TimelineLatestRun | null | undefined,
+): TurnFoldSummaryStats {
+  let toolCallCount = 0;
+  const fallbackChangedFiles = new Set<string>();
+  for (const entryId of fold.entryIds) {
+    const entry = entryById.get(entryId);
+    if (entry?.kind !== "work") continue;
+    if (workLogEntryIsToolLike(entry.entry)) {
+      toolCallCount += 1;
+    }
+    if (entry.entry.changedFiles) {
+      for (const filePath of entry.entry.changedFiles) {
+        fallbackChangedFiles.add(filePath);
+      }
+    }
+  }
+  const diffSummary = diffSummaryByRunId.get(fold.runId);
+  const diffTotals = diffSummary ? turnChanges(diffSummary).totals : null;
+  const changedFileCount =
+    diffTotals && diffTotals.count > 0 ? diffTotals.count : fallbackChangedFiles.size;
+  const additions = diffTotals?.additions ?? 0;
+  const deletions = diffTotals?.deletions ?? 0;
+  const interrupted = latestRun?.runId === fold.runId && latestRun.status === "interrupted";
+
+  return {
+    toolCallCount,
+    changedFileCount,
+    additions,
+    deletions,
+    interrupted,
+  };
+}
+
 export function deriveTurnFoldStatsByRunId(
   input: Pick<
     MessagesTimelineRowsInput,
@@ -1988,36 +2026,10 @@ export function deriveTurnFoldStatsByRunId(
 
   const result = new Map<RunId, TurnFoldSummaryStats>();
   for (const fold of foldsByAnchorEntryId.values()) {
-    let toolCallCount = 0;
-    const fallbackChangedFiles = new Set<string>();
-    for (const entryId of fold.entryIds) {
-      const entry = entryById.get(entryId);
-      if (entry?.kind !== "work") continue;
-      if (workLogEntryIsToolLike(entry.entry)) {
-        toolCallCount += 1;
-      }
-      if (entry.entry.changedFiles) {
-        for (const filePath of entry.entry.changedFiles) {
-          fallbackChangedFiles.add(filePath);
-        }
-      }
-    }
-    const diffSummary = diffSummaryByRunId.get(fold.runId);
-    const diffTotals = diffSummary ? turnChanges(diffSummary).totals : null;
-    const changedFileCount =
-      diffTotals && diffTotals.count > 0 ? diffTotals.count : fallbackChangedFiles.size;
-    const additions = diffTotals?.additions ?? 0;
-    const deletions = diffTotals?.deletions ?? 0;
-    const interrupted =
-      input.latestRun?.runId === fold.runId && input.latestRun.status === "interrupted";
-
-    result.set(fold.runId, {
-      toolCallCount,
-      changedFileCount,
-      additions,
-      deletions,
-      interrupted,
-    });
+    result.set(
+      fold.runId,
+      computeTurnFoldStats(fold, entryById, diffSummaryByRunId, input.latestRun),
+    );
   }
 
   return result;
@@ -2128,6 +2140,12 @@ export function deriveMessagesTimelineRows(
           runlessWorkActive,
         });
   const timelineEntryById = new Map(timelineEntries.map((entry) => [entry.id, entry]));
+  const foldDiffSummaryByRunId = new Map<RunId, TurnDiffSummary>();
+  if (foldsByAnchorEntryId.size > 0) {
+    for (const summary of input.turnDiffSummaries) {
+      foldDiffSummaryByRunId.set(summary.runId, summary);
+    }
+  }
   const collapsedEntryIds = new Set<string>();
   const collapsedFoldMemberIds = new Set<string>();
   for (const fold of foldsByAnchorEntryId.values()) {
@@ -2408,6 +2426,12 @@ export function deriveMessagesTimelineRows(
         runId: turnFold.runId,
         label: turnFold.label,
         expanded,
+        stats: computeTurnFoldStats(
+          turnFold,
+          timelineEntryById,
+          foldDiffSummaryByRunId,
+          input.latestRun,
+        ),
       });
     }
 
@@ -3300,7 +3324,19 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       );
     }
 
-    case "attempt-fold":
+    case "attempt-fold": {
+      const bf = b as typeof a;
+      const anchors = a.deferredWorkItemIds ?? [];
+      const nextAnchors = bf.deferredWorkItemIds ?? [];
+      return (
+        a.createdAt === bf.createdAt &&
+        a.label === bf.label &&
+        a.expanded === bf.expanded &&
+        anchors.length === nextAnchors.length &&
+        anchors.every((id, index) => id === nextAnchors[index])
+      );
+    }
+
     case "turn-fold": {
       const bf = b as typeof a;
       const anchors = a.deferredWorkItemIds ?? [];
@@ -3309,6 +3345,11 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.createdAt === bf.createdAt &&
         a.label === bf.label &&
         a.expanded === bf.expanded &&
+        a.stats?.toolCallCount === bf.stats?.toolCallCount &&
+        a.stats?.changedFileCount === bf.stats?.changedFileCount &&
+        a.stats?.additions === bf.stats?.additions &&
+        a.stats?.deletions === bf.stats?.deletions &&
+        a.stats?.interrupted === bf.stats?.interrupted &&
         anchors.length === nextAnchors.length &&
         anchors.every((id, index) => id === nextAnchors[index])
       );

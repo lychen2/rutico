@@ -29,6 +29,7 @@ export function ScreenContent({
   children,
   surface = "sheet",
   backdrop,
+  backdropActive,
   insetHorizontal,
   fitToContents = false,
   onLayout,
@@ -36,6 +37,7 @@ export function ScreenContent({
   readonly children: ReactNode;
   readonly surface?: keyof typeof SURFACE_CLASS_NAMES;
   readonly backdrop?: "hero" | "canvas" | "drawer";
+  readonly backdropActive?: boolean;
   /** Keeps the card off the window edge. Defaults to on wherever the workspace is split. */
   readonly insetHorizontal?: boolean;
   readonly fitToContents?: boolean;
@@ -63,7 +65,7 @@ export function ScreenContent({
           )}
           onLayout={onLayout}
         >
-          <RuticoMobileBackdrop variant={backdrop} />
+          <RuticoMobileBackdrop variant={backdrop} active={backdropActive} />
           <View
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, { backgroundColor: backdropTintColor }]}
@@ -115,7 +117,7 @@ export function ScreenContent({
       >
         {hasBackdrop ? (
           <>
-            <RuticoMobileBackdrop variant={backdrop} />
+            <RuticoMobileBackdrop variant={backdrop} active={backdropActive} />
             <View
               pointerEvents="none"
               style={[StyleSheet.absoluteFill, { backgroundColor: backdropTintColor }]}

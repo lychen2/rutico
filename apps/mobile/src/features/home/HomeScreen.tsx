@@ -1107,6 +1107,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <ScreenContent
           surface={sidebarSurface ? "drawer" : "screen"}
           backdrop={Platform.OS === "android" ? "hero" : undefined}
+          backdropActive={props.visible}
         >
           <View
             className={cn(
@@ -1247,7 +1248,7 @@ export function HomeScreen(props: HomeScreenProps) {
   if (Platform.OS === "android" && threadListV2Items.length === 0) {
     return (
       <View className={containerClassName}>
-        <ScreenContent surface="screen" backdrop="hero">
+        <ScreenContent surface="screen" backdrop="hero" backdropActive={props.visible}>
           <View
             className="flex-1 items-center justify-center px-4"
             style={{ paddingBottom: insets.bottom }}
@@ -1330,7 +1331,11 @@ export function HomeScreen(props: HomeScreenProps) {
 
   return (
     <View className={containerClassName}>
-      <ScreenContent surface="screen" backdrop={Platform.OS === "android" ? "canvas" : undefined}>
+      <ScreenContent
+        surface="screen"
+        backdrop={Platform.OS === "android" ? "canvas" : undefined}
+        backdropActive={props.visible}
+      >
         <View
           ref={bindContainer}
           className={cn("flex-1", Platform.OS !== "android" && contentBackground)}

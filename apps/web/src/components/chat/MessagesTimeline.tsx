@@ -126,7 +126,6 @@ import {
   timelineRowHistoryEndOrdinal,
   liveAnswerPreview,
   deriveActiveTurnExecutionSummary,
-  deriveTurnFoldStatsByRunId,
   type MessagesTimelineRow,
   type TimelineLatestRun,
   type TimelineTaskProgressSummary,
@@ -1548,16 +1547,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     runlessWorkActive,
     workspaceRoot,
   });
-  const turnFoldStatsByRunId = deriveTurnFoldStatsByRunId({
-    timelineEntries,
-    latestRun,
-    isWorking,
-    runlessWorkActive,
-    runningRunId,
-    toolCallVisibility,
-    revealedMessageId,
-    turnDiffSummaries,
-  });
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1572,7 +1561,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
       isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
     activeTurnSummary,
     taskProgress,
-    turnFoldStatsByRunId,
   };
   // Mounted in both the empty and filled timeline so a thread's first turn
   // starts from a baseline instead of a fresh, silent region.
@@ -2554,8 +2542,7 @@ function WorkHistorySkeleton() {
 
 function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-fold" }> }) {
   const ctx = use(TimelineRowCtx);
-  const { turnFoldStatsByRunId } = use(TimelineRowActivityCtx);
-  const stats = turnFoldStatsByRunId?.get(row.runId);
+  const stats = row.stats;
   const rowRef = useRef<HTMLDivElement | null>(null);
   const { loading, error, toggle } = useDeferredWorkLoading(row, () =>
     ctx.onToggleTurnFold(row.runId),

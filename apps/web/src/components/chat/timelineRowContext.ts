@@ -32,7 +32,6 @@ import {
   type ActiveTurnExecutionSummary,
   type MessagesTimelineRow,
   type TimelineTaskProgressSummary,
-  type TurnFoldSummaryStats,
   type WorkGroupScrollAnchor,
 } from "./MessagesTimeline.logic";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
@@ -130,7 +129,6 @@ export interface TimelineRowActivityState {
   liveAnswerPreview: string | null;
   activeTurnSummary?: ActiveTurnExecutionSummary | null;
   taskProgress?: TimelineTaskProgressSummary | null;
-  turnFoldStatsByRunId?: ReadonlyMap<RunId, TurnFoldSummaryStats>;
 }
 
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);

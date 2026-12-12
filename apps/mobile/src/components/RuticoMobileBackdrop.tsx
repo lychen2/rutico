@@ -1,22 +1,13 @@
 import { Image } from "expo-image";
-import { useEffect, useId } from "react";
-import { StyleSheet, View } from "react-native";
-import Animated, {
-  Easing,
-  ReduceMotion,
-  cancelAnimation,
-  interpolate,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
+import { use, useEffect, useId } from "react";
+import { Animated, StyleSheet, useAnimatedValue, View } from "react-native";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
-import { useAppActive } from "../lib/appState";
+import { useAppActive, useReduceMotionEnabled } from "../lib/appState";
+import { startNativePulseLoop } from "../lib/mobileMotion";
 import { DEFAULT_MOBILE_THEME_ID } from "../lib/mobileTheme";
+import { NativeWorkspaceTabActivityContext } from "../native/v5-workspace-context";
 
 const MOBILE_HERO_SOURCE = require("../../assets/rutico-hero-mobile.webp");
 
@@ -52,64 +43,58 @@ export function RuticoMobileBackdrop(
 ) {
   const { themeAppearance, themeId, themeVariables } = useAppearancePreferences();
   const appActive = useAppActive();
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const variant = props.variant ?? "hero";
-  const isActive = props.active ?? true;
+  const isActive = (props.active ?? true) && tabActive;
   const isDark = themeAppearance === "dark";
   const isDefaultTheme = themeId === DEFAULT_MOBILE_THEME_ID;
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useReduceMotionEnabled();
   const shouldAnimate = isActive && appActive && variant !== "header" && !reducedMotion;
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const scrimGradientId = `rutico-scrim-${safeId}`;
   const auroraGradientId = `rutico-aurora-${safeId}`;
 
-  const drift = useSharedValue(0);
+  const drift = useAnimatedValue(0, { useNativeDriver: true });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives continuous ambient floating animation on the backdrop while visible and foregrounded
+  // Uses RN Animated (useNativeDriver: true) to stay safe with DISABLE_COMMIT_PAUSING_MECHANISM.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives continuous ambient floating animation on the backdrop only while tab is active, visible, and foregrounded
   useEffect(() => {
     if (!shouldAnimate) {
-      cancelAnimation(drift);
-      drift.set(0);
+      drift.setValue(0);
       return;
     }
-    drift.set(
-      withRepeat(
-        withTiming(1, {
-          duration: 9200,
-          easing: Easing.inOut(Easing.sin),
-          reduceMotion: ReduceMotion.System,
-        }),
-        -1,
-        true,
-      ),
-    );
-    return () => {
-      cancelAnimation(drift);
-    };
+    return startNativePulseLoop(drift, {
+      active: shouldAnimate,
+      minValue: 0,
+      maxValue: 1,
+      duration: 9200,
+      mode: "breathe",
+    });
   }, [drift, shouldAnimate]);
 
-  const imageMotionStyle = useAnimatedStyle(() => {
-    const progress = drift.get();
-    return {
-      transform: [
-        { scale: variant === "header" ? 1.02 : interpolate(progress, [0, 1], [1.03, 1.068]) },
-        { translateX: variant === "header" ? 0 : interpolate(progress, [0, 1], [0, -6]) },
-        { translateY: variant === "header" ? 0 : interpolate(progress, [0, 1], [0, -8]) },
-      ],
-    };
-  });
+  const imageMotionStyle =
+    variant === "header"
+      ? { transform: [{ scale: 1.02 }] }
+      : {
+          transform: [
+            { scale: drift.interpolate({ inputRange: [0, 1], outputRange: [1.03, 1.068] }) },
+            { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) },
+            { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) },
+          ],
+        };
 
   const auroraMinOpacity = isDefaultTheme ? 0.14 : 0.08;
   const auroraMaxOpacity = isDefaultTheme ? 0.28 : 0.16;
-  const auroraStyle = useAnimatedStyle(() => {
-    const progress = drift.get();
-    return {
-      opacity:
-        variant === "header"
-          ? auroraMinOpacity
-          : interpolate(progress, [0, 1], [auroraMinOpacity, auroraMaxOpacity]),
-    };
-  });
+  const auroraStyle = {
+    opacity:
+      variant === "header"
+        ? auroraMinOpacity
+        : drift.interpolate({
+            inputRange: [0, 1],
+            outputRange: [auroraMinOpacity, auroraMaxOpacity],
+          }),
+  };
 
   const imageOpacity = isDark ? IMAGE_OPACITY[variant].dark : IMAGE_OPACITY[variant].light;
   const stops = isDark ? SCRIM_STOPS[variant].dark : SCRIM_STOPS[variant].light;
