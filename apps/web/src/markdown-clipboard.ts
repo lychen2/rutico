@@ -29,6 +29,12 @@ export interface MarkdownClipboardPayload {
   html: string;
 }
 
+// Nodes the browser makes in a thread pop-out, such as `textContent` text, fail `instanceof` here.
+const isElementNode = (node: Node | null | undefined): node is Element =>
+  node?.nodeType === Node.ELEMENT_NODE;
+const isTextNode = (node: Node | null | undefined): node is Text =>
+  node?.nodeType === Node.TEXT_NODE;
+
 function isSkippedElement(element: Element): boolean {
   if (SKIPPED_TAGS.has(element.tagName) || element.localName === "svg") return true;
   if (element.getAttribute("aria-hidden") === "true") return true;
@@ -339,9 +345,9 @@ export function restorePastedMarkdownLinks(plain: string, html: string): string 
   );
   for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
     const inheritsHidden = node.parentElement !== null && invisible.has(node.parentElement);
-    if (node instanceof Text) {
+    if (isTextNode(node)) {
       if (inheritsHidden) node.remove();
-    } else if (node instanceof Element) {
+    } else if (isElementNode(node)) {
       const visibility =
         node instanceof HTMLElement || node instanceof SVGElement ? node.style.visibility : "";
       if (
@@ -1068,15 +1074,15 @@ function sanitizedHtmlFrom(container: Element): string {
 const TABLE_CONTAINERS = new Set(["TABLE", "THEAD", "TBODY", "TFOOT", "TR"]);
 
 function isList(node: Node): node is HTMLOListElement | HTMLUListElement {
-  return node instanceof Element && (node.tagName === "OL" || node.tagName === "UL");
+  return isElementNode(node) && (node.tagName === "OL" || node.tagName === "UL");
 }
 
 function enclosingWrappers(node: Node): Element[] {
-  const ref = (node instanceof Element ? node : node.parentElement)?.closest("[data-footnote-ref]");
+  const ref = (isElementNode(node) ? node : node.parentElement)?.closest("[data-footnote-ref]");
   if (ref) return [ref];
   if (isList(node))
     return node.parentElement?.hasAttribute("data-footnotes") ? [node, node.parentElement] : [node];
-  if (!(node instanceof Element) || !TABLE_CONTAINERS.has(node.tagName)) return [];
+  if (!isElementNode(node) || !TABLE_CONTAINERS.has(node.tagName)) return [];
   const wrappers: Element[] = [];
   for (let current: Element | null = node; current; current = current.parentElement) {
     if (!TABLE_CONTAINERS.has(current.tagName)) return [];
@@ -1098,15 +1104,15 @@ function emptyListBoundary(
   side: "start" | "end",
 ): Element | null {
   const next = (node: Node) => (side === "start" ? node.nextSibling : node.previousSibling);
-  if (node instanceof Text && offset !== (side === "start" ? node.length : 0)) return null;
+  if (isTextNode(node) && offset !== (side === "start" ? node.length : 0)) return null;
 
   let boundary: Element | null = null;
   let remaining = node.childNodes[side === "start" ? offset : offset - 1] ?? null;
   while (node !== ancestor && node.parentNode) {
     for (let sibling = remaining; sibling; sibling = next(sibling)) {
-      if (sibling instanceof Text && !sibling.data.trim()) continue;
+      if (isTextNode(sibling) && !sibling.data.trim()) continue;
       if (
-        sibling instanceof Element &&
+        isElementNode(sibling) &&
         isSkippedElement(sibling) &&
         !sibling.hasAttribute("data-markdown-copy") &&
         !sibling.hasAttribute("data-markdown-details")
@@ -1115,12 +1121,12 @@ function emptyListBoundary(
       }
       return boundary;
     }
-    if (node instanceof Element && node.tagName === "LI" && isList(node.parentNode)) {
+    if (isElementNode(node) && node.tagName === "LI" && isList(node.parentNode)) {
       boundary = node;
     } else if (boundary && isList(node)) {
       boundary = node;
     } else if (
-      node instanceof Element &&
+      isElementNode(node) &&
       ((node.tagName === "TD" || node.tagName === "TH") && node.parentElement?.tagName === "TR"
         ? hasTableContent(node)
         : TABLE_CONTAINERS.has(node.tagName) && (boundary !== null || hasTableContent(node)))
@@ -1168,9 +1174,9 @@ function cloneWithListMarkers(range: Range, container: Element): void {
   const rowPadding: Array<[Element, Element]> = [];
   for (const [depth, source] of chain.entries()) {
     clone = clone?.firstChild ?? null;
-    if (!(clone instanceof Element) || !(source instanceof Element)) continue;
+    if (!isElementNode(clone) || !isElementNode(source)) continue;
     const firstCopied = chain[depth + 1] ?? source.childNodes[range.startOffset];
-    if (source.tagName === "TR" && firstCopied instanceof Element) {
+    if (source.tagName === "TR" && isElementNode(firstCopied)) {
       rowPadding.push([clone, firstCopied]);
     }
     if (source.tagName === "LI" && clone.tagName === "LI") {
