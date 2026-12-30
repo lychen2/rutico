@@ -759,7 +759,7 @@ export function TaskBoardPanel({
             {uiText("Task board service is offline")}
           </h2>
           <p>
-            {uiText("Task data is temporarily unavailable. Other Stardust features are still available.")}
+            {uiText("Task data is temporarily unavailable. Other Muteki features are still available.")}
           </p>
           <Button size="xs" variant="ghost" onClick={() => void refreshTaskBoard()}>
             {uiText("Retry message")}

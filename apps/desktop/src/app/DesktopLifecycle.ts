@@ -188,16 +188,28 @@ function handleBeforeQuit(
       );
       return true;
     }).pipe(Effect.withSpan("desktop.lifecycle.beforeQuit")),
-  ).then((shouldQuit) => {
-    if (!shouldQuit) return;
-    quit.phase = "allowed";
-    void runEffect(
-      Effect.gen(function* () {
-        const electronApp = yield* ElectronApp.ElectronApp;
-        yield* electronApp.quit;
-      }).pipe(Effect.withSpan("desktop.lifecycle.quitAfterShutdown")),
-    );
-  });
+  ).then(
+    (shouldQuit) => {
+      if (!shouldQuit) return;
+      quit.phase = "allowed";
+      void runEffect(
+        Effect.gen(function* () {
+          const electronApp = yield* ElectronApp.ElectronApp;
+          yield* electronApp.quit;
+        }).pipe(Effect.withSpan("desktop.lifecycle.quitAfterShutdown")),
+      );
+    },
+    (cause) => {
+      quit.phase = "allowed";
+      void runEffect(
+        Effect.gen(function* () {
+          yield* logLifecycleError("before-quit shutdown failed; allowing quit", { cause });
+          const electronApp = yield* ElectronApp.ElectronApp;
+          yield* electronApp.quit;
+        }).pipe(Effect.withSpan("desktop.lifecycle.quitAfterFailure")),
+      );
+    },
+  );
 }
 
 function quitFromSignal(
