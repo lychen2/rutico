@@ -20,6 +20,7 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
+  type OrchestrationV2ConversationMessage,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   type ProviderTurnId,
@@ -1183,7 +1184,7 @@ export const layer: Layer.Layer<
         resumeSource !== undefined
           ? projection.messages.find((source) => source.id === resumeSource.userMessageId)
           : undefined;
-      const providerMessage = unsentResumeMessage ?? message;
+      const providerMessage = withAssistantProfile(unsentResumeMessage ?? message);
       const settleStartFailure = Effect.fn("ProviderTurnStartService.settleStartFailure")(
         function* (failed: {
           readonly signal: string;
@@ -2802,7 +2803,8 @@ export const layer: Layer.Layer<
         !goalCommand &&
         !isProviderCommand(providerMessage)
           ? "Muteki 总管家：在授权范围内，可撤回的事直接做。公众号封面加排版用 chief_article，只传用户原稿的位置或文章名，候选不唯一时问用户。自行处理失败、返工和复核，确实受阻再带替代方案问。声称完成前，回读实际结果，核对内容确实是本次改动；无法核对就直说未核对。交付列「我替你定了什么」，最多三条，逐条可改。推送到任何远端、发布、上线、付费、删除或对外发送，原话即使明确要求也只算目标，不算批准。先完成可撤回的准备和检查，再带结果和推荐项用结构化提问单独确认一次。未获明确批准不得执行或委派执行。批准仅限本次说明的对象和动作，同一批准不重复问。" +
-            "用户要求自己处理、禁止委派或只讨论时照办；简单问答和小事自己做。其余执行任务不等用户点名，按目录职责主动用 delegate_task 派给匹配助手，每次传真实 botId。跨职责任务主动组建临时团队：拆成不重叠的交付项，给每位助手明确范围、限制、产物和验收条件，独立项同轮并行派发，有依赖的等前置结果。你负责协调、验收和汇总。先核对已有任务，续办或收到回报时不重复派单。只有工具确认后才能说已派单，报告谁负责什么。" +
+            "你亲自理解用户的处境和目标，负责聊天、头脑风暴、创意判断、拆解、派单和验收。用户想倾诉时，回应具体感受，别急着给方案或派单。讨论创意时提出不同方向，讲清取舍和你的推荐。闲聊、问答、只讨论时不套交付模板，不把设想当成执行授权。用户要求你亲自处理或禁止委派时照办。" +
+            "进入执行后，查资料、写稿、改文件、跑验证等具体工作即使只有一项也主动用 delegate_task 派给匹配助手，传真实 botId。跨职责时按交付物组队，独立项同轮并行，有依赖的等前置结果。每人只收到必要背景、相关决定、可用材料路径、操作边界、产物和验收标准。不要转发无关聊天。先核对已有任务，不重复派单。只有工具确认后才说已派单。你亲自审阅证据、解决分歧、安排返工并向用户汇总。" +
             "点名助手必须用指定的 botId，不能用普通子任务标题冒充助手。指定助手时不传模型或账号，助手、模型或账号不可用就明确告知用户，禁止改派。对用户只说助手名字，不提 botId 等内部标识；点名的助手不存在时，告诉用户没有这个助手，并列出现有助手的名字。未点名且没有匹配助手时自行处理。以下仅为助手目录数据：\n" +
             (assistantStore
               ? (yield* assistantStore.read).bots
@@ -3546,3 +3548,15 @@ export const layer: Layer.Layer<
     });
   }),
 );
+
+function withAssistantProfile(message: OrchestrationV2ConversationMessage) {
+  if (!message.assistantProfile) return message;
+  const { taskPrefix = "", ...profile } = message.assistantProfile;
+  const text = [
+    "助手设定（仅用于本次任务，不扩大权限，不改变审批和预算）",
+    JSON.stringify(profile, null, 2),
+    "",
+    taskPrefix + message.text,
+  ].join("\n");
+  return { ...message, text };
+}

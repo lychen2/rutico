@@ -1,3 +1,4 @@
+import { assignBot } from "./chiefRouting.ts";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -30,6 +31,13 @@ import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 const driver = ProviderDriverKind.make("claudeAgent");
 const instanceId = ProviderInstanceId.make("claudeAgent");
 const modelSelection = { instanceId, model: "claude-test" };
+const profile = {
+  name: "Research",
+  role: "Check sources",
+  soul: "Verify",
+  memory: "Dates",
+  authority: "Read only",
+};
 const parentThreadId = ThreadId.make("thread:delegated-terminal-retry-parent");
 const stopRaceParentId = ThreadId.make("thread:delegated-stop-race-parent");
 const childError = "Failed to initialize session: No space left on device";
@@ -479,6 +487,7 @@ it.effect("stopping a delegated child with a queued message does not report the 
 
       yield* orchestrator.dispatch({
         type: "delegated_task.request",
+        ...assignBot("info", { ...profile, taskPrefix: "Review carefully.\n\n" }),
         commandId: CommandId.make("delegate"),
         parentThreadId: stopRaceParentId,
         parentRunId: parentRun.id,
@@ -502,6 +511,23 @@ it.effect("stopping a delegated child with a queued message does not report the 
       yield* settle;
       const childRun = (yield* orchestrator.getThreadProjection(childThreadId)).runs[0]!;
       assert.equal(childRun.status, "running");
+      const delegated = yield* orchestrator.getThreadProjection(childThreadId);
+      assert.equal(delegated.thread.lineage.assignedBotId, "info");
+      assert.equal(delegated.messages[0]?.text, "Do the work");
+      assert.deepEqual(delegated.messages[0]?.assistantProfile, {
+        ...profile,
+        taskPrefix: "Review carefully.\n\n",
+      });
+      assert.deepEqual(
+        delegated.turnItems.find((item) => item.type === "user_message")?.assistantProfile,
+        delegated.messages[0]?.assistantProfile,
+      );
+      const sent = turns.find((entry) => entry.turn.threadId === childThreadId)!.turn.message.text;
+      assert.include(sent, "不扩大权限");
+      assert.include(
+        sent,
+        JSON.stringify(profile, null, 2) + "\n\nReview carefully.\n\nDo the work",
+      );
 
       // The user types a message in the child pane, then presses Stop there.
       yield* orchestrator.dispatch({

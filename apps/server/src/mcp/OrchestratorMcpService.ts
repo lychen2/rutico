@@ -3222,10 +3222,7 @@ const make = Effect.gen(function* () {
       const destination = input.target?.projectId;
       const crossProject = destination !== undefined && destination !== parent.thread.projectId;
       if (crossProject && !(yield* ChiefRouting)) {
-        return yield* failure(
-          "invalid_request",
-          "Local delegation is restricted to this project.",
-        );
+        return yield* failure("invalid_request", "Local delegation is restricted to this project.");
       }
       const parentRun =
         ThreadManagementService.latestActiveRun(parent) ??
@@ -3240,7 +3237,9 @@ const make = Effect.gen(function* () {
           "Delegated tasks require an active run owned by this MCP provider session.",
         );
       }
-      let projectTarget: { readonly id: typeof parent.thread.projectId; readonly workspaceRoot: string } | undefined;
+      let projectTarget:
+        | { readonly id: typeof parent.thread.projectId; readonly workspaceRoot: string }
+        | undefined;
       let ceiling = parent.thread.runtimeMode;
       if (crossProject || input.botId !== undefined) {
         yield* assertLiveCaller(scope, parent);
@@ -3444,10 +3443,11 @@ const make = Effect.gen(function* () {
               parentThreadId: scope.thread.threadId,
               parentRunId: parentRun.id,
               parentNodeId,
-              task: taskPrompt(input),
+              task: bot ? input.task : taskPrompt(input),
               ...(bot
                 ? {
                     ...assignBot(bot.id, {
+                      taskPrefix: taskPrompt({ ...input, task: "" }),
                       name: bot.name,
                       role: bot.role,
                       soul: bot.soul,
