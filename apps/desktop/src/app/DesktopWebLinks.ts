@@ -13,7 +13,7 @@ type DesktopQuickAction = "new-thread" | "command-palette" | "settings";
 
 const QUICK_ACTION_FLAG_PREFIX = "--quick-action=";
 const QUICK_ACTION_URL_PATTERN =
-  /^(?:t3code|t3code-dev|rutico):\/\/action\/(new-thread|command-palette|settings)\/?$/i;
+  /^(?:t3code|t3code-dev|muteki|rutico):\/\/action\/(new-thread|command-palette|settings)\/?$/i;
 
 export function parseDesktopQuickActionArg(value: string | undefined): DesktopQuickAction | null {
   if (!value) return null;

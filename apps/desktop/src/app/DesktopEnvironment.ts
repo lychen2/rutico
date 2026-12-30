@@ -230,7 +230,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     branding,
     displayName,
     appUserModelId: Option.getOrElse(config.appUserModelIdOverride, () =>
-      isDevelopment ? "io.github.lychen2.rutico.dev" : "io.github.lychen2.rutico",
+      isDevelopment ? "io.github.lychen2.muteki.dev" : "io.github.lychen2.muteki",
     ),
     linuxDesktopEntryName: resolveLinuxDesktopEntryName(isDevelopment),
     linuxApplicationsDir,

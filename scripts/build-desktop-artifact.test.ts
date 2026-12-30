@@ -1818,12 +1818,12 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
         undefined,
       );
-      assert.equal(winBuild.appId, "io.github.lychen2.rutico");
-      assert.equal(resolveStagePackageName("win"), "rutico");
+      assert.equal(winBuild.appId, "io.github.lychen2.muteki");
+      assert.equal(resolveStagePackageName("win"), "muteki");
       assert.deepStrictEqual(
         (winBuild.protocols as ReadonlyArray<{ readonly schemes: ReadonlyArray<string> }>)[0]
           ?.schemes,
-        ["rutico", "t3code"],
+        ["muteki", "rutico", "t3code"],
       );
       const winPreviewBuild = yield* createBuildConfig(
         "win",
@@ -1837,7 +1837,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       assert.deepStrictEqual(
         (winPreviewBuild.protocols as ReadonlyArray<{ readonly schemes: ReadonlyArray<string> }>)[0]
           ?.schemes,
-        ["rutico", "rutico-preview", "t3code"],
+        ["muteki", "muteki-preview", "rutico", "rutico-preview", "t3code"],
       );
       const macBuild = yield* createBuildConfig(
         "mac",
@@ -1848,7 +1848,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
         undefined,
       );
-      assert.equal(macBuild.appId, "com.t3tools.t3code");
+      assert.equal(macBuild.appId, "io.github.lychen2.muteki");
 
       const onLinux = yield* signedWinConfig("linux");
       assert.notProperty(onLinux, "azureSignOptions");

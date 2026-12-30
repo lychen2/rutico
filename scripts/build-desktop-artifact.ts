@@ -63,8 +63,8 @@ import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
-const DESKTOP_APP_ID = "com.t3tools.t3code";
-const WINDOWS_DESKTOP_APP_ID = "io.github.lychen2.rutico";
+const DESKTOP_APP_ID = "io.github.lychen2.muteki";
+const WINDOWS_DESKTOP_APP_ID = "io.github.lychen2.muteki";
 const APPLE_TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/u;
 
 const BuildPlatform = Schema.Literals(["mac", "linux", "win"]);
@@ -3106,12 +3106,14 @@ export function resolveStagePackageName(platform: typeof BuildPlatform.Type): st
   // Windows NSIS derives its default install directory (%LOCALAPPDATA%\Programs\<name>),
   // AppData uninstall path, and updater cache from package.json name. Keep Muteki separate
   // from official T3 Code ("t3code") so side-by-side install and uninstall never collide.
-  return platform === "win" ? "rutico" : "t3code";
+  return platform === "win" ? "muteki" : "t3code";
 }
 
 export function resolveDesktopProtocolSchemes(version: string): ReadonlyArray<string> {
   const isPreviewOrNightly = /-(?:preview|nightly)\./i.test(version);
-  return isPreviewOrNightly ? ["rutico", "rutico-preview", "t3code"] : ["rutico", "t3code"];
+  return isPreviewOrNightly
+    ? ["muteki", "muteki-preview", "rutico", "rutico-preview", "t3code"]
+    : ["muteki", "rutico", "t3code"];
 }
 
 const assertPlatformBuildResources = Effect.fn("assertPlatformBuildResources")(function* (
