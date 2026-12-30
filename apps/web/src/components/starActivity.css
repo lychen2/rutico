@@ -1,0 +1,141 @@
+[data-star-activity] {
+  --sine: var(--motion-ease-standard, cubic-bezier(0.32, 0.72, 0, 1));
+  display: block;
+  overflow: visible;
+  flex: none;
+  color: light-dark(#7a69db, #ad9bff);
+}
+/* The viewBox mapping scales around (0, 0). Only animated parts rotate around their own centre. */
+[data-star-activity] [data-star-part] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-star-part="dash"] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-star-activity] [data-star-part="fly"] {
+    animation: stardustActivityFly 1.2s var(--sine) 2;
+  }
+  [data-star-activity] [data-star-part="dash"] {
+    animation: stardustActivityDash 1.2s var(--sine) 2;
+    transform-box: fill-box;
+    transform-origin: right center;
+  }
+  [data-star-activity="run"] [data-star-part="blink"] {
+    animation: stardustActivityBlink 1.2s var(--sine) 2;
+  }
+  /* Rows remain in the timeline for the life of the thread. Rest after the first glint. */
+  [data-star-activity] [data-star-part="ponder"] {
+    animation: stardustActivityPonder 1.65s var(--sine);
+    transform-origin: 50% 75%;
+  }
+  [data-star-activity] [data-star-part="watch"] {
+    animation: stardustActivityWatch 1.65s var(--sine);
+  }
+  [data-star-activity] [data-star-part="lamp"] {
+    animation: stardustActivityLamp 1.65s var(--sine);
+  }
+  [data-star-activity="think"] [data-star-part="blink"] {
+    animation: stardustActivityBlink 1.65s var(--sine);
+  }
+}
+@keyframes stardustActivityFly {
+  0%,
+  100% {
+    transform: none;
+  }
+  18% {
+    transform: translate(-1px, 1px) rotate(-6deg);
+  }
+  49% {
+    transform: translate(1.5px, -1.4px) rotate(6deg);
+  }
+  80% {
+    transform: translate(-0.3px, 0.4px);
+  }
+}
+@keyframes stardustActivityDash {
+  0%,
+  100% {
+    transform: scaleX(0.1);
+    opacity: 0;
+  }
+  35%,
+  55% {
+    transform: scaleX(1);
+    opacity: 0.7;
+  }
+  78% {
+    opacity: 0;
+  }
+}
+@keyframes stardustActivityBlink {
+  0%,
+  79%,
+  85%,
+  100% {
+    transform: scaleY(1);
+  }
+  82% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes stardustActivityPonder {
+  0%,
+  12%,
+  83%,
+  100% {
+    transform: translateY(0.6px) rotate(-3deg);
+  }
+  32%,
+  56% {
+    transform: translateY(-0.85px) rotate(9deg);
+  }
+  64% {
+    transform: translateY(0.45px) rotate(6deg);
+  }
+  70% {
+    transform: translateY(-1.2px) rotate(7deg);
+  }
+}
+@keyframes stardustActivityWatch {
+  0%,
+  18%,
+  87%,
+  100% {
+    transform: translate(-1px, 0.6px);
+  }
+  29%,
+  45% {
+    transform: translate(4px, -6px);
+  }
+  54%,
+  76% {
+    transform: translate(5px, -8px);
+  }
+}
+@keyframes stardustActivityLamp {
+  0%,
+  17%,
+  98%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.58) rotate(-26deg);
+  }
+  37%,
+  49% {
+    opacity: 0.95;
+    transform: scale(0.94);
+  }
+  59% {
+    transform: scale(0.69) rotate(15deg);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(1.24) rotate(90deg);
+  }
+  80% {
+    transform: scale(0.88) rotate(85deg);
+  }
+}
