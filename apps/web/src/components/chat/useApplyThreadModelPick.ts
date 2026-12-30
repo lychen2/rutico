@@ -1,3 +1,4 @@
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
@@ -28,9 +29,18 @@ export function useApplyThreadModelPick() {
     const pick = draft.modelSelectionByProvider[draft.activeProvider];
     const thread = registry.get(environmentThreadShells.threadShellAtom(target));
     if (!pick || !thread || store.draftThreadsByThreadKey[scopedThreadKey(target)]) return;
-    // Another instance replaces the live session, which may hold an open question; that pick
-    // still waits for a sent message.
-    if (pick.instanceId !== thread.modelSelection.instanceId) return;
+    // Keep a busy session attached until the next send can hand off its history.
+    if (
+      pick.instanceId !== thread.modelSelection.instanceId &&
+      (threadRuntimeIsActive(thread.runtime) ||
+        thread.runtime?.activeRunId != null ||
+        thread.hasPendingApprovals ||
+        thread.hasPendingUserInput ||
+        thread.pendingSubagentRequest != null ||
+        thread.latestRun?.status === "queued")
+    ) {
+      return;
+    }
     const result = await setModelSelection({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, modelSelection: pick },

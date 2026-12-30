@@ -78,6 +78,7 @@ function cursorThread(id: string) {
 function Picker(props: {
   thread: EnvironmentThreadShell;
   runtime: Parameters<typeof useComposerSelection>[0]["activeRuntime"];
+  targetInstance?: ProviderInstanceId;
   model?: string;
   settings?: UnifiedSettings;
   providers?: ReadonlyArray<ServerProvider>;
@@ -107,7 +108,7 @@ function Picker(props: {
       type="button"
       onClick={() =>
         onProviderModelSelectStable(
-          props.thread.modelSelection.instanceId,
+          props.targetInstance ?? props.thread.modelSelection.instanceId,
           props.model ?? stored.model,
         )
       }
@@ -116,6 +117,60 @@ function Picker(props: {
     </button>
   );
 }
+
+it.each(["idle", "running", "question"])("picks AGY from OMP while %s", async (state) => {
+  const { setModelSelection } = setup();
+  setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
+  const omp = ProviderInstanceId.make("OMP");
+  const agy = ProviderInstanceId.make("antigravity");
+  const thread = {
+    ...cursorThread(`thread-handoff-${state}`),
+    modelSelection: createModelSelection(omp, "litellm/gpt-6.3-astra"),
+    hasPendingUserInput: state === "question",
+    runtime: {
+      status: state === "running" ? "running" : "idle",
+      activeRunId: state === "running" ? RunId.make("busy") : null,
+      providerInstanceId: omp,
+      providerName: "omp",
+      lastError: null,
+      updatedAt: providers[0]!.checkedAt,
+    },
+  } satisfies EnvironmentThreadShell;
+  appAtomRegistry.set(shellAtom(thread.id), thread);
+  const model = "gemini-pro";
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <Picker
+        thread={thread}
+        runtime={thread.runtime}
+        targetInstance={agy}
+        model={model}
+        providers={[
+          { ...providers[0]!, instanceId: omp, driver: ProviderDriverKind.make("omp") },
+          {
+            ...providers[0]!,
+            instanceId: agy,
+            driver: ProviderDriverKind.make("antigravity"),
+            models: [{ slug: model, name: model, isCustom: false, capabilities: {} }],
+          },
+        ]}
+      />
+    </AppAtomRegistryProvider>,
+  );
+  await screen.getByRole("button", { name: "Pick the model" }).click();
+  if (state === "idle") {
+    expect(setModelSelection).toHaveBeenCalledWith({
+      environmentId,
+      input: { threadId: thread.id, modelSelection: { instanceId: agy, model } },
+    });
+  } else {
+    expect(setModelSelection).not.toHaveBeenCalled();
+    const draft = useComposerDraftStore
+      .getState()
+      .getComposerDraft(scopeThreadRef(environmentId, thread.id));
+    expect(draft?.activeProvider).toBe(agy);
+  }
+});
 
 it("saves a re-picked model again when its first save failed", async () => {
   const { setModelSelection } = setup();
