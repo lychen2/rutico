@@ -28,7 +28,7 @@ jobs:
   build-ipad:
     name: Build iPad (.ipa unsigned)
     if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'ipad') }}
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     defaults:
       run:
@@ -363,7 +363,7 @@ jobs:
   build-macos:
     name: Build macOS arm64 (.dmg + .zip)
     if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'macos') }}
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     defaults:
       run:
