@@ -398,20 +398,11 @@ html:root[data-workbench="orca"]:is(
 
 @media (min-width: 48rem) {
   html:root[data-workbench="orca"]:not(.wco)
-    [data-slot="sidebar-wrapper"][data-workdesk-header] {
+    [data-slot="sidebar-wrapper"][data-workdesk-header][data-sidebar-state="collapsed"]
     [data-sidebar-control] {
-      display: flex;
-      z-index: 55;
-      top: 5px;
-      height: 44px;
-    }
-    &[data-sidebar-state="expanded"] [data-sidebar-control] {
-      translate: calc(var(--sidebar-width) - 64px - var(--workspace-controls-left)) 0;
-    }
-    [data-workdesk-sidebar-toggle] {
-      visibility: hidden;
-      pointer-events: none;
-    }
+    z-index: 55;
+    top: 5px;
+    height: 44px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -423,18 +414,16 @@ html:root[data-workbench="orca"]:is(
           /* ChatCanvas moves the lanes from the previous centre after one reflow. */
           transition: none;
         }
-        [data-app-sidebar],
-        [data-sidebar-control] {
+        [data-app-sidebar] {
           transition: translate var(--desk-slide);
         }
-        [data-workdesk-top-row] :is([data-workdesk-brand], [data-workdesk-search-toggle]) {
+        [data-workdesk-top-row] {
           transition: opacity calc(0.25 * var(--panel-animation-duration)) ease
             calc(0.75 * var(--panel-animation-duration));
         }
-        &[data-sidebar-state="collapsed"]
-          [data-workdesk-top-row]
-          :is([data-workdesk-brand], [data-workdesk-search-toggle]) {
-          transition: opacity calc(0.13 * var(--panel-animation-duration)) ease;
+        &[data-sidebar-state="collapsed"] [data-workdesk-top-row] {
+          /* The floating opener takes the brand's position immediately. */
+          transition: none;
           opacity: 0;
         }
       }
@@ -506,19 +495,19 @@ html:root[data-workbench="orca"]:is(
   }
 }
 
-
 /* The press must be visible even if click opens a native file dialog.
    Release inherits the existing transition and can reverse mid-flight. */
-html:root[data-workbench="orca"] :is(
-  [data-v9-unified-model-btn][data-stardust-model-chip],
-  [data-v9-sf-btn][data-composer-attach-btn],
-  [data-quota-id],
-  [data-panel-layout-controls] button,
-  [data-workdesk-sidebar-toggle],
-  [data-sidebar-control] button,
-  [data-workdesk-assistant],
-  [data-workdesk-row]
-):enabled:active {
+html:root[data-workbench="orca"]
+  :is(
+    [data-v9-unified-model-btn][data-stardust-model-chip],
+    [data-v9-sf-btn][data-composer-attach-btn],
+    [data-quota-id],
+    [data-panel-layout-controls] button,
+    [data-workdesk-sidebar-toggle],
+    [data-sidebar-control] button,
+    [data-workdesk-assistant],
+    [data-workdesk-row]
+  ):enabled:active {
   transition-duration: 0s;
   &:not([data-v9-unified-model-btn], [data-composer-attach-btn], [data-quota-id]) {
     opacity: 0.84;
