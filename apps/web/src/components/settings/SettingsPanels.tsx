@@ -1,5 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
+import { useOrcaBotStore } from "../orcaSidebar/orcaBotStore";
+import { useWorkbenchMode } from "../../workbenchMode";
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
@@ -886,6 +888,31 @@ function AutoSettleDaysInput({
   );
 }
 
+function AssistantModeRow() {
+  const gt = useGT();
+  const setting = useSearchableSetting();
+  const enabled = useWorkbenchMode((state) => state.mode === "orca");
+  const setMode = useWorkbenchMode((state) => state.setMode);
+  const setActivePanel = useOrcaBotStore((state) => state.setActivePanel);
+  return (
+    <SettingsRow
+      {...setting("assistant-mode")}
+      devicePreference
+      description={gt`Off: classic conversations. On: assistants hand out work and follow up for you.`}
+      control={
+        <Switch
+          checked={enabled}
+          onCheckedChange={(checked) => {
+            setActivePanel(null);
+            setMode(checked ? "orca" : "custom");
+          }}
+          aria-label={gt`Assistant mode`}
+        />
+      }
+    />
+  );
+}
+
 export function GeneralSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
@@ -901,6 +928,10 @@ export function GeneralSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      <SettingsSection id="assistants" title={gt`Assistants`}>
+        <AssistantModeRow />
+      </SettingsSection>
+
       <SettingsSection id="notifications" title={gt`Notifications`}>
         <NotificationSettings />
         <SettingsRow

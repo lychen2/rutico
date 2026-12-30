@@ -185,6 +185,8 @@ import * as ResourceAttribution from "../src/resourceTelemetry/ResourceAttributi
 import * as ResourceTelemetry from "../src/resourceTelemetry/ResourceTelemetry.ts";
 import * as ReviewService from "../src/review/ReviewService.ts";
 import * as ScheduledTasks from "../src/scheduledTasks/ScheduledTaskService.ts";
+import * as OrganizationStore from "../src/organization/OrganizationStore.ts";
+import * as OrganizationService from "../src/organization/OrganizationService.ts";
 import * as SecretCheck from "../src/secrets/SecretCheck.ts";
 import * as SecretRequests from "../src/secrets/SecretRequests.ts";
 import * as ServerLifecycleEvents from "../src/serverLifecycleEvents.ts";
@@ -1376,6 +1378,8 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
           getDiffPreview: () => Effect.succeed(reviewDiffFixture),
         }),
         Layer.mock(ScheduledTasks.ScheduledTaskService)({}),
+        OrganizationStore.layerMemory,
+        Layer.mock(OrganizationService.OrganizationService)({}),
         Workflows.layerDisabled,
         Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),

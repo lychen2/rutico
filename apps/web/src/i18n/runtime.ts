@@ -4,6 +4,7 @@ import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings
 import { initializeI18n } from "./initializeI18n";
 import { DEFAULT_LOCALE, resolveWebLocaleSelection } from "./locales";
 import { setActiveLocale } from "./messages";
+import { syncCustomLocale } from "./customLocale";
 
 export interface I18nSnapshot {
   readonly locale: string;
@@ -23,6 +24,7 @@ function activateLocale(locale: string): void {
   if (snapshot.locale === locale && snapshot.formattingLocale === formattingLocale) return;
   snapshot = { locale, formattingLocale };
   setActiveLocale(locale);
+  syncCustomLocale(locale);
   for (const listener of listeners) listener();
 }
 

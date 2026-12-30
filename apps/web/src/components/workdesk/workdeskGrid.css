@@ -1,0 +1,778 @@
+/*
+ * The three columns share a 54px top row. Keep 10px for tool hit areas and overlays.
+ * The inline inspector and conversation meet at a single divider (workdeskColumns.css).
+ * AppSidebarLayout sets html[data-workbench="orca"] while the workbench is on.
+ */
+html[data-workbench="orca"]:not(.wco) {
+  --workspace-topbar-height: 54px;
+  --workdesk-pad: 10px;
+  --workdesk-row: 44px;
+  --workdesk-card-width: 320px;
+  /* The fade ends at the conversation surface. The timeline adds two grid units inside it. */
+  --workspace-titlebar-scroll-fade-height: var(--workdesk-pad);
+  --workspace-timeline-top-gap: calc(2 * var(--workdesk-pad));
+}
+
+html[data-workbench="orca"]:not(.wco) [data-slot="sidebar-container"][data-app-sidebar] {
+  padding: var(--workdesk-pad);
+}
+
+/* The top row: 44 tall, 10 below the window's top edge, in every column. */
+html[data-workbench="orca"]:not(.wco) :is([data-chat-header], [data-liquid-workspace-header]) {
+  padding-top: var(--workdesk-pad);
+}
+html[data-workbench="orca"]:not(.wco)
+  :is([data-workspace-titlebar-controls], [data-sidebar-control]) {
+  top: var(--workdesk-pad);
+  height: var(--workdesk-row);
+  min-height: var(--workdesk-row);
+}
+html[data-workbench="orca"]:not(.wco) [data-workspace-titlebar-controls] {
+  right: var(--workdesk-pad);
+  margin-right: 0;
+}
+
+/* Reserve drag space for the account and layout controls. */
+html:root[data-workbench="orca"]:not(.wco) [data-chat-header] {
+  padding-right: 0;
+}
+html:root[data-workbench="orca"]:not(.wco) [data-liquid-chat-header] {
+  padding-right: calc(var(--workdesk-card-width, 320px) + var(--workdesk-pad, 10px) + 12px);
+}
+html:root[data-workbench="orca"] [data-chat-header]:has(> [data-workdesk-quota-slot="header"]) {
+  padding-right: calc(var(--workdesk-row, 44px) + var(--workdesk-pad, 10px));
+  gap: 8px;
+}
+html:root[data-workbench="orca"]
+  [data-chat-header]:has(> [data-workdesk-quota-slot="header"])
+  [data-liquid-chat-header] {
+  padding-right: 0;
+}
+
+/* The outer slot follows the window controls even when the inspector closes. */
+[data-workdesk-quota-slot="floating"] {
+  position: fixed;
+  top: var(--workdesk-pad, 10px);
+  right: var(--workdesk-pad, 10px);
+  z-index: 49;
+  display: flex;
+  align-items: center;
+  width: var(--workdesk-card-width, 320px);
+  height: var(--workdesk-row, 44px);
+  pointer-events: none;
+}
+[data-workdesk-quota-slot] > * {
+  pointer-events: auto;
+  /* The chat header under the capsule is the window's drag strip. Electron hit-tests drag
+     regions before the page and ignores z-index, so without this the capsule's clicks moved
+     the window instead of opening the quota panel. */
+  -webkit-app-region: no-drag;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Room for the layout buttons on the slot's right; the capsule shrinks before it reaches them. */
+[data-workdesk-quota-slot="floating"] {
+  padding-right: calc(var(--workspace-titlebar-controls-width, 6.5rem) + 8px);
+}
+[data-workdesk-quota-slot="header"] {
+  flex: 0 1 200px;
+  min-width: 0;
+  max-width: 50%;
+}
+[data-workdesk-quota-slot="maximized"] {
+  width: min(200px, 25vw);
+  margin-inline-end: 4px;
+}
+[data-workdesk-quota-slot]:empty {
+  display: none;
+}
+/* The capsule over the card keeps to the accounts; tonight's Bot spend stays in its popover. */
+[data-workdesk-quota-slot] [data-quota-bots] {
+  display: none;
+}
+
+/*
+ * A page over the main column (技能, 产物, 团队, 自动化, 今日简报) covers the middle column only,
+ * from the top row to 10 above the window's edge. The right card, the quota capsule and the layout
+ * buttons stay where they are: 左边找，中间做，右边看 (DESIGN.md 原则 3). Its own right edge is the
+ * card's left edge less the column gap, or the far margin when the inspector is closed.
+ */
+html[data-workbench="orca"]:not(.wco)
+  [data-thread-details-panel="inline"]:not([aria-hidden="true"]) [data-thread-details-card] {
+  anchor-name: --workdesk-inspector;
+}
+/* Without an inline card the page covers the chat. Only its header clears the controls. */
+html[data-workbench="orca"]:not(.wco) [data-orca-command-overlay]:not([data-workdesk-page="chief"]) {
+  inset: var(--workdesk-pad) var(--workdesk-pad) var(--workdesk-pad) 0;
+  right: calc(max(anchor(--workdesk-inspector left, 0px), anchor(--glass-tools left, 0px)) + var(--workdesk-pad));
+  z-index: 45;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+html[data-workbench="orca"]:not(.wco):not(:has([data-thread-details-panel="inline"]:not([aria-hidden="true"]))) {
+  --workdesk-header-clearance: var(--workspace-titlebar-controls-width, 112px);
+  &:has([data-workdesk-quota-slot="floating"]:not(:empty)) {
+    --workdesk-header-clearance: var(--workdesk-floating-width, 296px);
+  }
+  [data-orca-command-overlay]:not([data-workdesk-page="chief"]) {
+    /* The toolbar belongs to a separate stacking context. Keep its hit area uncovered. */
+    --workdesk-actions-edge: calc(100% - var(--workdesk-header-clearance));
+    clip-path: polygon(0 0, var(--workdesk-actions-edge) 0, var(--workdesk-actions-edge) 46px,
+      100% 46px, 100% 100%, 0 100%);
+    [data-workdesk-skills-tablist] {
+      right: calc(62px + var(--workdesk-header-clearance));
+    }
+  }
+  [data-orca-command-overlay] [data-workdesk-page-header] > div:first-child {
+    width: calc(100% - var(--workdesk-header-clearance));
+    margin-left: 0;
+  }
+}
+
+/* The tray (or the composer, when there is none) ends where the sidebar card ends. */
+html[data-workbench="orca"]:not(.wco) [data-composer-bottom-spacer] {
+  height: calc(env(safe-area-inset-bottom) + var(--workdesk-pad));
+}
+
+/* The composer is a solid card at any scroll position. The shell's fill reached down behind the
+   tray (a white bar under 会话概览); the card now paints its own fill and the tray sits bare. */
+html[data-workbench="orca"] [data-chat-composer-stack] [data-slot="composer-shell"]::before {
+  display: none;
+}
+html[data-workbench="orca"] [data-chat-composer-stack] [data-slot="composer-host"] {
+  background: var(--chat-composer-glass-surface, var(--card));
+}
+
+/* 会话概览: one line of small muted text on the canvas, no bar behind it. */
+html[data-workbench="orca"] [data-session-stats-dock] {
+  padding-top: 2px;
+}
+html[data-workbench="orca"] [data-session-stats-dock]::before {
+  content: none;
+}
+html[data-workbench="orca"] [data-session-stats] {
+  min-height: 22px;
+  margin-top: 0;
+}
+html[data-workbench="orca"] [data-session-stats] [data-v9-stats-cluster] {
+  padding: 0;
+  background: transparent;
+}
+html[data-workbench="orca"] [data-session-stats] [data-v9-stats-dock-pill] {
+  display: none;
+}
+html[data-workbench="orca"]
+  [data-session-stats]
+  :is([data-v9-stats-trig], [data-org-stats-segment], [data-org-stats-segment] *) {
+  height: 22px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+html[data-workbench="orca"] [data-session-stats] [data-v9-stats-trig]:hover {
+  color: var(--foreground);
+}
+
+/* The workbench sidebar carries its own toggle beside search (DESIGN.md 版面); the floating one
+   only shows while the sidebar is collapsed, to bring it back. */
+html[data-workbench="orca"] [data-sidebar-state="expanded"] [data-sidebar-control] {
+  display: none;
+}
+
+[data-workdesk-list="work"] {
+  scrollbar-width: thin;
+  mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+}
+
+[data-workdesk-sidebar] {
+  --workdesk-sidebar-ink: light-dark(#1d1d1f, var(--color-sidebar-foreground));
+  --workdesk-sidebar-thread: light-dark(#3a3a40, var(--color-sidebar-foreground));
+  --workdesk-sidebar-child: light-dark(#62626a, var(--color-sidebar-muted-foreground));
+  --workdesk-sidebar-label: light-dark(#77777f, var(--color-sidebar-muted-foreground));
+  --workdesk-sidebar-meta: light-dark(#92929a, var(--color-sidebar-muted-foreground));
+  --workdesk-sidebar-wait: light-dark(#b9620a, #f0a84a);
+  --workdesk-sidebar-cut: light-dark(#fff, #1f1f23);
+  --workdesk-sidebar-guide: light-dark(#d9d9df, var(--border));
+  --workdesk-sidebar-selected: light-dark(#e5e5ea, var(--sidebar-row-active));
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 45px;
+    width: 1px;
+    pointer-events: none;
+    background: var(--workdesk-sidebar-guide);
+  }
+
+  .workdesk-rail-button,
+  .workdesk-rail-account,
+  .workdesk-heading-action {
+    display: grid;
+    place-items: center;
+    flex: none;
+    cursor: pointer;
+    color: var(--workdesk-sidebar-child);
+  }
+
+  .workdesk-rail-button {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+
+  .workdesk-rail-account {
+    width: 26px;
+    height: 26px;
+    margin-block-start: 4px;
+    border-radius: 50%;
+    background: var(--workdesk-sidebar-selected);
+  }
+
+  :is(.workdesk-rail-button, .workdesk-heading-action, .workdesk-rail-account):hover {
+    background: var(--sidebar-row-hover);
+    color: var(--workdesk-sidebar-ink);
+  }
+
+  .workdesk-rail-button[data-active],
+  .workdesk-heading-action[aria-checked="true"] {
+    background: var(--workdesk-sidebar-selected);
+    color: var(--workdesk-sidebar-ink);
+  }
+
+  [data-workdesk-automation-new] {
+    position: absolute;
+    inset: 2px 2px auto auto;
+    min-width: 14px;
+    padding-inline: 4px;
+    border-radius: 8px;
+    background: var(--workdesk-sidebar-ink);
+    color: var(--workdesk-sidebar-cut);
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 2px var(--workdesk-sidebar-cut);
+  }
+
+  [data-workdesk-list="work"] > :is(section, [data-workdesk-project-heading]) {
+    margin-block-start: 14px;
+  }
+
+  [data-workdesk-project-heading] {
+    padding-inline: 10px 2px;
+    color: var(--workdesk-sidebar-label);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .workdesk-heading-action {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  [data-workdesk-assistant] {
+    padding-inline: 10px 2px;
+    color: var(--workdesk-sidebar-ink);
+  }
+
+  :is(
+    [data-workdesk-assistant],
+    [data-workdesk-row-frame],
+    [data-workdesk-child],
+    [data-workdesk-inbox-entry]:not([data-workdesk-row])
+  )[data-active],
+  [data-workdesk-inbox-entry][data-judgment-current] {
+    background: var(--workdesk-sidebar-selected);
+  }
+
+  [data-workdesk-assistant-name] {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+
+  [data-workdesk-assistant-preview] {
+    color: var(--workdesk-sidebar-label);
+    font-size: 11.5px;
+    font-weight: 400;
+    line-height: 16px;
+  }
+
+  [data-workdesk-project] + [data-workdesk-project] {
+    margin-block-start: 8px;
+  }
+
+  [data-workdesk-project-toggle] {
+    gap: 8px;
+    padding-inline: 10px 2px;
+    color: var(--workdesk-sidebar-ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  [data-workdesk-project-toggle] > svg {
+    color: var(--workdesk-sidebar-child);
+  }
+
+  [data-workdesk-project-more] {
+    padding-inline-start: 34px;
+    color: var(--workdesk-sidebar-label);
+    font-size: 12px;
+  }
+
+  [data-workdesk-row-frame] {
+    border-radius: 8px;
+  }
+
+  [data-workdesk-row-frame]:hover {
+    background: var(--sidebar-row-hover);
+  }
+
+  :is([data-workdesk-row], [data-workdesk-inbox-entry]) {
+    gap: 8px;
+    padding-inline: 34px 2px;
+    color: var(--workdesk-sidebar-thread);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  [data-workdesk-inbox-entry] {
+    border-radius: 8px;
+  }
+
+  [data-workdesk-child] {
+    padding-inline: 50px 2px;
+    color: var(--workdesk-sidebar-child);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  [data-workdesk-child]::before,
+  [data-workdesk-child]::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 22px;
+    background: var(--workdesk-sidebar-guide);
+  }
+
+  [data-workdesk-child]::before {
+    inset-block: 0;
+    width: 1px;
+  }
+
+  [data-workdesk-child]::after {
+    inset-block-start: 50%;
+    width: 18px;
+    height: 1px;
+  }
+
+  [data-workdesk-child]:last-child::before {
+    inset-block-end: 50%;
+  }
+
+  :is(
+    [data-workdesk-assistant-time],
+    [data-workdesk-attention-count],
+    [data-workdesk-project-meta],
+    [data-workdesk-row-status],
+    [data-workdesk-children-toggle],
+    [data-workdesk-judgment-count],
+    [data-workdesk-judgment-tag],
+    [data-workdesk-usage-line]
+  ) {
+    color: var(--workdesk-sidebar-meta);
+    font-size: 11px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-workdesk-row-status]:is(
+    [data-workdesk-row-status="review"],
+    [data-workdesk-row-status="failed"]
+  ) {
+    height: 18px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 18px;
+    flex: none;
+    white-space: nowrap;
+    /* The word and its amber are enough; no pill around them. */
+    padding-inline: 0;
+    color: var(--warning-foreground);
+    &[data-workdesk-row-status="review"] {
+      color: var(--workdesk-sidebar-accent);
+      background: color-mix(in srgb, currentColor 12%, transparent);
+    }
+    &[data-workdesk-row-status="failed"] {
+      color: light-dark(#c4343a, var(--destructive-foreground));
+      background: color-mix(in srgb, var(--destructive) 10%, transparent);
+    }
+  }
+  :is([data-workdesk-row], [data-workdesk-inbox-entry])[data-active] .truncate {
+    font-weight: 500;
+    color: var(--workdesk-sidebar-ink);
+  }
+  [data-inbox-fold] svg {
+    order: 3;
+    margin-inline-start: -2px;
+  }
+  [data-workdesk-completed-projects] {
+    font-size: 13px;
+  }
+  [data-inbox-fold] {
+    padding-inline: 10px 2px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--workdesk-sidebar-label);
+  }
+  [data-inbox-fold] svg {
+    transition:
+      opacity var(--motion-hover) var(--motion-ease-standard),
+      transform var(--motion-expand) var(--motion-ease-standard);
+  }
+  [data-inbox-fold][aria-expanded="true"]:not(:hover, :focus-visible) svg {
+    opacity: 0;
+  }
+  :is([data-workdesk-waiting-dot], [data-workdesk-stale-dot], [data-workdesk-failure-dot]) {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 13.5px;
+    width: 7px;
+    height: 7px;
+    margin-block-start: -3.5px;
+    border-radius: 50%;
+    transform: none;
+  }
+  [data-workdesk-row] > [data-star-activity="think"] [data-star-part] {
+    animation: none;
+  }
+  [data-workdesk-row] > [data-star-activity] {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 9px;
+    width: 16px;
+    height: 16px;
+    margin-block-start: -8px;
+    transform: none;
+    color: var(--workdesk-sidebar-accent);
+  }
+  [data-workdesk-stale-dot] {
+    background: var(--workdesk-sidebar-meta);
+  }
+
+  /* Whoever is working reads at a glance: bold name, and the word where the date was. */
+  [data-workdesk-row][data-busy] > .truncate,
+  [data-workdesk-busy-name] {
+    font-weight: 600;
+  }
+  [data-workdesk-assistant][data-busy] [data-workdesk-assistant-name] {
+    font-weight: 700;
+  }
+  [data-workdesk-busy] {
+    flex: none;
+    white-space: nowrap;
+    color: var(--workdesk-sidebar-accent);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  [data-workdesk-assistant] > [data-workdesk-busy] {
+    margin-inline-end: 8px;
+  }
+
+  /* A busy avatar rests in its own face; only real progress moves it (sidebarBeatMotion.ts). */
+  [data-workdesk-assistant][data-busy] .sidebar-assistant-avatar :is([data-crew-pose], .f) {
+    animation: none;
+  }
+
+  [data-beat-eyes] {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* 3×3 dots, one per conversation at work. Their resting brightness is set on each dot. */
+  [data-workdesk-dots] {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 9.5px;
+    display: grid;
+    grid-template-columns: repeat(3, 4px);
+    gap: 1.5px;
+    margin-block-start: -7.5px;
+  }
+  [data-workdesk-dots] i {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--workdesk-sidebar-accent);
+  }
+
+  /* Idle: a faint ring. Just finished: a grey check. */
+  [data-workdesk-row] > [data-workdesk-mark] {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 8px;
+    width: 18px;
+    height: 18px;
+    margin-block-start: round(down, -9px, 1px);
+  }
+  [data-workdesk-mark]::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+  }
+  /* Sized outright, on whole pixels: insets of a fraction snap the two sides differently. */
+  [data-workdesk-mark="idle"]::before {
+    top: 6px;
+    left: 6px;
+    width: 6px;
+    height: 6px;
+    border: 1.2px solid var(--workdesk-sidebar-meta);
+    border-radius: 50%;
+    opacity: 0.6;
+  }
+  [data-workdesk-row] > [data-workdesk-mark="done"]::before {
+    top: 3.5px;
+    left: 6px;
+    width: 6px;
+    height: 10px;
+    border: solid var(--workdesk-sidebar-meta);
+    border-width: 0 2px 2px 0;
+    rotate: 45deg;
+  }
+
+  /* Needs you: an amber "!" wherever the waiting dot stood. */
+  [data-workdesk-waiting-dot] {
+    inset-inline-start: 9.5px;
+    width: 15px;
+    height: 15px;
+    margin-block-start: -7.5px;
+  }
+  [data-workdesk-waiting-dot],
+  [data-workdesk-mark="waiting"] {
+    background: var(--workdesk-sidebar-wait);
+  }
+  :is([data-workdesk-waiting-dot], [data-workdesk-mark="waiting"])::before,
+  :is([data-workdesk-waiting-dot], [data-workdesk-mark="waiting"])::after {
+    content: "";
+    position: absolute;
+    left: calc(50% - 1px);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--workdesk-sidebar-cut);
+  }
+  :is([data-workdesk-waiting-dot], [data-workdesk-mark="waiting"])::before {
+    top: 22%;
+    height: 36%;
+  }
+  :is([data-workdesk-waiting-dot], [data-workdesk-mark="waiting"])::after {
+    top: 68%;
+    height: 2px;
+  }
+
+  /* On an assistant the same marks sit on the avatar's lower corner. */
+  [data-workdesk-assistant] .sidebar-assistant-avatar .badge {
+    display: none;
+  }
+  [data-workdesk-assistant-avatar] > [data-workdesk-mark] {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px var(--workdesk-sidebar-cut);
+  }
+  [data-workdesk-assistant-avatar] > [data-workdesk-mark="done"] {
+    background: var(--workdesk-sidebar-cut);
+  }
+  [data-workdesk-assistant-avatar] > [data-workdesk-mark="done"]::before {
+    top: 2px;
+    left: 4.5px;
+    width: 4px;
+    height: 7px;
+    border: solid var(--workdesk-sidebar-meta);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+
+  [data-workdesk-row][data-waiting] > .truncate,
+  [data-workdesk-inbox-entry]:not([data-workdesk-row]) > .truncate,
+  [data-workdesk-assistant][data-waiting] [data-workdesk-assistant-name] {
+    font-weight: 600;
+  }
+  [data-workdesk-row-status="confirm"],
+  [data-workdesk-row-status="blocked"],
+  [data-workdesk-assistant-notice="waiting"] {
+    box-sizing: border-box;
+    flex: none;
+    height: 18px;
+    padding-inline: 6px;
+    border: 1.5px solid var(--workdesk-sidebar-wait);
+    border-radius: 9px;
+    color: var(--workdesk-sidebar-wait);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 15px;
+    white-space: nowrap;
+  }
+  [data-workdesk-assistant-notice="done"] {
+    flex: none;
+    white-space: nowrap;
+    color: var(--workdesk-sidebar-meta);
+    font-size: 11px;
+  }
+  [data-workdesk-assistant] > [data-workdesk-assistant-notice] {
+    margin-inline-end: 8px;
+  }
+
+  [data-workdesk-failure-dot] {
+    background: light-dark(#e5484d, var(--destructive));
+  }
+
+  [data-workdesk-child] [data-workdesk-stale-dot] {
+    inset-inline-start: 38px;
+  }
+
+  [data-workdesk-usage-line] {
+    border-block-start: 1px solid var(--workdesk-sidebar-guide);
+    padding-inline: 18px 10px;
+  }
+
+  [data-workdesk-search-toggle] {
+    border-radius: 9px;
+  }
+
+  [data-workdesk-new-thread] {
+    box-shadow: 0 0.5px 1.5px rgb(30 40 80 / 10%);
+  }
+
+  [data-workdesk-new-thread]:hover {
+    box-shadow: 0 1px 4px rgb(30 40 80 / 14%);
+  }
+
+  [data-workdesk-new-thread]:active {
+    background: rgb(120 120 128 / 14%);
+    box-shadow: none;
+  }
+}
+
+html[data-workbench="orca"]
+  [data-slot="sidebar-inner"]
+  [data-workdesk-assistant][aria-current="page"] {
+  background: var(--workdesk-sidebar-selected);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-workdesk-project-overflow] {
+    transition:
+      opacity var(--motion-hover) var(--motion-ease-standard),
+      translate var(--motion-hover) var(--motion-ease-standard);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -3px;
+    }
+  }
+}
+
+[data-workdesk-project-overflow] > div {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 26px;
+}
+
+/* Windows draws its caption buttons over the app. Cover the conversation all
+   the way to the top, leaving a hit area only for the floating controls. */
+html:root.wco[data-workbench="orca"] {
+  [data-thread-details-panel="inline"]:not([aria-hidden="true"]) [data-thread-details-card] {
+    anchor-name: --workdesk-inspector;
+  }
+
+  &:has([data-orca-command-overlay]:not([data-workdesk-page="chief"])) [data-chat-header] {
+    min-height: 50px;
+    border-bottom: 0;
+    [data-liquid-chat-header] {
+      visibility: hidden;
+    }
+  }
+
+  &:has([data-thread-details-panel="inline"]:not([aria-hidden="true"]) [data-thread-details-card]) {
+    --workdesk-inline-space: var(--thread-details-panel-width);
+  }
+
+  &:has([data-workdesk-quota-slot="floating"]:not(:empty)) {
+    --workdesk-tools-width: var(--workdesk-floating-width, 286px);
+  }
+
+  [data-orca-command-overlay]:not([data-workdesk-page="chief"]) {
+    inset: 0;
+    right: max(anchor(--workdesk-inspector left, 0px), anchor(--glass-tools left, 0px));
+    --workdesk-header-clearance: max(0px, calc(
+      var(--workspace-controls-right) + var(--workdesk-tools-width, var(--workspace-titlebar-controls-reserve))
+      - var(--workdesk-inline-space, 0px)
+    ));
+    --workdesk-actions-edge: calc(100% - var(--workdesk-header-clearance));
+    clip-path: polygon(0 0, var(--workdesk-actions-edge) 0, var(--workdesk-actions-edge) 50px,
+      100% 50px, 100% 100%, 0 100%);
+
+    [data-workdesk-page-header] > div:first-child {
+      height: 54px;
+      max-width: none;
+      width: calc(100% - var(--workdesk-header-clearance));
+      margin-left: 0;
+      -webkit-app-region: drag;
+    }
+    [data-workdesk-page-header] :is(button, a, input),
+    [data-workdesk-skills-tablist] {
+      -webkit-app-region: no-drag;
+    }
+    [data-workdesk-skills-tablist] {
+      right: calc(62px + var(--workdesk-header-clearance));
+    }
+  }
+
+  @container tool-shelf (width < 730px) {
+    [data-orca-command-overlay][data-workdesk-page="automations"] [data-workdesk-page-header] {
+      padding-inline: 10px;
+    }
+  }
+
+  /* The account capsule and native controls can occupy most of a narrow header. */
+  &:has([data-workdesk-quota-slot="floating"]:not(:empty)) {
+    @container tool-shelf (width < 890px) {
+      [data-workdesk-page-header] {
+        padding-inline: 10px;
+        > div:first-child, div:has(> [data-shelf-action]) {
+          gap: 4px;
+        }
+        [data-shelf-action] {
+          padding-inline: 4px;
+        }
+      }
+      [data-workdesk-skills-tablist] {
+        right: calc(44px + var(--workdesk-header-clearance));
+        [data-workdesk-skills-tab] {
+          padding-inline: 2px;
+        }
+      }
+    }
+    @container tool-shelf (width < 820px) {
+      /* Keep the labelled plus button when the full action text will not fit. */
+      [data-workdesk-page-header] [data-shelf-action="new"] {
+        font-size: 0;
+        gap: 0;
+        width: 28px;
+      }
+    }
+    @media (width < 1050px) {
+      [data-orca-command-overlay] [data-workdesk-page-header] {
+        padding-inline: 10px;
+      }
+    }
+  }
+}

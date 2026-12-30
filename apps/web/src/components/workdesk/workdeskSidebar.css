@@ -1,0 +1,116 @@
+/* The Mac sidebar meets the edge of the window. Keep the original mobile sheet. */
+html:root[data-workbench="orca"]:not(.wco) [data-slot="sidebar-container"][data-app-sidebar] {
+  padding: 0;
+}
+html:root[data-workbench="orca"]:not(.wco)
+  [data-slot="sidebar-container"][data-app-sidebar]
+  [data-slot="sidebar-inner"]:has([data-workdesk-sidebar]) {
+  border-radius: 0;
+  border-inline-end: 1px solid color-mix(in srgb, currentColor 9%, transparent);
+  box-shadow: none;
+  background-color: color-mix(
+    in srgb,
+    var(--lg-glass, var(--sidebar)) 45%,
+    var(--lg-window-base, var(--sidebar))
+  );
+}
+[data-workdesk-sidebar] {
+  --workdesk-row-height: 31px;
+  --workdesk-sidebar-accent: light-dark(#7a69db, #ad9bff);
+  --workdesk-sidebar-selected: light-dark(rgb(92 84 140 / 12%), rgb(190 184 235 / 15%));
+
+  &::before {
+    content: none;
+  }
+  [data-workdesk-project-heading] {
+    font-size: 11px;
+  }
+  [data-workdesk-assistant-name] {
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  [data-workdesk-assistant-avatar] .sidebar-assistant-avatar {
+    --sz: 28px;
+  }
+  [data-workdesk-assistant][data-active] [data-workdesk-assistant-name] {
+    font-weight: 600;
+  }
+  [data-workdesk-project] + [data-workdesk-project] {
+    margin-block-start: 2px;
+  }
+  [data-workdesk-project-toggle] {
+    min-height: 32px;
+    font-size: 13px;
+  }
+  [data-workdesk-all-tasks][aria-current] {
+    color: var(--workdesk-sidebar-ink);
+    background: var(--workdesk-sidebar-selected);
+  }
+  :is([data-workdesk-row], [data-workdesk-inbox-entry]) {
+    min-height: var(--workdesk-row-height);
+  }
+  /* Keep distant rows at the same height before scrollIntoView reveals them. */
+  [data-workdesk-project] [data-workdesk-row-frame] {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--workdesk-row-height);
+    overflow-clip-margin: 4px;
+  }
+  [data-workdesk-judgment-row] {
+    position: relative;
+    padding-inline-end: 8px;
+  }
+  [data-workdesk-rail] .workdesk-rail-button {
+    display: inline-flex;
+    width: auto;
+    height: 32px;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  [data-workdesk-rail] .workdesk-rail-account {
+    background: transparent;
+    margin: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  [data-workdesk-rail] .workdesk-rail-account:is(:hover, [aria-expanded="true"]) {
+    background: var(--sidebar-row-hover);
+  }
+  [data-workdesk-rail] [data-workdesk-automation-new] {
+    inset: 4px 1px auto auto;
+    width: 6px;
+    height: 6px;
+    min-width: 0;
+    padding: 0;
+    background: #ef9b22;
+    box-shadow: none;
+  }
+}
+[data-workdesk-more-menu] [data-workdesk-usage-line] {
+  padding-inline: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* Keep the wordmark clear of the window controls at the 260px default. */
+html[data-workbench="orca"] [data-workdesk-top-row] {
+  gap: 1px;
+  padding-right: 7px;
+}
+html[data-workbench="orca"] [data-workdesk-brand] {
+  gap: 4px;
+  padding-left: 0;
+}
+html[data-workbench="orca"] [data-workdesk-brand] > span {
+  font-size: 14px;
+}
+html[data-workbench="orca"]
+  [data-workdesk-top-row]
+  :is([data-workdesk-sidebar-toggle], [data-workdesk-search-toggle]) {
+  width: 26px;
+  flex-shrink: 0;
+}

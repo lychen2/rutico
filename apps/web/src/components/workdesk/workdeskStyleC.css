@@ -1,0 +1,142 @@
+:root {
+  --workdesk-warm-surface: #f3f1ee;
+  --workdesk-warm-card: var(--card);
+  --workdesk-warm-segment: #e9e5df;
+  --workdesk-warm-edge: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --workdesk-warm-motion: var(--motion-ease-standard);
+  --workdesk-warm-attention: var(--lg-attention, #e8a020);
+}
+
+:root.dark {
+  --workdesk-warm-surface: color-mix(in srgb, var(--background) 92%, #b0a398);
+  --workdesk-warm-segment: color-mix(in srgb, var(--workdesk-warm-surface) 88%, var(--foreground));
+}
+
+[data-workdesk-page="automations"][data-orca-command-overlay] {
+  background: var(--workdesk-warm-surface);
+}
+
+[data-workdesk-warm-card] {
+  border: 1px solid var(--workdesk-warm-edge);
+  border-radius: 14px;
+  background: var(--workdesk-warm-card);
+  box-shadow: var(--elevation-1);
+}
+
+[data-workdesk-warm-icon] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--workdesk-warm-surface);
+  color: var(--muted-foreground);
+}
+
+[data-workdesk-warm-button] {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+  padding: 3px 10px;
+  background: var(--workdesk-warm-surface);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+button[data-workdesk-warm-button]:not(:disabled) {
+  cursor: pointer;
+}
+
+button[data-workdesk-warm-button]:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px var(--workdesk-warm-edge);
+}
+
+button[data-workdesk-warm-button]:disabled {
+  opacity: 0.55;
+}
+
+[data-workdesk-warm-button="bordered"] {
+  background: var(--workdesk-warm-card);
+  border: 1px solid var(--workdesk-warm-edge);
+}
+
+[data-workdesk-warm-button="primary"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+[data-workdesk-attention-dot] {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--workdesk-warm-attention);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--workdesk-warm-attention) 18%, transparent);
+}
+
+html:root
+  [data-workdesk-page="automations"]
+  [data-slot="switch"][data-workdesk-automation-switch][data-checked] {
+  background: var(--foreground);
+}
+
+[data-workdesk-automation-switch][data-unchecked] {
+  background: var(--workdesk-warm-segment);
+}
+
+[data-workdesk-automation-switch] > [data-slot="switch-thumb"] {
+  background: var(--workdesk-warm-card);
+}
+
+:root.dark [data-workdesk-automation-switch][data-unchecked] > [data-slot="switch-thumb"] {
+  background: var(--muted-foreground);
+}
+
+html:root[data-workbench="orca"]
+  [data-chat-composer-form]
+  button[type="submit"][data-workdesk-send] {
+  width: 32px;
+  height: 32px;
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: var(--elevation-1);
+  transition:
+    scale var(--motion-hover) var(--workdesk-warm-motion),
+    border-radius var(--motion-hover) var(--workdesk-warm-motion),
+    opacity var(--motion-hover) var(--motion-ease-standard);
+}
+
+html:root[data-workbench="orca"]
+  [data-chat-composer-form]
+  button[type="submit"][data-workdesk-send]:disabled {
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:root[data-workbench="orca"]
+    [data-chat-composer-form]
+    button[type="submit"][data-workdesk-send]:enabled:active {
+    border-radius: 10px;
+    scale: 0.96;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-workdesk-automation-switch],
+  [data-workdesk-automation-switch] > [data-slot="switch-thumb"],
+  html:root[data-workbench="orca"]
+    [data-chat-composer-form]
+    button[type="submit"][data-workdesk-send] {
+    transition: none;
+  }
+
+  html:root[data-workbench="orca"]
+    [data-chat-composer-form]
+    button[type="submit"][data-workdesk-send]:enabled {
+    scale: 1;
+  }
+}

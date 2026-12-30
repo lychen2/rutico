@@ -1,0 +1,300 @@
+/*
+ * The one judgment card: what is asked, what is suggested and why, and the buttons that settle it.
+ * Also dresses the question panel above the composer, so a question looks the same in both places.
+ */
+.jc {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-popup, 18px);
+  background: var(--card);
+  box-shadow: var(--elevation-1);
+  padding: 14px 20px 16px;
+  color: var(--contrast-foreground, var(--foreground));
+  overflow-wrap: anywhere;
+  /* 240ms: the card rises first, its lines follow. */
+  animation: jc-arrive calc(var(--motion-expand) + var(--motion-press)) var(--motion-ease-standard)
+    backwards;
+}
+.jc > * {
+  animation: jc-follow var(--motion-expand) var(--motion-ease-standard) backwards;
+}
+.jc > :nth-child(2) {
+  animation-delay: 30ms;
+}
+.jc > :nth-child(n + 3) {
+  animation-delay: var(--motion-press);
+}
+/* Stepping through a stack: the next card is already there, only its words settle. No exit wait. */
+.jc[data-swap] {
+  animation: none;
+}
+.jc[data-swap] > :not(.jc-top) {
+  animation: jc-swap var(--motion-swap) var(--motion-ease-standard) backwards;
+}
+@keyframes jc-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+@keyframes jc-follow {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes jc-swap {
+  from {
+    opacity: 0.25;
+  }
+}
+@keyframes jc-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jc,
+  .jc > *,
+  .jc[data-swap] > :not(.jc-top) {
+    animation: jc-fade 80ms linear backwards;
+  }
+  .jc > * {
+    animation: none;
+  }
+}
+
+.jc-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.jc-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  color: var(--warning-foreground);
+}
+.jc-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.jc-pager {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.jc-icon,
+.jc-link {
+  cursor: pointer;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.jc-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+.jc-icon:hover {
+  background: var(--accent);
+  color: var(--contrast-foreground, var(--foreground));
+}
+.jc-icon svg,
+.jc-link svg {
+  width: 14px;
+  height: 14px;
+}
+.jc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px;
+  font-size: 12px;
+}
+.jc-link:hover {
+  color: var(--contrast-foreground, var(--foreground));
+  text-decoration: underline;
+}
+.jc h3 {
+  margin: 6px 0 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.jc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.jc-rec {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 22px;
+}
+.jc-rec b {
+  font-weight: 600;
+}
+.jc-why {
+  display: flex;
+  gap: 12px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--muted-foreground);
+}
+.jc-why > :first-child {
+  flex: none;
+}
+.jc-why > :last-child {
+  min-width: 0;
+  white-space: pre-line;
+}
+.jc-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+.jc-option {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  cursor: pointer;
+  border-radius: 9px;
+  background: var(--muted);
+  padding: 6px 12px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+}
+.jc-option:hover {
+  background: var(--accent);
+}
+.jc-option strong {
+  font-weight: 600;
+}
+.jc-option em {
+  margin-left: 8px;
+  font-size: 11.5px;
+  font-style: normal;
+  color: var(--muted-foreground);
+}
+.jc-option small {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.jc textarea,
+.jc input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--muted);
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 20px;
+  outline: none;
+  resize: none;
+}
+.jc textarea:focus,
+.jc input[type="text"]:focus {
+  border-color: var(--stardust-accent, #5b4be0);
+  background: var(--background);
+}
+.jc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.jc-acts > .jc-link {
+  margin-right: auto;
+}
+.jc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 100%;
+  cursor: pointer;
+  border-radius: 8px;
+  background: var(--muted);
+  padding: 4px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--contrast-foreground, var(--foreground));
+  transition:
+    transform var(--motion-press) var(--motion-ease-standard),
+    background-color var(--motion-hover) var(--motion-ease-standard);
+}
+.jc-btn:hover {
+  background: var(--accent);
+}
+.jc-btn:active {
+  transform: scale(0.97);
+}
+.jc-btn[data-primary] {
+  background: var(--contrast-foreground, var(--foreground));
+  color: var(--background);
+  font-weight: 600;
+}
+.jc-btn[data-primary]:hover {
+  background: color-mix(in srgb, var(--contrast-foreground, var(--foreground)) 86%, var(--background));
+}
+.jc-btn:disabled,
+.jc-option:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.jc :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The question above the composer is the same card, standing just clear of the input. */
+[data-judgment-question][data-composer-banner-surface="attached"] {
+  --chat-composer-attachment-overlap: 0px;
+  --composer-banner-padding-block: 6px;
+  margin-bottom: calc(1rem + 9px);
+}
+[data-judgment-question][data-composer-banner-surface="attached"]::before {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-popup, 18px);
+  background: var(--card);
+  box-shadow: var(--elevation-1);
+  mask-image: none;
+}
+[data-judgment-question] {
+  animation: jc-arrive calc(var(--motion-expand) + var(--motion-press)) var(--motion-ease-standard)
+    backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-judgment-question] {
+    animation: jc-fade 80ms linear backwards;
+  }
+}
+/* Full width, so its edges sit on the input's instead of showing a second frame behind. */
+[data-slot="composer-banner-attachment"]:has([data-judgment-question]) {
+  width: 100%;
+}
+
+:is(.chief-desk, [data-workdesk-sheet-slot]) [data-chief-decision] {
+  margin: 9px 0 17px;
+}

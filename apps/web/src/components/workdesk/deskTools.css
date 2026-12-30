@@ -1,0 +1,563 @@
+/* One quiet dock. Keep all targets available without overflow at the minimum width. */
+html:root[data-workbench="orca"] [data-workdesk-sidebar] {
+  [data-workdesk-rail] {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+    justify-items: center;
+    align-items: center;
+    padding: 9px 0 10px;
+  }
+  [data-workdesk-rail] :is(.workdesk-rail-account, .workdesk-rail-button) {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    max-width: 39px;
+    height: 34px;
+    padding: 0;
+    margin: 0;
+    border-radius: 10px;
+    transition:
+      background var(--motion-hover) var(--motion-ease-standard),
+      color var(--motion-hover) var(--motion-ease-standard);
+  }
+  [data-workdesk-rail] svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.7;
+  }
+  [data-workdesk-rail] [data-active] {
+    background: var(--desk-paper, var(--card));
+    box-shadow: 0 1px 4px #29273b12;
+    color: var(--foreground);
+  }
+  [data-workdesk-rail] [data-workdesk-automation-new] {
+    top: 4px;
+    right: 5px;
+  }
+  [data-quick-thread] {
+    align-self: center;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    flex: none;
+    width: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-hover) var(--motion-ease-standard);
+  }
+  [data-quick-action] {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 23px;
+    color: var(--muted-foreground);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  [data-quick-action]:hover,
+  [data-quick-action]:focus-visible {
+    background: var(--desk-paper, var(--card));
+    color: var(--foreground);
+    outline-offset: -2px;
+  }
+  [data-quick-action="delete"]:is(:hover, :focus-visible) {
+    color: var(--destructive);
+  }
+  [data-workdesk-row-frame]:is(:hover, :focus-within) {
+    [data-quick-thread] {
+      width: 68px;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    [data-workdesk-row]
+      :is([data-workdesk-project-meta], [data-workdesk-row-status], [data-workdesk-judgment-tag]) {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    [data-workdesk-row] {
+      padding-right: 3px;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-workdesk-rail] button:hover svg {
+    animation: desk-nod 0.32s ease-out;
+  }
+}
+@keyframes desk-nod {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(-1.5px) rotate(-5deg);
+  }
+}
+
+html:root[data-workbench="orca"]
+  [data-orca-command-overlay]:is(
+    [data-workdesk-page="skills"],
+    [data-workdesk-page="automations"]
+  ) {
+  --page: light-dark(#f8f8fa, #1c1c20);
+  --sheet: light-dark(white, #28282e);
+  --fine: light-dark(#e6e6eb, #3d3d45);
+  --quiet: light-dark(#72727e, #b1b1bd);
+  --soft: light-dark(#f2f2f5, #393940);
+  --ink: light-dark(#24242a, #ededf2);
+  --purple: light-dark(#7059db, #ae99ff);
+  --blue: light-dark(#306dd7, #88acff);
+  --green: light-dark(#138060, #74caac);
+  --amber: light-dark(#a46213, #eabb74);
+  --lift: 0 2px 4px rgb(24 23 54 / 4%), 0 1px 2px rgb(28 25 60 / 3%);
+  --shelf-width: min(736px, calc(100% - 60px));
+  &:where(.wco *) {
+    inset: 0;
+    z-index: 55;
+    border-radius: 0;
+  }
+  background: var(--page);
+  color: var(--ink);
+  container: tool-shelf / inline-size;
+  [data-workdesk-page-header] {
+    border-bottom: 1px solid var(--fine);
+    background: color-mix(in srgb, var(--page), var(--sheet) 35%);
+    padding-inline: 22px;
+    > div:first-child {
+      height: 53px;
+      max-width: none;
+    }
+    h1 {
+      font-size: 14px;
+      letter-spacing: 0;
+      font-weight: 600;
+    }
+    [data-workdesk-page-back] {
+      background: transparent;
+    }
+    [data-workdesk-page-back]:hover {
+      background: var(--soft);
+    }
+  }
+  [data-shelf-action],
+  [data-skill-insert] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--ink);
+    border-radius: 9px;
+    border: none;
+    background: var(--soft);
+    cursor: pointer;
+    flex: none;
+    &:hover {
+      background: color-mix(in srgb, var(--ink) 9%, var(--soft));
+    }
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+  }
+  [data-shelf-action="new"] {
+    background: var(--ink);
+    color: var(--sheet);
+  }
+  [data-shelf-action="new"]:hover {
+    background: color-mix(in srgb, var(--ink) 89%, var(--sheet));
+  }
+  [data-workdesk-skills-bar] {
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    width: var(--shelf-width);
+    padding: 44px 0 18px;
+    height: auto;
+    gap: 12px;
+    border: none;
+    background: none;
+    &:not(:has([data-workdesk-skills-searchbox])) {
+      padding-top: 20px;
+    }
+  }
+  [data-workdesk-skills-tablist] {
+    display: flex;
+    position: absolute;
+    top: 12px;
+    right: 62px;
+    [data-workdesk-skills-tab] {
+      font-size: 12px;
+      height: 26px;
+    }
+  }
+  [data-workdesk-skills-searchbox] {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 11px;
+    height: 48px;
+    max-width: none;
+    border-radius: 14px;
+    background: var(--sheet);
+    border: 1px solid var(--fine);
+    box-shadow: var(--lift);
+    padding: 0 14px;
+    cursor: text;
+    &:focus-within {
+      border-color: color-mix(in srgb, var(--fine), var(--purple) 32%);
+    }
+    > svg {
+      width: 17px;
+      height: 17px;
+      color: var(--ink);
+    }
+    > input {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      font-size: 14px;
+      color: var(--ink);
+      border: none;
+      background: none;
+      box-shadow: none;
+    }
+    > [data-workdesk-skills-kbd] {
+      display: none;
+    }
+    [data-skill-favorites] {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      white-space: nowrap;
+      color: var(--quiet);
+      cursor: pointer;
+    }
+    [data-skill-favorites] svg {
+      width: 14px;
+      height: 14px;
+    }
+    [data-skill-favorites]:is(:hover, [aria-pressed="true"]) {
+      color: var(--purple);
+    }
+  }
+  [data-workdesk-skills-scroll],
+  [data-workdesk-automations] {
+    display: block;
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 max(24px, calc((100% - 736px) / 2)) 44px;
+    scrollbar-gutter: stable both-edges;
+  }
+  [data-workdesk-skills-scroll] {
+    padding-inline: max(24px, calc((100% - 748px) / 2));
+  }
+  [data-workdesk-skills-meta][hidden] {
+    display: none;
+  }
+  [data-workdesk-skills-section] {
+    display: contents;
+  }
+  [data-workdesk-skills-group] {
+    display: none;
+  }
+  [data-skills-grid],
+  [data-workdesk-skills-scroll] > [data-workdesk-skills-list]:has([data-workdesk-skill-item]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+    margin: 0;
+    align-items: start;
+  }
+  [data-skills-grid] [data-workdesk-skills-list] {
+    display: contents;
+  }
+  [data-workdesk-skill-item] {
+    position: relative;
+    overflow: hidden;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    background: var(--sheet);
+    border-radius: 14px;
+    border: 1px solid var(--fine);
+    box-shadow: var(--lift);
+    &:has([data-active], [data-open]),
+    &:hover {
+      border-color: color-mix(in srgb, var(--purple) 28%, var(--fine));
+    }
+    [data-workdesk-skills-row] {
+      margin: 0;
+      background: none;
+      min-height: 71px;
+      gap: 8px;
+      padding: 10px 12px;
+    }
+    [data-workdesk-skill] {
+      min-width: 0;
+      gap: 10px;
+    }
+    [data-workdesk-skills-name] {
+      display: block;
+      font-size: 13px;
+      font-weight: 580;
+      color: var(--ink);
+      line-height: 20px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    [data-workdesk-skills-desc] {
+      font-size: 11.5px;
+      color: var(--quiet);
+      line-height: 19px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      display: block;
+    }
+    [data-workdesk-skills-text] {
+      display: block;
+      min-width: 0;
+    }
+    [data-workdesk-skills-summary],
+    [data-workdesk-skills-switch],
+    [data-workdesk-skills-tag] {
+      display: none;
+    }
+    [data-workdesk-skill-detail] {
+      margin: 0;
+      padding: 12px;
+      overflow-wrap: anywhere;
+    }
+    [data-skill-star] {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 26px;
+      height: 28px;
+      color: var(--quiet);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    [data-skill-star]:is(:hover, [aria-pressed="true"]) {
+      color: var(--purple);
+    }
+    [data-skill-star]:hover {
+      background: var(--soft);
+    }
+    [data-skill-insert] {
+      padding-inline: 10px;
+    }
+  }
+  [data-workdesk-skill-item],
+  [data-workdesk-automation-row] {
+    --glyph: var(--purple);
+  }
+  [data-skill-category="content"],
+  [data-skill-category="computer"],
+  [data-schedule-kind="fixed_time"] {
+    --glyph: var(--blue);
+  }
+  [data-skill-category="engineering"],
+  [data-skill-category="trading"],
+  [data-schedule-kind="once"],
+  [data-automation-state="failed"] {
+    --glyph: var(--amber);
+  }
+  [data-skill-category="research"],
+  [data-skill-category="other"],
+  [data-schedule-kind="webhook"] {
+    --glyph: var(--green);
+  }
+  [data-skill-tint="purple"],
+  [data-automation-icon="web"] {
+    --glyph: var(--purple);
+  }
+  [data-skill-tint="blue"],
+  [data-automation-icon="calendar"] {
+    --glyph: var(--blue);
+  }
+  [data-skill-tint="green"] {
+    --glyph: var(--green);
+  }
+  [data-skill-tint="amber"],
+  [data-automation-icon="night"],
+  [data-workdesk-automation-row][data-automation-state="failed"] {
+    --glyph: var(--amber);
+  }
+  [data-workdesk-skill-item] [data-workdesk-skills-icon],
+  [data-workdesk-warm-icon] {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    color: var(--glyph);
+    background: color-mix(in srgb, var(--glyph) 10%, var(--sheet));
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+  [data-chief-help] {
+    margin-top: 22px;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-height: 64px;
+    border: 1px dashed color-mix(in srgb, var(--quiet) 22%, transparent);
+    border-radius: 14px;
+    padding: 13px 16px;
+    strong {
+      font-size: 13px;
+      font-weight: 600;
+    }
+    small {
+      display: block;
+      margin-top: 3px;
+      color: var(--quiet);
+      font-size: 12px;
+    }
+    [data-shelf-action] {
+      margin-inline-start: auto;
+      background: color-mix(in srgb, var(--ink) 6%, transparent);
+    }
+    .sidebar-assistant-avatar {
+      flex: none;
+      width: 32px;
+      height: 32px;
+    }
+  }
+  [data-workdesk-automations] {
+    padding-top: 44px;
+    padding-inline: max(24px, calc((100% - 748px) / 2));
+  }
+  [data-desk-tabs] {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    margin-bottom: 22px;
+  }
+  [data-desk-tabs] button {
+    font-size: 12px;
+    color: var(--quiet);
+    padding: 0 13px;
+    height: 26px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  [data-desk-tabs] [aria-pressed="true"] {
+    color: var(--ink);
+    font-weight: 560;
+    background: var(--sheet);
+    box-shadow: var(--lift);
+  }
+  [data-desk-count] {
+    font-size: 12px;
+    color: var(--quiet);
+    margin: 0 4px 11px;
+  }
+  [data-desk-count] span {
+    color: var(--amber);
+  }
+  [data-desk-schedules] {
+    padding: 0 16px;
+    border: 1px solid var(--fine);
+    border-radius: 15px;
+    background: var(--sheet);
+    box-shadow: var(--lift);
+  }
+  [data-desk-schedules]:empty {
+    display: none;
+  }
+  [data-workdesk-automation-row] {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 0;
+    + [data-workdesk-automation-row] {
+      border-top: 1px solid var(--fine);
+    }
+    > div:first-child {
+      min-height: 70px;
+      gap: 15px;
+    }
+    [aria-expanded] > svg {
+      opacity: 0;
+    }
+    [aria-expanded]:is(:hover, :focus-visible) > svg {
+      opacity: 0.8;
+    }
+    [data-desk-result] {
+      color: var(--quiet);
+      font-size: 12px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    [data-desk-result]:hover {
+      color: var(--ink);
+    }
+    [data-workdesk-automation-switch] {
+      width: 34px;
+      height: 20px;
+    }
+    [data-workdesk-automation-switch][aria-checked="true"] {
+      background: var(--purple);
+    }
+  }
+}
+@container tool-shelf (width<752px) {
+  [data-orca-command-overlay] [data-skills-grid],
+  [data-orca-command-overlay] [data-workdesk-skills-scroll] > [data-workdesk-skills-list] {
+    grid-template-columns: 1fr !important;
+  }
+}
+@container tool-shelf (width<515px) {
+  [data-workdesk-page-header] {
+    padding-inline: 10px !important;
+  }
+  [data-workdesk-skills-bar] {
+    width: calc(100% - 24px) !important;
+    padding-block: 16px !important;
+  }
+  [data-workdesk-skills-scroll],
+  [data-workdesk-automations] {
+    padding: 0 12px 24px !important;
+  }
+  [data-workdesk-automations] {
+    padding-top: 18px !important;
+  }
+  [data-workdesk-automation-row] > div:first-child {
+    gap: 7px !important;
+  }
+  [data-chief-help] .sidebar-assistant-avatar {
+    display: none;
+  }
+  [data-workdesk-automation-row] [data-desk-result] {
+    font-size: 11px !important;
+  }
+  [data-workdesk-skill-item] [data-workdesk-skills-row] {
+    gap: 3px !important;
+    padding: 8px !important;
+  }
+  [data-workdesk-skills-tab] span {
+    display: none;
+  }
+}

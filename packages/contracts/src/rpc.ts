@@ -494,6 +494,25 @@ import {
   ScheduledTaskUpsertInput,
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
+import {
+  ORG_WS_METHODS,
+  OrgAck,
+  OrgAnswerDecisionInput,
+  OrgAssignment,
+  OrgCancelWorkItemInput,
+  OrgConvertWorkItemInput,
+  OrgDeleteBotInput,
+  OrgDispatchInput,
+  OrgDispatchResult,
+  OrgError,
+  OrgImportLegacyBotsInput,
+  OrgResultCard,
+  OrgResultCardInput,
+  OrgRevokeDutyInput,
+  OrgSetDutyActiveInput,
+  OrgSnapshot,
+  OrgUpsertBotInput,
+} from "./organization.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -2626,6 +2645,87 @@ const WsWorkflowsDeleteDefinitionRpc = Rpc.make(WS_METHODS.workflowsDeleteDefini
   error: EnvironmentAuthorizationError,
 });
 
+const OrgRpcError = Schema.Union([OrgError, EnvironmentAuthorizationError]);
+
+const WsOrgGetSnapshotRpc = Rpc.make(ORG_WS_METHODS.getSnapshot, {
+  payload: Schema.Struct({}),
+  success: OrgSnapshot,
+  error: OrgRpcError,
+});
+
+const WsOrgSubscribeRpc = Rpc.make(ORG_WS_METHODS.subscribe, {
+  payload: Schema.Struct({}),
+  success: OrgSnapshot,
+  error: OrgRpcError,
+  stream: true,
+});
+
+const WsOrgPreviewAssignmentRpc = Rpc.make(ORG_WS_METHODS.previewAssignment, {
+  payload: OrgDispatchInput,
+  success: OrgAssignment,
+  error: OrgRpcError,
+});
+
+const WsOrgDispatchRpc = Rpc.make(ORG_WS_METHODS.dispatch, {
+  payload: OrgDispatchInput,
+  success: OrgDispatchResult,
+  error: OrgRpcError,
+});
+
+const WsOrgResultCardRpc = Rpc.make(ORG_WS_METHODS.resultCard, {
+  payload: OrgResultCardInput,
+  success: OrgResultCard,
+  error: OrgRpcError,
+});
+
+const WsOrgAnswerDecisionRpc = Rpc.make(ORG_WS_METHODS.answerDecision, {
+  payload: OrgAnswerDecisionInput,
+  success: OrgAck,
+  error: OrgRpcError,
+});
+
+const WsOrgDeleteBotRpc = Rpc.make(ORG_WS_METHODS.deleteBot, {
+  payload: OrgDeleteBotInput,
+  success: OrgAck,
+  error: OrgRpcError,
+});
+
+const WsOrgUpsertBotRpc = Rpc.make(ORG_WS_METHODS.upsertBot, {
+  payload: OrgUpsertBotInput,
+  success: OrgAck,
+  error: OrgRpcError,
+});
+
+const WsOrgSetDutyActiveRpc = Rpc.make(ORG_WS_METHODS.setDutyActive, {
+  payload: OrgSetDutyActiveInput,
+  success: OrgAck,
+  error: OrgRpcError,
+});
+
+const WsOrgRevokeDutyRpc = Rpc.make(ORG_WS_METHODS.revokeDuty, {
+  payload: OrgRevokeDutyInput,
+  success: OrgAck,
+  error: OrgRpcError,
+});
+
+const WsOrgConvertWorkItemRpc = Rpc.make(ORG_WS_METHODS.convertWorkItem, {
+  payload: OrgConvertWorkItemInput,
+  success: OrgAck,
+  error: OrgRpcError,
+});
+
+const WsOrgCancelWorkItemRpc = Rpc.make(ORG_WS_METHODS.cancelWorkItem, {
+  payload: OrgCancelWorkItemInput,
+  success: OrgAck,
+  error: OrgRpcError,
+});
+
+const WsOrgImportLegacyBotsRpc = Rpc.make(ORG_WS_METHODS.importLegacyBots, {
+  payload: OrgImportLegacyBotsInput,
+  success: OrgAck,
+  error: OrgRpcError,
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2819,6 +2919,19 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsGetDefinitionRpc,
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
+  WsOrgGetSnapshotRpc,
+  WsOrgSubscribeRpc,
+  WsOrgPreviewAssignmentRpc,
+  WsOrgDispatchRpc,
+  WsOrgResultCardRpc,
+  WsOrgAnswerDecisionRpc,
+  WsOrgDeleteBotRpc,
+  WsOrgUpsertBotRpc,
+  WsOrgSetDutyActiveRpc,
+  WsOrgRevokeDutyRpc,
+  WsOrgConvertWorkItemRpc,
+  WsOrgCancelWorkItemRpc,
+  WsOrgImportLegacyBotsRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

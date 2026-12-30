@@ -1,4 +1,11 @@
 import {
+  ChiefRouting,
+  assignBot,
+  chiefTurn,
+  routeToProject,
+} from "../orchestration-v2/chiefRouting.ts";
+import { ToolStore } from "../organization/OrganizationStore.ts";
+import {
   CommandId,
   ProviderDriverKind,
   type RunId,
@@ -3212,13 +3219,12 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
-      if (
-        input.target?.projectId !== undefined &&
-        input.target.projectId !== parent.thread.projectId
-      ) {
+      const destination = input.target?.projectId;
+      const crossProject = destination !== undefined && destination !== parent.thread.projectId;
+      if (crossProject && !(yield* ChiefRouting)) {
         return yield* failure(
           "invalid_request",
-          "A local task runs in this thread's project. Omit target.projectId, or pass target.environmentId to run it in that environment's project.",
+          "Local delegation is restricted to this project.",
         );
       }
       const parentRun =
@@ -3234,6 +3240,89 @@ const make = Effect.gen(function* () {
           "Delegated tasks require an active run owned by this MCP provider session.",
         );
       }
+      let projectTarget: { readonly id: typeof parent.thread.projectId; readonly workspaceRoot: string } | undefined;
+      let ceiling = parent.thread.runtimeMode;
+      if (crossProject || input.botId !== undefined) {
+        yield* assertLiveCaller(scope, parent);
+        const history = yield* loadThreadRecords(parent.thread.id, ["messages", "runs"], {
+          messageRoles: ["user"],
+        });
+        if (!chiefTurn(history, parentRun)) {
+          return yield* failure(
+            "invalid_request",
+            input.botId !== undefined
+              ? "Only the chief can assign an assistant."
+              : "Only the chief assistant can delegate to another local project.",
+          );
+        }
+      }
+      let bot:
+        | {
+            readonly id: string;
+            readonly name: string;
+            readonly role: string;
+            readonly soul: string;
+            readonly memory: string;
+            readonly authority: string;
+            readonly isChief: boolean;
+            readonly projectIds: readonly string[];
+            readonly modelSelection: ModelSelection | null;
+          }
+        | undefined;
+      if (input.botId !== undefined) {
+        const assistantStore = yield* ToolStore;
+        if (!assistantStore)
+          return yield* failure("invalid_request", "Assistant directory unavailable.");
+        const snapshot = yield* assistantStore.getSnapshot.pipe(
+          Effect.mapError(() =>
+            failure("orchestration_error", "Cannot read the assistant directory."),
+          ),
+        );
+        bot = snapshot.bots.find((b) => b.id === input.botId);
+        if (!bot || bot.isChief)
+          return yield* failure(
+            "invalid_request",
+            "Assistant unavailable or deleted: " + input.botId,
+          );
+        if (
+          bot.projectIds.length &&
+          !bot.projectIds.includes(destination ?? parent.thread.projectId)
+        )
+          return yield* failure(
+            "invalid_request",
+            "Assistant disabled for this project: " + bot.name,
+          );
+      }
+      if (crossProject) {
+        const resolved = yield* requireProject(destination);
+        if (resolved.archivedAt != null || resolved.deletedAt !== null) {
+          return yield* failure(
+            "invalid_request",
+            `Project ${destination} is archived or deleted.`,
+          );
+        }
+        projectTarget = resolved;
+        const settings = yield* serverSettings.getSettings.pipe(
+          Effect.mapError(() =>
+            failure("orchestration_error", "Unable to read project permissions."),
+          ),
+        );
+        const limit = resolveProjectSettings(settings, destination, resolved).settings
+          .defaultRuntimeMode;
+        if (runtimeModeRank(limit) < runtimeModeRank(ceiling)) ceiling = limit;
+      }
+      const execution =
+        projectTarget === undefined
+          ? parent
+          : {
+              thread: {
+                ...parent.thread,
+                projectId: projectTarget.id,
+                branch: null,
+                worktreePath: null,
+                runtimeMode: ceiling,
+              },
+            };
       const providers = yield* loadProviders;
       const key = yield* requestKey(input.clientRequestId);
       const commandId = stableCommandId({
@@ -3243,10 +3332,18 @@ const make = Effect.gen(function* () {
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
       const target = yield* resolveTargetRechecking({
-        parent,
-        target: input.target,
+        parent: execution,
+        target: bot
+          ? bot.modelSelection
+            ? {
+                providerInstanceId: bot.modelSelection.instanceId,
+                model: bot.modelSelection.model,
+                options: bot.modelSelection.options ?? [],
+              }
+            : undefined
+          : input.target,
         providers,
-        cwd: yield* parentWorkspaceCwd(parent),
+        cwd: projectTarget?.workspaceRoot ?? (yield* parentWorkspaceCwd(parent)),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
@@ -3339,6 +3436,7 @@ const make = Effect.gen(function* () {
           // receipt-replay exemption, so no separate assert runs here.
           const result = yield* threadManagement
             .dispatch({
+              ...(projectTarget ? routeToProject(projectTarget.id) : {}),
               type: "delegated_task.request",
               createdBy: "agent",
               creationSource: "mcp",
@@ -3347,7 +3445,20 @@ const make = Effect.gen(function* () {
               parentRunId: parentRun.id,
               parentNodeId,
               task: taskPrompt(input),
-              ...(title === undefined ? {} : { title }),
+              ...(bot
+                ? {
+                    ...assignBot(bot.id, {
+                      name: bot.name,
+                      role: bot.role,
+                      soul: bot.soul,
+                      memory: bot.memory,
+                      authority: bot.authority,
+                    }),
+                    title: bot.name.trim().slice(0, 512) || bot.id,
+                  }
+                : title === undefined
+                  ? {}
+                  : { title }),
               modelSelection: target.modelSelection,
               runtimeMode,
               interactionMode,

@@ -1,0 +1,417 @@
+/*
+ * The 技能与工具 page (design 2A, 2026-12-08): one list, one left line. Everything here reads the
+ * theme's own variables, so light and dark follow without a second set of values. Icons, switches
+ * and chips are neutral grey; the only colour on the page is none.
+ *
+ * Spacing is the grid 4·6·8·10·12·16·20·24, radii 10·16·999 (6 for chips, 4 for the match
+ * mark), type 15·14·13·11.5·11, motion 120ms on the standard curve.
+ */
+[data-workdesk-skills-page] {
+  --sk-chip: var(--lg-chip, color-mix(in srgb, var(--foreground) 8%, transparent));
+  --sk-hover: color-mix(in srgb, var(--foreground) 5%, transparent);
+  --sk-sel: color-mix(in srgb, var(--foreground) 9%, transparent);
+  --sk-mark: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --sk-faint: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  --sk-edge: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --sk-halo: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --sk-pad: 24px;
+  --sk-bleed: 10px;
+  --sk-fade: var(--motion-hover) var(--motion-ease-standard);
+}
+
+/* ── The bar: tabs on the left, search on the right ─────────────────────────────────────────── */
+[data-workdesk-skills-bar] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 6px var(--sk-pad) 8px;
+}
+[data-workdesk-skills-tablist] {
+  display: inline-flex;
+  gap: 4px;
+  /* The first tab's text sits on the page's one left line; its grey pill reaches out past it. */
+  margin-inline-start: -12px;
+}
+[data-workdesk-skills-tab] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background-color var(--sk-fade),
+    color var(--sk-fade);
+}
+[data-workdesk-skills-tab]:hover {
+  background: var(--sk-hover);
+}
+[data-workdesk-skills-tab][aria-selected="true"] {
+  background: var(--sk-sel);
+  color: var(--foreground);
+  font-weight: 600;
+}
+[data-workdesk-skills-tab] > span {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--sk-faint);
+}
+
+/* ── Search: white 56 %, blur 30, a 0.5px edge, shadow height 1; focus adds a grey halo ──────── */
+[data-workdesk-skills-searchbox] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 264px;
+  height: 32px;
+  margin-inline-start: auto;
+  padding: 0 6px 0 12px;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  background: var(--lg-glass, color-mix(in srgb, var(--background) 56%, transparent));
+  -webkit-backdrop-filter: var(--lg-backdrop, blur(30px) saturate(180%));
+  backdrop-filter: var(--lg-backdrop, blur(30px) saturate(180%));
+  box-shadow:
+    0 0 0 0.5px var(--lg-glass-edge, var(--border)),
+    var(--elevation-1);
+  transition: box-shadow var(--sk-fade);
+}
+[data-workdesk-skills-searchbox]:focus-within {
+  box-shadow:
+    0 0 0 0.5px var(--sk-edge),
+    0 0 0 4px var(--sk-halo),
+    var(--elevation-1);
+}
+[data-workdesk-skills-searchbox] svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+[data-workdesk-skills-search] {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  font-size: 13px;
+  color: var(--foreground);
+}
+[data-workdesk-skills-search]::placeholder {
+  color: var(--sk-faint);
+}
+[data-workdesk-skills-searchbox] > [data-workdesk-skills-kbd] {
+  margin-inline-end: 4px;
+}
+[data-workdesk-skills-clear] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--sk-chip);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+[data-workdesk-skills-clear] svg {
+  width: 11px;
+  height: 11px;
+}
+
+[data-workdesk-skills-kbd] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 5px;
+  border-radius: 6px;
+  background: var(--sk-chip);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* ── The scrolling list ─────────────────────────────────────────────────────────────────────── */
+[data-workdesk-skills-scroll] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--sk-pad) 16px;
+}
+[data-workdesk-skills-meta] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+[data-workdesk-skills-meta] b {
+  font-weight: 600;
+  color: var(--foreground);
+}
+[data-workdesk-skills-meta] [data-workdesk-skills-hints] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  font-size: 11.5px;
+}
+[data-workdesk-skills-meta] [data-workdesk-skills-hints] > span + span {
+  margin-inline-start: 6px;
+}
+[data-workdesk-skills-group] {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+[data-workdesk-skills-group] > span {
+  font-size: 11.5px;
+  color: var(--sk-faint);
+}
+
+[data-workdesk-skills-row] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* The grey of hover and selection bleeds past the left line; the content stays on it. */
+  margin-inline: calc(-1 * var(--sk-bleed));
+  padding: 8px var(--sk-bleed);
+  border-radius: 10px;
+  transition: background-color var(--sk-fade);
+}
+[data-workdesk-skills-row]:hover {
+  background: var(--sk-hover);
+}
+[data-workdesk-skills-row]:is([data-active], [data-open]) {
+  background: var(--sk-sel);
+}
+:is([data-workdesk-skill], [data-workdesk-skills-main]) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: start;
+}
+button[data-workdesk-skill] {
+  cursor: pointer;
+}
+[data-workdesk-skill]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+[data-workdesk-skills-icon] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--sk-chip);
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+}
+[data-workdesk-skills-icon] svg {
+  width: 16px;
+  height: 16px;
+}
+[data-workdesk-skills-text] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+[data-workdesk-skills-name] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+[data-workdesk-skills-name] > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-workdesk-skills-tag] {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: var(--sk-chip);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+[data-workdesk-skills-desc] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+[data-workdesk-skills-summary] {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+/* A skill that is off reads quieter, all of it. */
+[data-workdesk-skills-row][data-off] :is([data-workdesk-skills-icon], [data-workdesk-skills-text]) {
+  opacity: 0.55;
+}
+
+mark[data-workdesk-skills-mark] {
+  margin-inline: -1px;
+  padding-inline: 1px;
+  border-radius: 4px;
+  background: var(--sk-mark);
+  color: var(--foreground);
+  font-weight: inherit;
+}
+
+/* ── The switch: grey, never green ──────────────────────────────────────────────────────────── */
+[data-workdesk-skills-switch] {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  cursor: default;
+  opacity: 0.65;
+}
+[data-workdesk-skills-switch][aria-checked="true"] {
+  background: color-mix(in srgb, var(--foreground) 62%, transparent);
+}
+[data-workdesk-skills-switch]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--background);
+  transition: transform var(--motion-hover) var(--motion-ease-standard);
+}
+[data-workdesk-skills-switch][aria-checked="true"]::after {
+  transform: translateX(14px);
+}
+.dark [data-workdesk-skills-switch][aria-checked="false"]::after {
+  background: color-mix(in srgb, var(--foreground) 70%, transparent);
+}
+
+/* ── The rules of one skill, opened under its row ───────────────────────────────────────────── */
+[data-workdesk-skill-detail] {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  align-items: center;
+  gap: 10px 12px;
+  /* Starts under the name, past the icon. */
+  margin: 2px 0 8px 44px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--sk-hover);
+  font-size: 13px;
+}
+[data-workdesk-skill-detail] > dt {
+  color: var(--muted-foreground);
+}
+[data-workdesk-skill-detail] > dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--foreground);
+}
+[data-workdesk-skills-hint] {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+[data-workdesk-skills-readonly-note] {
+  margin: 0 0 8px 58px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+[data-workdesk-skills-pill] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  background: var(--sk-chip);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--sk-fade);
+}
+[data-workdesk-skills-pill][data-workdesk-skills-readonly] {
+  cursor: default;
+}
+[data-workdesk-skills-pill]:not([data-workdesk-skills-readonly]):hover {
+  background: var(--sk-sel);
+}
+[data-workdesk-skills-pill][data-small] {
+  padding-inline: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  cursor: default;
+}
+[data-workdesk-skills-pill][data-action] {
+  gap: 5px;
+  padding-inline: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+[data-workdesk-skills-pill][data-action]:hover {
+  color: var(--foreground);
+}
+[data-workdesk-skills-pill] svg {
+  width: 13px;
+  height: 13px;
+}
+[data-workdesk-skills-code] {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+/* ── Nothing found: the frame stays, one line and one way out ───────────────────────────────── */
+[data-workdesk-skills-empty] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}

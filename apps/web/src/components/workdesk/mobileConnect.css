@@ -1,0 +1,255 @@
+/*
+ * 连手机 dialog. Same material as the workbench: the popup is the one glass layer (dialog-glass),
+ * everything inside is a plain fill, never glass on glass. Radii are concentric: popup 22,
+ * QR card 16, track and rows 10-12, thumb 9. Colour stays grey; motion uses the workbench curve
+ * (--motion-ease-standard) and the shared durations, and is off under reduced motion.
+ */
+[data-slot="dialog-popup"].mobile-connect {
+  --mc-slide: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  --mc-fill: var(--lg-chip, color-mix(in srgb, var(--foreground) 7%, transparent));
+  --mc-fill-hover: color-mix(in srgb, var(--foreground) 11%, transparent);
+  max-width: 380px;
+  border-radius: 22px;
+  padding: 16px 18px 18px;
+  gap: 12px;
+  font-size: 13px;
+  overflow-y: auto;
+
+  /* Segmented control: one thumb slides under two fixed-weight labels. */
+  .mobile-modes {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--mc-fill);
+  }
+  .mobile-thumb {
+    position: absolute;
+    inset: 3px auto 3px 3px;
+    width: calc((100% - 6px) / 2);
+    border-radius: 9px;
+    background: var(--lg-row-hover, var(--card));
+    box-shadow:
+      var(--lg-row-shadow, var(--elevation-1)),
+      0 0 0 0.5px color-mix(in srgb, var(--foreground) 6%, transparent);
+    translate: 0 0;
+    scale: 1;
+    transition:
+      translate var(--mc-slide),
+      scale var(--motion-hover) var(--motion-ease-standard);
+    pointer-events: none;
+  }
+  .mobile-modes[data-mode="remote"] .mobile-thumb {
+    translate: 100% 0;
+  }
+  .mobile-modes:has(button[aria-pressed="true"]:active:not(:disabled)) .mobile-thumb {
+    scale: 0.97;
+    transition-duration: var(--mc-slide), var(--motion-press);
+  }
+  .mobile-modes button {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    border-radius: 9px;
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    transition:
+      color var(--mc-slide),
+      scale var(--motion-hover) var(--motion-ease-standard);
+  }
+  .mobile-modes button:hover:not([aria-pressed="true"]):not(:disabled) {
+    color: var(--foreground);
+  }
+  .mobile-modes button[aria-pressed="true"] {
+    color: var(--foreground);
+  }
+  .mobile-modes button:active:not(:disabled) {
+    scale: 0.97;
+    transition-duration: var(--motion-hover), var(--motion-press);
+  }
+  .mobile-modes button:disabled {
+    cursor: default;
+  }
+
+  /* The code stage keeps one fixed size, so switching mode never changes the dialog height. */
+  .mobile-code {
+    width: 216px;
+    height: 216px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 2px auto 0;
+    border-radius: 16px;
+    background: var(--mc-fill);
+    color: var(--muted-foreground);
+    text-align: center;
+    overflow: hidden;
+  }
+  .mobile-code[data-qr] {
+    background: white;
+    box-shadow:
+      var(--elevation-1),
+      0 0 0 0.5px color-mix(in srgb, var(--foreground) 8%, transparent);
+  }
+  .mobile-swap {
+    animation: mobile-rise var(--motion-enter) var(--motion-ease-standard) both;
+  }
+  .mobile-code > .mobile-swap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 14px;
+  }
+  .mobile-code[data-qr] > .mobile-swap {
+    padding: 0;
+  }
+
+  .mobile-caption {
+    display: grid;
+    align-content: center;
+    min-height: 3.2em;
+    text-align: center;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+  }
+  .mobile-caption .mobile-swap {
+    display: block;
+  }
+
+  /* Link row folds open and shut with the QR instead of popping in. */
+  .mobile-link {
+    display: grid;
+    grid-template-rows: 0fr;
+    margin-top: -12px;
+    opacity: 0;
+    transition:
+      grid-template-rows var(--mc-slide),
+      margin-top var(--mc-slide),
+      opacity var(--motion-exit) var(--motion-ease-standard);
+  }
+  .mobile-link[data-open="true"] {
+    grid-template-rows: 1fr;
+    margin-top: 0;
+    opacity: 1;
+    transition-duration: var(--mc-slide), var(--mc-slide), var(--motion-enter);
+  }
+  .mobile-link > div {
+    display: grid;
+    gap: 6px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  code {
+    display: block;
+    padding: 8px;
+    border-radius: 10px;
+    background: var(--mc-fill);
+    color: var(--foreground);
+    font-size: 11.5px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    direction: rtl;
+    unicode-bidi: plaintext;
+  }
+  small {
+    color: var(--muted-foreground);
+    font-size: 11px;
+    line-height: 1.6;
+    text-align: center;
+  }
+
+  .mobile-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .mobile-actions > *,
+  .mobile-done {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 1;
+    min-height: 34px;
+    border-radius: 10px;
+    background: var(--mc-fill);
+    color: var(--foreground);
+    cursor: pointer;
+    transition:
+      background-color var(--motion-hover) var(--motion-ease-standard),
+      scale var(--motion-hover) var(--motion-ease-standard),
+      opacity var(--motion-hover) var(--motion-ease-standard);
+  }
+  .mobile-actions > :hover:not(:disabled),
+  .mobile-done:hover {
+    background: var(--mc-fill-hover);
+  }
+  .mobile-actions > :active:not(:disabled),
+  .mobile-done:active {
+    scale: 0.98;
+    transition-duration: var(--motion-press);
+  }
+  .mobile-actions > :disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .mobile-modes button:focus-visible,
+  .mobile-actions > *:focus-visible,
+  .mobile-done:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ring, var(--foreground)) 55%, transparent);
+    outline-offset: 1px;
+  }
+
+  ol {
+    list-style: decimal inside;
+    padding: 0 2px;
+    font-size: 12.5px;
+    line-height: 1.8;
+    color: color-mix(in srgb, var(--foreground) 82%, transparent);
+    transition: opacity var(--motion-enter) var(--motion-ease-standard);
+  }
+  ol small {
+    margin-left: 4px;
+  }
+}
+
+@keyframes mobile-rise {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-popup"].mobile-connect {
+    .mobile-thumb,
+    .mobile-modes button,
+    .mobile-link,
+    .mobile-actions > *,
+    .mobile-done,
+    ol {
+      transition: none !important;
+    }
+    .mobile-swap {
+      animation: none;
+    }
+    .mobile-modes button:active,
+    .mobile-actions > :active,
+    .mobile-done:active {
+      scale: 1;
+    }
+    .mobile-modes:has(button:active) .mobile-thumb {
+      scale: 1;
+    }
+  }
+}

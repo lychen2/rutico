@@ -1584,6 +1584,9 @@ export const ServerSettings = Schema.Struct({
   ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Fold once so restarts cannot undo later UI resets. */
   projectSettingsFolded: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  chiefAutoRotate: Schema.optionalKey(Schema.Boolean),
+  /** Local text file prepended to organization prompts. */
+  orgRulesFile: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** Rename old default provider names once so users can choose them again. */
   providerDisplayNamesMigrated: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -2229,6 +2232,7 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  orgRulesFile: Schema.optionalKey(TrimmedString),
   setModelFavorites: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...ModelFavorite.fields, favorite: Schema.Boolean })),
   ),

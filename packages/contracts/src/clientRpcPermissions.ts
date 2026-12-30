@@ -15,6 +15,7 @@ import {
 } from "./auth.ts";
 import { PeerLinkLinkPairingInput } from "./peerLink.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
+import { ORG_WS_METHODS } from "./organization.ts";
 import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
@@ -114,6 +115,19 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.getSnapshot]: AuthOrchestrationReadScope,
+  [ORG_WS_METHODS.subscribe]: AuthOrchestrationReadScope,
+  [ORG_WS_METHODS.previewAssignment]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.dispatch]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.resultCard]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.answerDecision]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.deleteBot]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.upsertBot]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.setDutyActive]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.revokeDuty]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.convertWorkItem]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.cancelWorkItem]: AuthOrchestrationOperateScope,
+  [ORG_WS_METHODS.importLegacyBots]: AuthOrchestrationOperateScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

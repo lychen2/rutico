@@ -1,4 +1,6 @@
 import {
+  OrgReportRoundInput,
+  OrgRoundStatus,
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
   OrchestrationV2StopWorkflowInput,
@@ -54,6 +56,10 @@ import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
+import { ChiefArticleAccess } from "../../../organization/ChiefArticle.ts";
+import { ArticleLocator, ArticleChoice } from "../../../organization/ArticleSource.ts";
+import * as OrganizationStore from "../../../organization/OrganizationStore.ts";
+import * as OrganizationPrompts from "../../../organization/OrganizationPrompts.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
 
 const dependencies = [
@@ -98,11 +104,42 @@ const DelegateTaskTool = Tool.make("delegate_task", {
   success: OrchestratorMcpDelegateTaskResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  dependencies,
+  dependencies: [...dependencies, OrganizationStore.ToolStore],
 })
   .annotate(Tool.Title, "Delegate a child task")
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const OrgReportRoundTool = Tool.make("org_report_round", {
+  description:
+    "Close this organization Bot round. Report completed work, delegate started items with title and goal, record decisions, and describe the next wake-up. For assigned work, supply evidence of what you verified. For exactly two visual alternatives, include each option's previewPath matching the absolute path of a different image artifact already in this thread. Never guess paths. Independent reviewers must supply verdict pass, return or blocked. In started, set botId to an existing role ID or workerHint to an exact role name; omit both to inherit the current role. Call once before your final reply. Use empty arrays when there is nothing in a section.",
+  parameters: OrgReportRoundInput,
+  success: OrgRoundStatus,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [...dependencies, OrganizationStore.ToolStore, OrganizationPrompts.PrependRules],
+})
+  .annotate(Tool.Title, "Report an organization round")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenOutsideOrgBotThreads);
+
+const ChiefArticleTool = Tool.make("chief_article", {
+  description:
+    "总管家为当前项目交办公众号封面和排版。只传原稿位置。messageId 为当前会话用户消息编号，本条填 current。kind=message 读取消息原文，file 的 location 为用户原话中的项目内 .md/.txt 路径，attachment 可用 location 指定附件名或编号。只有文章名时用 kind=title，location 原样填写文章名；返回 choose 时把候选路径交给用户选择，绝不猜。不要转述正文。返回任务编号，结果需用户采用。",
+  parameters: ArticleLocator,
+  success: Schema.Union([
+    Schema.Struct({ itemId: Schema.String, version: Schema.Int }),
+    ArticleChoice,
+  ]),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [...dependencies, ChiefArticleAccess],
+})
+  .annotate(Tool.Title, "交办公众号封面和排版")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 const TaskStatusTool = Tool.make("task_status", {
@@ -400,6 +437,8 @@ const EnvironmentUnlinkTool = Tool.make("t3_environment_unlink", {
 export const OrchestratorToolkit = Toolkit.make(
   OrchestratorCapabilitiesTool,
   DelegateTaskTool,
+  OrgReportRoundTool,
+  ChiefArticleTool,
   TaskStatusTool,
   TaskCancelTool,
   WorkflowStopTool,
