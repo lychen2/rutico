@@ -392,6 +392,30 @@ export function formatShortcutLabel(
   return isMacPlatform(platform) ? parts.join("") : parts.join("+");
 }
 
+// chat.new also has Mod+Shift+O. Prefer the familiar Mod+N while it is bound.
+export function workdeskNewThreadShortcut(
+  keybindings: ResolvedKeybindingsConfig,
+  platform = navigator.platform,
+): string | null {
+  const bindings = effectiveShortcutsForCommand(keybindings, "chat.new", {
+    platform,
+    context: { terminalFocus: false, terminalOpen: false },
+  });
+  const preferred = bindings.find(
+    (key) => key.modKey && key.key.toLowerCase() === "n" && !key.shiftKey && !key.altKey,
+  );
+  const shortcut = preferred ?? bindings[0];
+  return shortcut ? formatShortcutLabel(shortcut, platform) : null;
+}
+
+// Some existing translations list both modifiers. Keep their surrounding copy.
+export function platformShortcutHint(hint: string, platform = navigator.platform): string {
+  const mac = isMacPlatform(platform);
+  return hint
+    .replace(/⌘\/Ctrl\s*\+?\s*Enter/g, mac ? "⌘Enter" : "Ctrl+Enter")
+    .replace(/⌘[^⌘\n]{0,12}Ctrl/g, mac ? "⌘" : "Ctrl");
+}
+
 export function shortcutLabelForCommand(
   keybindings: ResolvedKeybindingsConfig,
   command: KeybindingCommand | null,

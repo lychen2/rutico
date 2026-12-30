@@ -38,6 +38,7 @@ import {
   QUOTA_TOPBAR_REFRESH_MS,
   QuotaPreferencesSchema,
   createQuotaAccountsSelector,
+  isQuotaLow,
   quotaPins,
   quotaShownIds,
   quotaState,
@@ -118,6 +119,20 @@ function resetLabel(window: ReturnType<typeof quotaWindow>, now: number, bare = 
           : at.toLocaleDateString(locale, { month: "numeric", day: "numeric" });
   return bare ? `${day} ${time}` : copy("Resets {day} {time}", { day, time });
 }
+/** When a used-up account comes back: the time today, else the day. */
+function quotaRecoveryLabel(recoversAt: string, now: number): string {
+  const at = new Date(recoversAt);
+  if (!Number.isFinite(at.getTime())) return "0%";
+  const locale = readUiLocale();
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const days = Math.floor((at.getTime() - today.getTime()) / 86_400_000);
+  if (days <= 0)
+    return at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
+  if (days === 1) return copy("Tomorrow");
+  if (days < 7) return at.toLocaleDateString(locale, { weekday: "short" });
+  return at.toLocaleDateString(locale, { month: "numeric", day: "numeric" });
+}
 type QuotaWindowRow = NonNullable<ReturnType<typeof quotaWindow>>;
 /** Splits "Gemini · 本周" into a group and a window so shared pools read as small groups. */
 function windowParts(window: QuotaWindowRow) {
@@ -169,7 +184,7 @@ function QuotaIcon({
       data-compact={compact || undefined}
       data-driver={account.driver}
       data-remaining={remaining ?? undefined}
-      data-apple-low={remaining !== null && remaining <= 30 ? "" : undefined}
+      data-apple-low={isQuotaLow(remaining) ? "" : undefined}
       aria-hidden={compact || undefined}
       style={{ "--quota-progress": `${remaining ?? 0}%` } as CSSProperties}
     >
@@ -403,7 +418,11 @@ export function QuotaTopbarView({
                   </span>
                 ) : null}
                 <span className={styles["quota-chip-value"]}>
-                  {status.remaining === null ? "–" : `${status.remaining}%`}
+                  {status.remaining === null
+                    ? "–"
+                    : status.state === "current" && status.remaining <= 0 && window?.resetsAt
+                      ? quotaRecoveryLabel(window.resetsAt, now)
+                      : `${status.remaining}%`}
                 </span>
                 {!sharedWindow && window ? (
                   <span className={styles["quota-chip-window"]}>{windowName(window, true)}</span>

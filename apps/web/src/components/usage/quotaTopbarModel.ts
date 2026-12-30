@@ -185,3 +185,8 @@ export function sortQuotaAccounts(
     .toSorted((a, b) => b.rank - a.rank || a.index - b.index)
     .map(({ account }) => account);
 }
+
+/** Amber at 20% left or less: below that the reading is something to act on. */
+export const QUOTA_LOW_PERCENT = 20;
+export const isQuotaLow = (remaining: number | null): boolean =>
+  remaining !== null && remaining <= QUOTA_LOW_PERCENT;
