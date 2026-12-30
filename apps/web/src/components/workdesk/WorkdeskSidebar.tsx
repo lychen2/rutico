@@ -95,7 +95,7 @@ import { useOrcaBotStore, type OrcaCommandPanel } from "../orcaSidebar/orcaBotSt
 import { formatUsd, sortBots } from "../organization/orgLogic";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
-import { StardustMark } from "../sidebar/StardustMark";
+import { MutekiMark } from "../sidebar/MutekiMark";
 import { createQuotaAccountsSelector } from "../usage/quotaTopbarModel";
 import { WorkbenchDisclosure } from "../sidebar/WorkbenchDisclosure";
 import type { SidebarRouteReveal } from "../sidebar/routeReveal";
@@ -143,7 +143,7 @@ import {
 import { useAssistantMascotStates } from "./AssistantAvatar";
 import { SidebarAssistantAvatar } from "./SidebarAssistantAvatar";
 import "./workdeskGrid.css";
-import { StarActivity } from "../StarActivity";
+import { MutekiActivity } from "../MutekiActivity";
 import { behindWork, recentlyDone } from "./assistantMascotState";
 import { createBeat, createProgressReader } from "./progressBeat";
 import {
@@ -291,7 +291,7 @@ const WorkdeskThreadRow = memo(function WorkdeskThreadRow({
               ))}
             </span>
           ) : null}
-          {status === "review" ? <StarActivity /> : null}
+          {status === "review" ? <MutekiActivity /> : null}
           {status === "confirm" || status === "blocked" ? (
             <span data-workdesk-waiting-dot="" aria-hidden />
           ) : null}
@@ -487,7 +487,10 @@ function RailButton({
   const { text: uiText, choose: deskText } = useWorkdeskCopy();
   const hint =
     id === "mobile"
-      ? deskText("连手机 · 扫码在手机上用 Muteki", "Connect a phone · Scan to use Muteki on your phone")
+      ? deskText(
+          "连手机 · 扫码在手机上用 Muteki",
+          "Connect a phone · Scan to use Muteki on your phone",
+        )
       : id === "skills"
         ? uiText("Skills · Find and insert a skill")
         : id === "automations"
@@ -710,7 +713,9 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
     );
     const only = groups.length === 1 ? groups[0] : undefined;
     const candidate = only ? projectByKey.get(only.projectKey) : undefined;
-    const hideEmptyScratch = candidate && !only?.all.length &&
+    const hideEmptyScratch =
+      candidate &&
+      !only?.all.length &&
       isScratchProject(candidate, scratchWorkspaceRootFor(candidate.environmentId));
     return { running, groups: hideEmptyScratch ? [] : groups };
   }, [rows, botOwners, projectByKey, scratchWorkspaceRootFor]);
@@ -906,7 +911,11 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
       environmentId: thread.environmentId,
       input: { threadId: thread.id, title: trimmed },
     });
-    if (result._tag === "Failure") toastManager.add({ type: "error", title: deskText("没能改名", "Could not rename the conversation") });
+    if (result._tag === "Failure")
+      toastManager.add({
+        type: "error",
+        title: deskText("没能改名", "Could not rename the conversation"),
+      });
   };
   /** Right-click on a session: 重命名, 置顶, 归档, 删除 (as the classic sidebar offers them). */
   const openRowMenu = async (
@@ -1215,7 +1224,13 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
       await openJudgmentThread(chief, undefined, brief);
       setSentBrief(brief);
     } catch {
-      toastManager.add({ type: "error", title: deskText("没能交给总管家，请再试一次", "Could not send this to the chief. Try again.") });
+      toastManager.add({
+        type: "error",
+        title: deskText(
+          "没能交给总管家，请再试一次",
+          "Could not send this to the chief. Try again.",
+        ),
+      });
     }
     sendingFailures.current = false;
   };
@@ -1338,7 +1353,7 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
         )}
       >
         <span data-workdesk-brand="" className="flex min-w-0 flex-1 items-center gap-1.5 pl-1">
-          <StardustMark className="size-[26px] shrink-0" />
+          <MutekiMark className="size-[26px] shrink-0" />
           <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-sidebar-foreground">
             {uiText("Muteki")}
           </span>
@@ -1383,7 +1398,9 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
             className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-[11px] bg-card px-2.5 text-left transition-[background-color,box-shadow] active:shadow-none"
           >
             <SquarePenIcon className="size-4 shrink-0 text-sidebar-foreground" weight="nav" />
-            <span className="flex-1 text-[13px] font-semibold text-sidebar-foreground">{uiText("New conversation")}</span>
+            <span className="flex-1 text-[13px] font-semibold text-sidebar-foreground">
+              {uiText("New conversation")}
+            </span>
             <span className="text-[11px] font-medium tabular-nums text-sidebar-muted-foreground">
               {shortcutLabelForCommand(keybindings, "chat.new")}
             </span>
@@ -1437,9 +1454,15 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
           </section>
           {inbox.failures.length > 0 && (
             <section data-desk-failures="" className="space-y-1 px-1.5 py-1 text-xs">
-              <div className="font-medium">{inbox.failures.length === 1 ? uiText("One task failed") : uiText("{count} tasks failed", { count: inbox.failures.length })}</div>
+              <div className="font-medium">
+                {inbox.failures.length === 1
+                  ? uiText("One task failed")
+                  : uiText("{count} tasks failed", { count: inbox.failures.length })}
+              </div>
               <div className="text-sidebar-muted-foreground">
-                {[...new Set(inbox.failures.map((e) => localizedReason(e.title)))].join(locale === "en" ? ", " : "、")}
+                {[...new Set(inbox.failures.map((e) => localizedReason(e.title)))].join(
+                  locale === "en" ? ", " : "、",
+                )}
               </div>
               <button
                 type="button"
@@ -1447,7 +1470,9 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
                 disabled={!chief || sentBrief === brief}
                 onClick={() => void askChief()}
               >
-                {sentBrief === brief ? uiText("Sent to the chief") : uiText("Ask the chief to help")}
+                {sentBrief === brief
+                  ? uiText("Sent to the chief")
+                  : uiText("Ask the chief to help")}
               </button>
             </section>
           )}
@@ -1516,9 +1541,11 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
                     )}
                     strokeWidth={1.75}
                   />
-                  {completedGroups.length === 1 ? uiText("1 other project") : uiText("{count} other projects", {
-                    count: completedGroups.length,
-                  })}
+                  {completedGroups.length === 1
+                    ? uiText("1 other project")
+                    : uiText("{count} other projects", {
+                        count: completedGroups.length,
+                      })}
                 </button>
                 <WorkbenchDisclosure open={completedGroupOpen}>
                   {completedGroups.map(renderProject)}

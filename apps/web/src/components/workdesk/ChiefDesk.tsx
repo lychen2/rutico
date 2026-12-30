@@ -5,7 +5,7 @@ import ConnectedThreadPane from "../workflows/WorkflowThreadPane";
 import { ChiefTaskStateBar, Withdraw } from "./ChiefTaskStateBar";
 import { EvidenceText, URL_PATTERN } from "./EvidenceText";
 
-import { StarActivity } from "../StarActivity";
+import { MutekiActivity } from "../MutekiActivity";
 import { uiText } from "../../i18n";
 import { useMessages } from "gt-react";
 import { botRoleText } from "./botRoleText";
@@ -62,7 +62,6 @@ import {
   recordsFor,
   taskPhase,
 } from "./chiefDeskLogic";
-import sky from "./chief-daybreak.svg";
 import styles from "./chiefDesk.module.css";
 
 type Desk = Extract<NonNullable<OrcaCommandPanel>, { kind: "chief" }>;
@@ -239,7 +238,7 @@ export function ChiefDesk({ panel }: { panel: Desk }) {
         ) : j.status === "blocked" || j.status === "waiting_user" ? (
           <i />
         ) : j.status === "cancelled" ? null : (
-          <StarActivity running={j.status === "running"} />
+          <MutekiActivity running={j.status === "running"} />
         )}
         {taskPhase(j)}
       </span>
@@ -340,7 +339,10 @@ export function ChiefDesk({ panel }: { panel: Desk }) {
   const liveCount = active.length + general.length;
   const body = owner?.isChief ? (
     <div className={styles["cd-hero"]}>
-      <img alt="" src={sky} />
+      <div
+        aria-hidden="true"
+        className="mx-auto mb-3 h-1.5 w-20 rounded-full bg-gradient-to-r from-kawaii-lavender/70 via-kawaii-pink/70 to-primary/70"
+      />
       <h1>{greeting()}</h1>
       <p>
         {!live

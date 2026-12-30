@@ -39,7 +39,7 @@ import {
   useWorkdeskRows,
 } from "./useWorkdesk";
 import { useWorkdeskStore } from "./workdeskStore";
-import { StardustMark } from "../sidebar/StardustMark";
+import { MutekiMark } from "../sidebar/MutekiMark";
 import { AssistantAvatar, useAssistantMascotStates } from "./AssistantAvatar";
 import { hasUsedAssistants } from "./assistantUse";
 import { botRoleText } from "./botRoleText";
@@ -49,12 +49,13 @@ import { leaveWorkbenchOverlays } from "./workdeskActions";
 import type { DeskEntry } from "./workdeskInbox";
 import "./phoneShell.css";
 
-const phoneTabs = () => [
-  ["chat", deskText("对话", "Chats"), MessageSquare],
-  ["assistants", deskText("助手", "Assistants"), BotIcon],
-  ["todo", deskText("待办", "To do"), CircleCheck],
-] as const;
-type Tab = (ReturnType<typeof phoneTabs>)[number][0];
+const phoneTabs = () =>
+  [
+    ["chat", deskText("对话", "Chats"), MessageSquare],
+    ["assistants", deskText("助手", "Assistants"), BotIcon],
+    ["todo", deskText("待办", "To do"), CircleCheck],
+  ] as const;
+type Tab = ReturnType<typeof phoneTabs>[number][0];
 const phoneStatusNames = () => ({
   decide: deskText("等你拍板", "Needs a decision"),
   act: deskText("等你处理", "Needs action"),
@@ -165,9 +166,21 @@ export function PhoneShell({ children }: { children: ReactNode }) {
   };
   const chat = tab === "chat";
   const bots = chief ? [chief, ...others] : others;
-  const title = thread?.title || context?.title || (ref ? (bot ? assistantDisplayName(bot) : undefined) : deskText("新会话", "New conversation")) || deskText("Muteki", "Muteki");
+  const title =
+    thread?.title ||
+    context?.title ||
+    (ref
+      ? bot
+        ? assistantDisplayName(bot)
+        : undefined
+      : deskText("新会话", "New conversation")) ||
+    deskText("Muteki", "Muteki");
   const subtitle =
-    bot && assistantDisplayName(bot) === title ? botRoleText(bot.role, m).split(/[、，。]|, /)[0] || assistantDisplayName(bot) : bot ? assistantDisplayName(bot) : undefined;
+    bot && assistantDisplayName(bot) === title
+      ? botRoleText(bot.role, m).split(/[、，。]|, /)[0] || assistantDisplayName(bot)
+      : bot
+        ? assistantDisplayName(bot)
+        : undefined;
   return (
     <PhoneContext value={true}>
       <div data-phone-shell="">
@@ -190,7 +203,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
             (usesAssistants && bot ? (
               <AssistantAvatar bot={bot} state={states.get(bot.id)} size={28} />
             ) : (
-              <StardustMark className="size-7 shrink-0" />
+              <MutekiMark className="size-7 shrink-0" />
             ))}
           <button
             type="button"
@@ -198,7 +211,13 @@ export function PhoneShell({ children }: { children: ReactNode }) {
             disabled={!offline}
             onClick={() => env && void retry(env.environmentId)}
           >
-            <strong>{chat ? title : tab === "assistants" ? deskText("助手", "Assistants") : deskText("待办", "To do")}</strong>
+            <strong>
+              {chat
+                ? title
+                : tab === "assistants"
+                  ? deskText("助手", "Assistants")
+                  : deskText("待办", "To do")}
+            </strong>
             {chat && (
               <small>
                 <span>{subtitle || deskText("Muteki", "Muteki")}</span>
@@ -206,7 +225,11 @@ export function PhoneShell({ children }: { children: ReactNode }) {
                   dotClassName={connectionPhaseDotClassName(phase)}
                   pingClassName={connectionPhasePingClassName(phase)}
                 />
-                {offline ? deskText("连不上电脑 · 点此重试", "Cannot reach your computer. Tap to retry.") : pending ? deskText("正在重连…", "Reconnecting…") : deskText("已连接", "Connected")}
+                {offline
+                  ? deskText("连不上电脑 · 点此重试", "Cannot reach your computer. Tap to retry.")
+                  : pending
+                    ? deskText("正在重连…", "Reconnecting…")
+                    : deskText("已连接", "Connected")}
               </small>
             )}
           </button>
@@ -268,8 +291,14 @@ export function PhoneShell({ children }: { children: ReactNode }) {
                 <button key={entry.id} type="button" onClick={() => void openTodo(entry)}>
                   <span>
                     <em>{judgmentLabel(entry.tag)}</em>
-                    <strong>{entry.id.startsWith("failed:") ? localizedReason(entry.title) : entry.title}</strong>
-                    {recommendation && <small>{deskText("推荐 ·", "Suggested · ")} {recommendation.label}</small>}
+                    <strong>
+                      {entry.id.startsWith("failed:") ? localizedReason(entry.title) : entry.title}
+                    </strong>
+                    {recommendation && (
+                      <small>
+                        {deskText("推荐 ·", "Suggested · ")} {recommendation.label}
+                      </small>
+                    )}
                   </span>
                   <ChevronRight />
                 </button>
@@ -289,7 +318,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
             ))}
             {!todos.length && !unfinished.length && (
               <div className="phone-empty">
-                <StardustMark className="size-14" />
+                <MutekiMark className="size-14" />
                 {deskText("都处理完了", "All done")}
               </div>
             )}
@@ -317,7 +346,8 @@ export function PhoneShell({ children }: { children: ReactNode }) {
             <DialogTitle>{detail?.title ?? title}</DialogTitle>
             {detail ? (
               <p>
-                {allTasks.find((t) => t.id === detail.automationId)?.lastRunError || judgmentLabel(detail.tag)}
+                {allTasks.find((t) => t.id === detail.automationId)?.lastRunError ||
+                  judgmentLabel(detail.tag)}
               </p>
             ) : (
               <>
