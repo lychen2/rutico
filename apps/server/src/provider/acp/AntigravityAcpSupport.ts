@@ -27,6 +27,7 @@ import {
   makeAntigravityStdoutTransform,
 } from "../antigravityAuthSupport.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+export { spawnAcpAgent } from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   acpPermissionDisposition,
   type AcpRuntimePolicy,
@@ -60,6 +61,8 @@ export interface AntigravityAcpRuntimeInput extends Omit<
   readonly authMethod?: AntigravityAuthMethod;
   /** Servers the profile's own config already loads; agy keeps a session copy as `<name>_<hash>`. */
   readonly profileMcpNames?: ReadonlyArray<string>;
+  /** Named to the session's stdio MCP servers, which cannot inherit it from a shared agy. */
+  readonly threadId?: string | undefined;
 }
 
 function parseAntigravityVersion(version: string | null | undefined) {
@@ -79,6 +82,34 @@ function compareVersions(left: ReadonlyArray<number>, right: ReadonlyArray<numbe
 export const OPEN_MODEL_ACCESS_RELEASE = [1, 5, 1] as const;
 // `agy acp` 1.5.0 steers a running turn with the next prompt; the 1.4 harness queues it.
 const PROMPT_STEERING_RELEASE = [1, 5, 0] as const;
+// 1.5.26 keeps each session's MCP headers apart, and 1.6.1 runs a resumed session's commands in its
+// new directory.
+const SHARED_PROCESS_RELEASE = [1, 6, 1] as const;
+const SWITCHED_OFF = ["0", "false", "no", "off"];
+
+/** Whether threads can share one `agy acp`. Windows has no shell shim for their variables. */
+export const antigravitySharesProcess = (input: {
+  readonly platform: NodeJS.Platform;
+  readonly authMethod: AntigravityAuthMethod;
+  readonly version: string | null;
+  readonly environment: NodeJS.ProcessEnv;
+  readonly mcpServers: ReadonlyArray<EffectAcpSchema.McpServer>;
+}) => {
+  const parsed = parseAntigravityVersion(input.version);
+  const setting = input.environment.T3CODE_ANTIGRAVITY_SHARED_PROCESS?.trim().toLowerCase();
+  return (
+    !SWITCHED_OFF.includes(setting ?? "") &&
+    input.platform !== "win32" &&
+    // Its credentials once stopped working an hour after sign-in. Idle release hides that
+    // in a process of one thread, but not in a shared one, and nobody has tried it there yet.
+    input.authMethod !== "agent-platform" &&
+    // agy runs a command server until its process ends, not until the session closes. T3 runs most
+    // of them itself, behind a URL. Those that start with every session stay with agy.
+    !input.mcpServers.some((server) => "command" in server) &&
+    parsed !== undefined &&
+    compareVersions(parsed, SHARED_PROCESS_RELEASE) >= 0
+  );
+};
 
 export const antigravitySteersWithPrompt = (
   initializeResult: EffectAcpSchema.InitializeResponse,
@@ -124,11 +155,19 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
   SecureRandom.SecureRandom | Scope.Scope
 > {
   const profileMcpNames = new Set(input.profileMcpNames);
-  const withoutProfileMcp = <Options extends AcpSessionRuntime.AcpSessionActivationOptions>(
+  const threadEnvironment =
+    input.threadId === undefined ? [] : [{ name: "T3CODE_THREAD_ID", value: input.threadId }];
+  const withSessionMcp = <Options extends AcpSessionRuntime.AcpSessionActivationOptions>(
     options: Options,
   ): Options => {
     const filter = (servers: ReadonlyArray<EffectAcpSchema.McpServer> | undefined) =>
-      servers?.filter((server) => !("name" in server && profileMcpNames.has(String(server.name))));
+      servers
+        ?.filter((server) => !("name" in server && profileMcpNames.has(String(server.name))))
+        .map((server) =>
+          "command" in server && Array.isArray(server.env)
+            ? { ...server, env: [...threadEnvironment, ...server.env] }
+            : server,
+        );
     return {
       ...options,
       ...(options.mcpServers === undefined ? {} : { mcpServers: filter(options.mcpServers) }),
@@ -142,7 +181,7 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
   };
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
-      ...withoutProfileMcp(input),
+      ...withSessionMcp(input),
       authMethodId: input.authMethod ?? "oauth-personal",
       authenticateEagerly: true,
       resumeMethod: "resume",
@@ -177,16 +216,16 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
   const runtime = yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
     Effect.provide(context),
   );
-  if (profileMcpNames.size === 0) return runtime;
+  if (profileMcpNames.size === 0 && threadEnvironment.length === 0) return runtime;
   return {
     ...runtime,
-    newSession: (options) => runtime.newSession(options && withoutProfileMcp(options)),
+    newSession: (options) => runtime.newSession(options && withSessionMcp(options)),
     loadSession: (sessionId, options) =>
-      runtime.loadSession(sessionId, options && withoutProfileMcp(options)),
+      runtime.loadSession(sessionId, options && withSessionMcp(options)),
     resumeSession: (sessionId, options) =>
-      runtime.resumeSession(sessionId, options && withoutProfileMcp(options)),
+      runtime.resumeSession(sessionId, options && withSessionMcp(options)),
     forkSession: (sessionId, options, meta) =>
-      runtime.forkSession(sessionId, options && withoutProfileMcp(options), meta),
+      runtime.forkSession(sessionId, options && withSessionMcp(options), meta),
   };
 });
 

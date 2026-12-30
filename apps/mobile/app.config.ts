@@ -78,25 +78,25 @@ const RELEASE_ASSETS = {
 const VARIANT_CONFIG = {
   development: {
     appName: "Muteki Dev",
-    scheme: ["rutico-dev", "t3code-dev"],
-    iosBundleIdentifier: "com.t3tools.t3code.dev",
-    androidPackage: "com.t3tools.t3code.dev",
+    scheme: ["muteki-dev", "rutico-dev", "t3code-dev"],
+    iosBundleIdentifier: "io.github.lychen2.muteki.dev",
+    androidPackage: "io.github.lychen2.muteki.dev",
     relyingParty: "clerk.t3.codes",
     assets: DEVELOPMENT_ASSETS,
   },
   preview: {
     appName: "Muteki Preview",
-    scheme: ["rutico-preview", "rutico-nightly", "t3code-preview"],
-    iosBundleIdentifier: "com.t3tools.t3code.preview",
-    androidPackage: "com.t3tools.t3code.preview",
+    scheme: ["muteki-preview", "rutico-preview", "rutico-nightly", "t3code-preview"],
+    iosBundleIdentifier: "io.github.lychen2.muteki.preview",
+    androidPackage: "io.github.lychen2.muteki.preview",
     relyingParty: "clerk.t3.codes",
     assets: PREVIEW_ASSETS,
   },
   production: {
     appName: "Muteki",
-    scheme: ["rutico", "t3code"],
-    iosBundleIdentifier: "com.t3tools.t3code",
-    androidPackage: "com.t3tools.t3code",
+    scheme: ["muteki", "rutico", "t3code"],
+    iosBundleIdentifier: "io.github.lychen2.muteki",
+    androidPackage: "io.github.lychen2.muteki",
     relyingParty: "clerk.t3.codes",
     assets: RELEASE_ASSETS,
   },
@@ -240,10 +240,10 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 
 const config: ExpoConfig = {
   name: variant.appName,
-  slug: "t3-code",
+  slug: "muteki",
   platforms: ["ios", "android"],
   scheme: [...variant.scheme],
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.5.0",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -306,7 +306,7 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.androidIcon,
     package: variant.androidPackage,
-    versionCode: 13,
+    versionCode: 14,
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
@@ -496,6 +496,8 @@ const config: ExpoConfig = {
         ]
       : []),
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
+    "./plugins/withAndroidEdgeToEdgeBars.cjs",
+    "./plugins/withAndroidBaselineProfile.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidInputBackground.cjs",
     "./plugins/withAndroidModernPopupMenu.cjs",

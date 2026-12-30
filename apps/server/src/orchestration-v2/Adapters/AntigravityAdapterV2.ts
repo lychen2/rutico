@@ -108,10 +108,11 @@ export type AntigravityAdapterV2RuntimeInput = Omit<
 export interface AntigravityAdapterV2Options {
   readonly instanceId: ProviderInstanceId;
   readonly selfInvocation: SelfInvocation;
-  readonly makeRuntime: (
-    input: AntigravityAdapterV2RuntimeInput,
-  ) => Effect.Effect<
-    AcpSessionRuntime.AcpSessionRuntime["Service"],
+  readonly makeRuntime: (input: AntigravityAdapterV2RuntimeInput) => Effect.Effect<
+    AcpSessionRuntime.AcpSessionRuntime["Service"] & {
+      /** The log agy writes, when it joined a process that was started with another one. */
+      readonly profileMcpLogFile?: string | undefined;
+    },
     EffectAcpErrors.AcpError | ProviderSetupError,
     Scope.Scope
   >;
@@ -182,7 +183,7 @@ export function makeAntigravityAcpAdapterFlavor(
           return name === "HOME" || name === "USERPROFILE";
         });
       const profileDirectory = overridesHome ? undefined : options.profileDirectory;
-      const profileMcpLogFile =
+      const newLogFile =
         profileDirectory === undefined
           ? undefined
           : options.path.join(
@@ -198,7 +199,7 @@ export function makeAntigravityAcpAdapterFlavor(
           Scope.close(scope, Exit.void),
           options.makeRuntime({
             ...input,
-            ...(profileMcpLogFile === undefined ? {} : { profileMcpLogFile }),
+            ...(newLogFile === undefined ? {} : { profileMcpLogFile: newLogFile }),
             clientFileReads: true,
             ...((input.mcpServers?.length ?? 0) > 0
               ? { sessionSystemPromptAppend: T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS }
@@ -206,6 +207,7 @@ export function makeAntigravityAcpAdapterFlavor(
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));
+      const profileMcpLogFile = runtime.profileMcpLogFile ?? newLogFile;
       // Repair keeps state across updates, so each runtime must have one session-update handler.
       const reads = makeAntigravityReadRepair();
       const plans = makeAntigravityUpdateStepsPlans();

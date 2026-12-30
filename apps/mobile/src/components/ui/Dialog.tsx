@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 
 import { m } from "../../i18n/messages";
 import type { ConfirmDialogRequest, TextInputDialogRequest } from "./Dialog.types";
+import { setPromptOpen } from "./openPrompt";
 
 export type { ConfirmDialogRequest, TextInputDialogRequest } from "./Dialog.types";
 
@@ -22,12 +23,26 @@ export function confirm(request: ConfirmDialogRequest): void {
 }
 
 export function prompt(request: TextInputDialogRequest): void {
+  setPromptOpen(true);
   Alert.prompt(
     request.title,
     request.message,
     [
-      { text: request.cancelText ?? m(msg("Cancel")), style: "cancel", onPress: request.onCancel },
-      { text: request.confirmText, onPress: (value) => request.onConfirm(value ?? "") },
+      {
+        text: request.cancelText ?? m(msg("Cancel")),
+        style: "cancel",
+        onPress: () => {
+          setPromptOpen(false);
+          request.onCancel?.();
+        },
+      },
+      {
+        text: request.confirmText,
+        onPress: (value) => {
+          setPromptOpen(false);
+          request.onConfirm(value ?? "");
+        },
+      },
     ],
     "plain-text",
     request.initialValue,
