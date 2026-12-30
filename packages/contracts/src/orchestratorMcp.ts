@@ -190,6 +190,12 @@ export type OrchestratorMcpTerminalDelegatedTaskStatus =
   typeof OrchestratorMcpTerminalDelegatedTaskStatus.Type;
 
 export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
+  botId: Schema.optional(
+    TrimmedNonEmptyString.annotate({
+      description:
+        "Chief only. Use the listed assistant ID when named. Its configured model takes precedence.",
+    }),
+  ),
   task: OrchestratorMcpPrompt,
   // Some providers send the whole target object as JSON text.
   target: Schema.optional(

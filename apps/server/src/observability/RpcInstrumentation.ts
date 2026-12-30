@@ -1,4 +1,9 @@
-import { ORCHESTRATION_V2_WS_METHODS, WS_METHODS, type WsRpcGroup } from "@t3tools/contracts";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  ORG_WS_METHODS,
+  WS_METHODS,
+  type WsRpcGroup,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -128,6 +133,19 @@ const RPC_AGGREGATES = {
   [WS_METHODS.workflowsGetDefinition]: "workflows",
   [WS_METHODS.workflowsSaveDefinition]: "workflows",
   [WS_METHODS.workflowsDeleteDefinition]: "workflows",
+  [ORG_WS_METHODS.getSnapshot]: "organization",
+  [ORG_WS_METHODS.subscribe]: "organization",
+  [ORG_WS_METHODS.previewAssignment]: "organization",
+  [ORG_WS_METHODS.dispatch]: "organization",
+  [ORG_WS_METHODS.resultCard]: "organization",
+  [ORG_WS_METHODS.answerDecision]: "organization",
+  [ORG_WS_METHODS.deleteBot]: "organization",
+  [ORG_WS_METHODS.upsertBot]: "organization",
+  [ORG_WS_METHODS.setDutyActive]: "organization",
+  [ORG_WS_METHODS.revokeDuty]: "organization",
+  [ORG_WS_METHODS.convertWorkItem]: "organization",
+  [ORG_WS_METHODS.cancelWorkItem]: "organization",
+  [ORG_WS_METHODS.importLegacyBots]: "organization",
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",
   [WS_METHODS.scheduledTasksUpsert]: "scheduledTasks",
   [WS_METHODS.scheduledTasksSetEnabled]: "scheduledTasks",

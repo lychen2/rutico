@@ -1,0 +1,337 @@
+/*
+ * The workbench in Liquid Glass (design A2). Only the material changes; workdeskGrid.css keeps
+ * the layout.
+ *
+ * - Glass is for the functional layer only: the sidebar card, the light right card, the quota
+ *   capsule, the layout buttons and the composer. They share one material, and glass never sits
+ *   on glass: rows and chips inside use plain fills.
+ * - Content is not glass. The conversation sits on a quiet, near-solid plane between the sidebar
+ *   and the card, and user bubbles are a flat fill.
+ * - It applies with the Stardust and Apple themes and with no theme picked (the default
+ *   「跟随系统」, as a fresh install and the sandbox run); a custom theme keeps its own look.
+ * - The window is a neutral grey (DESIGN.md surface-window). Behind clear glass it shows only a
+ *   faint light-and-shade wash, no coloured blobs; the wash fades with the 玻璃透明度 slider and is
+ *   gone when the glass is opaque (100) or transparency is reduced: then the window is plain grey.
+ * - Radii are concentric: cards 16, rows 10, composer 22.
+ * - Colour only where the user acts: orange for send, amber for the one 拍板 item and the
+ *   not-finished dot, violet for 星宝 and the reasoning slider. Everything else is grey.
+ * - The 玻璃透明度 slider (glassOpacity, via liquidGlassOpacity.ts) sets --lg-glass-alpha and
+ *   --lg-plane-alpha and --lg-window-shade; its default 80 is this material.
+ *   prefers-reduced-transparency makes everything near-opaque.
+ * - backdrop-filter is used only on those five surfaces and the short scroll edge, never on rows
+ *   or messages.
+ */
+html:root[data-workbench="orca"]:is(
+    [data-theme-id="apple"],
+    [data-theme-id="stardust"],
+    :not([data-theme-id])
+  ) {
+  --lg-glass-alpha: 0.56;
+  --lg-plane-alpha: 0.82;
+  --lg-backdrop: blur(30px) saturate(180%);
+  --lg-glass: rgb(255 255 255 / var(--lg-glass-alpha));
+  --lg-glass-edge: rgb(255 255 255 / 0.9);
+  /* Height 2: the white edge and highlights of the glass over the shared raised shadow. */
+  --lg-glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 -0.5px 0 rgb(255 255 255 / 0.5),
+    0 0 0 0.5px var(--lg-glass-edge), var(--elevation-2);
+  --lg-capsule-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 -0.5px 0 rgb(255 255 255 / 0.5),
+    0 0 0 0.5px var(--lg-glass-edge), var(--elevation-1);
+  --lg-plane-rgb: 250 250 252;
+  --lg-plane: rgb(var(--lg-plane-rgb) / var(--lg-plane-alpha));
+  /* What the plane looks like over the window, for the opaque fade above the composer. */
+  --lg-plane-solid: color-mix(
+    in srgb,
+    rgb(var(--lg-plane-rgb)) calc(var(--lg-plane-alpha) * 100%),
+    #e6ebef
+  );
+  --lg-row: rgb(255 255 255 / 0.72);
+  --lg-row-hover: rgb(255 255 255 / 0.95);
+  --lg-row-shadow: var(--elevation-1);
+  --lg-chip: rgb(120 120 128 / 0.1);
+  --lg-bubble: rgb(120 120 128 / 0.09);
+  --lg-needs-you: rgb(255 159 10 / 0.12);
+  --lg-needs-you-hover: rgb(255 159 10 / 0.18);
+  --lg-send: #ff6b3d;
+  --lg-send-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 4px 12px rgb(232 85 47 / 0.35);
+  --lg-attention: #ff9f0a;
+  /* 0 (opaque glass) – 1 (clearest): how much light and shade the window shows through. */
+  --lg-window-shade: 0.6;
+  --lg-window-base: #edeef2;
+  --lg-window:
+    radial-gradient(
+      560px 440px at 10% 10%,
+      rgb(255 255 255 / calc(0.75 * var(--lg-window-shade))) 0,
+      transparent 70%
+    ),
+    radial-gradient(
+      620px 520px at 62% 108%,
+      rgb(70 74 86 / calc(0.07 * var(--lg-window-shade))) 0,
+      transparent 70%
+    ),
+    radial-gradient(
+      520px 420px at 94% 14%,
+      rgb(255 255 255 / calc(0.55 * var(--lg-window-shade))) 0,
+      transparent 70%
+    ),
+    var(--lg-window-base);
+  /* Anything that fades to the canvas colour fades to the plane's. */
+  --chat-canvas: var(--lg-plane-solid);
+}
+html:root[data-workbench="orca"]:is(
+    [data-theme-id="apple"],
+    [data-theme-id="stardust"],
+    :not([data-theme-id])
+  ).dark {
+  --lg-glass: rgb(30 30 34 / var(--lg-glass-alpha));
+  --lg-glass-edge: rgb(255 255 255 / 0.1);
+  --lg-glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px var(--lg-glass-edge), var(--elevation-2);
+  --lg-capsule-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px var(--lg-glass-edge), var(--elevation-1);
+  --lg-plane-rgb: 24 24 27;
+  --lg-plane-solid: color-mix(
+    in srgb,
+    rgb(var(--lg-plane-rgb)) calc(var(--lg-plane-alpha) * 100%),
+    #1b1d24
+  );
+  --lg-row: rgb(255 255 255 / 0.09);
+  /* A step lighter than the row at rest, never white: hover keeps the row's own text readable. */
+  --lg-row-hover: color-mix(in srgb, var(--sidebar-foreground) 14%, transparent);
+  --lg-row-shadow: var(--elevation-1);
+  --lg-chip: rgb(255 255 255 / 0.08);
+  --lg-bubble: rgb(255 255 255 / 0.07);
+  --lg-needs-you: rgb(255 159 10 / 0.16);
+  --lg-needs-you-hover: rgb(255 159 10 / 0.22);
+  --lg-send: #ff6b3d;
+  --lg-send-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 4px 12px rgb(0 0 0 / 0.4);
+  --lg-window-base: #16161a;
+  --lg-window:
+    radial-gradient(
+      560px 440px at 10% 10%,
+      rgb(255 255 255 / calc(0.05 * var(--lg-window-shade))) 0,
+      transparent 70%
+    ),
+    radial-gradient(
+      620px 520px at 62% 108%,
+      rgb(0 0 0 / calc(0.25 * var(--lg-window-shade))) 0,
+      transparent 70%
+    ),
+    var(--lg-window-base);
+}
+
+html:root[data-workbench="orca"]:is(
+    [data-theme-id="apple"],
+    [data-theme-id="stardust"],
+    :not([data-theme-id])
+  ) {
+  /* ── The window ─────────────────────────────────────────────────────────────────────────── */
+  /* DESIGN.md surface-window #EDEEF2 everywhere the window shows, the root included. */
+  background-color: var(--lg-window-base);
+  body {
+    background: var(--lg-window);
+  }
+  /* The bottom row's pages (产物 / 技能 / 团队 / 自动化, 今日简报) are one card over the middle column, solid. */
+  [data-orca-command-overlay]:not([data-workdesk-page="automations"]) {
+    background: var(--lg-plane-solid);
+  }
+  /* The layers between the window and the cards stop painting the old flat canvas. */
+  [data-slot="sidebar-inset"][data-contains-chat],
+  [data-slot="sidebar-inset"] [data-chat-layout],
+  [data-chat-header],
+  [data-chat-column] [data-workspace-area="conversation"] {
+    background: transparent;
+  }
+
+  /* ── The functional layer: one glass material ─────────────────────────────────────────── */
+  :is([data-slot="sidebar-inner"], [data-quota-topbar], [data-panel-layout-controls]) {
+    background: var(--lg-glass);
+    background-image: none;
+    border: 0;
+    box-shadow: var(--lg-glass-shadow);
+    -webkit-backdrop-filter: var(--lg-backdrop);
+    backdrop-filter: var(--lg-backdrop);
+  }
+  /* The top capsules sit just above the right panel: they rest (height 1) instead of being
+     raised, so their shadow ends in the gap and the panel's top edge stays even. */
+  :is([data-quota-topbar], [data-panel-layout-controls]) {
+    box-shadow: var(--lg-capsule-shadow);
+  }
+  :is([data-slot="sidebar-inner"], [data-thread-details-card]) {
+    border-radius: 16px;
+  }
+  /* The composer: stardust.css draws its edge and shadow with more specific selectors. */
+  [data-chat-composer-stack] [data-slot="composer-shell"] {
+    --chat-composer-glass-surface: transparent;
+    --chat-composer-surface: transparent;
+  }
+  [data-chat-composer-stack] [data-slot="composer-host"],
+  [data-chat-composer-stack] [data-slot="composer-host"]:focus-within {
+    background: var(--lg-glass) !important;
+    border-radius: 22px !important;
+    box-shadow: var(--lg-glass-shadow) !important;
+    -webkit-backdrop-filter: var(--lg-backdrop);
+    backdrop-filter: var(--lg-backdrop);
+    transform: none;
+  }
+  [data-chat-composer-stack] [data-slot="composer-host"]::after,
+  [data-chat-composer-stack] [data-slot="composer-host"] [data-chat-composer-main-surface] {
+    border-radius: 22px !important;
+  }
+  [data-chat-composer-stack] [data-slot="composer-host"]::after {
+    border-color: transparent !important;
+  }
+
+  /* ── Inside glass: plain fills, radius 10 ────────────────────────────────────────────── */
+  [data-slot="sidebar-inner"] .bg-card {
+    background-color: var(--lg-row);
+    border-radius: 10px;
+  }
+  [data-slot="sidebar-inner"] [data-workdesk-new-thread].bg-card {
+    border-radius: 11px;
+  }
+  [data-slot="sidebar-inner"] .bg-card:not([data-workdesk-new-goal][data-active]) {
+    box-shadow: var(--lg-row-shadow);
+  }
+  /* Every button answers the pointer: a lighter fill on hover, a grey press. */
+  [data-slot="sidebar-inner"] :is(button, [role="button"]).bg-card:hover {
+    background-color: var(--lg-row-hover);
+  }
+  [data-slot="sidebar-inner"] :is(button, [role="button"]).bg-card:active {
+    background-color: rgb(120 120 128 / 0.14);
+    box-shadow: none;
+  }
+  [data-panel-layout-controls] button:hover {
+    background-color: rgb(120 120 128 / 0.12);
+  }
+  [data-panel-layout-controls] button:active {
+    background-color: rgb(120 120 128 / 0.2);
+  }
+  [data-panel-layout-controls] [data-layout-thumb] {
+    background: var(--lg-chip);
+  }
+  [data-context-handoff],
+  [data-chat-composer-form] [data-stardust-model-chip] {
+    background: var(--lg-chip);
+  }
+  [data-chat-composer-form] button[type="submit"]:not([data-workdesk-send]) {
+    background: var(--lg-send);
+    box-shadow: var(--lg-send-shadow);
+  }
+
+  /* ── The content layer: a quiet plane, not glass ─────────────────────────────────────── */
+  [data-chat-canvas] {
+    timeline-scope: --lg-chat-scroll;
+  }
+  /* Only the two painted edges use this value. Do not cascade it into the transcript. */
+  [data-chat-canvas]::before,
+  [data-chat-canvas]::after {
+    --lg-plane-right: var(--workdesk-pad, 10px);
+  }
+  [data-chat-canvas][data-details-present]::before,
+  [data-chat-canvas][data-details-present]::after {
+    --lg-plane-right: var(--workdesk-inline-card-clearance, var(--workdesk-pad, 10px));
+  }
+  [data-chat-canvas]::before {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    inset: var(--workdesk-pad, 10px) var(--lg-plane-right) var(--workdesk-pad, 10px) 0;
+    border-radius: 16px;
+    background: var(--lg-plane);
+    pointer-events: none;
+  }
+  /* Scrolled text ends at the plane's top edge instead of running up under the header. */
+  [data-chat-canvas] .messages-timeline-scroll {
+    clip-path: inset(var(--workdesk-pad, 10px) 0 0 0);
+    scroll-timeline: --lg-chat-scroll block;
+  }
+  /* The scroll edge: a short blur and fade at the plane's top once the conversation scrolls. */
+  [data-chat-canvas]::after {
+    content: "";
+    position: absolute;
+    z-index: 15;
+    top: var(--workdesk-pad, 10px);
+    left: 0;
+    right: var(--lg-plane-right);
+    height: 30px;
+    border-radius: 16px 16px 0 0;
+    /* Near-solid at the edge, then a fade: a line half cut by the plane's top edge is hidden, not
+       left as a row of descenders under the title bar. In the plane's own colour, so no patch. */
+    background: rgb(var(--lg-plane-rgb) / 0.94);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(currentColor 0, currentColor 40%, transparent);
+    mask-image: linear-gradient(currentColor 0, currentColor 40%, transparent);
+    pointer-events: none;
+    /* Hidden unless the scroll timeline drives it: a conversation too short to scroll has an
+       inactive timeline, and without this the strip sat at full strength over the first line. */
+    opacity: 0;
+    animation: lg-scroll-edge linear both;
+    animation-timeline: --lg-chat-scroll;
+    animation-range: 0px 32px;
+  }
+  [data-sidebar-state="collapsed"] [data-chat-canvas]::before,
+  [data-sidebar-state="collapsed"] [data-chat-canvas]::after {
+    left: var(--workdesk-pad, 10px);
+  }
+  /* Nothing clips the composer's overlay: its shadow fades out on its own instead of ending in a
+     straight edge at the plane's bottom. The conversation is faded above the composer by the
+     timeline's own mask (index.css, composer-bottom-fade), the one fade there is. */
+  [data-message-role="user"] .bg-message {
+    background: var(--lg-bubble);
+    box-shadow: none;
+  }
+}
+
+@keyframes lg-scroll-edge {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The first paint: the boot layer (index.html) fades out while the sidebar, the content plane and
+   the right card arrive on the enter curve (dismissBootShell sets data-app-entering). */
+@keyframes workdesk-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+html[data-app-entering][data-workbench="orca"] [data-slot="sidebar-inner"],
+html[data-app-entering][data-workbench="orca"] [data-thread-details-card],
+html[data-app-entering][data-workbench="orca"] [data-chat-canvas]::before {
+  animation: workdesk-fade-in var(--motion-enter) var(--motion-ease-standard) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-app-entering][data-workbench="orca"] [data-slot="sidebar-inner"],
+  html[data-app-entering][data-workbench="orca"] [data-thread-details-card],
+  html[data-app-entering][data-workbench="orca"] [data-chat-canvas]::before {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html:root[data-workbench="orca"]:is(
+      [data-theme-id="apple"],
+      [data-theme-id="stardust"],
+      :not([data-theme-id])
+    ) {
+    --lg-glass-alpha: 0.95 !important;
+    --lg-plane-alpha: 1 !important;
+    --lg-window-shade: 0 !important;
+    --lg-backdrop: none;
+  }
+  html:root[data-workbench="orca"]:is(
+      [data-theme-id="apple"],
+      [data-theme-id="stardust"],
+      :not([data-theme-id])
+    )
+    [data-chat-canvas]::after {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

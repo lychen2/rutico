@@ -1,0 +1,573 @@
+/*
+ * The result card: the product takes most of it, the fixed checklist sits under it, two buttons
+ * settle it. Colours, radii and timing come from the app's own tokens.
+ */
+.rc,
+.rc-line {
+  color: var(--contrast-foreground, var(--foreground));
+  outline: none;
+}
+.rc:focus-visible,
+.rc-line:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.rc {
+  container-type: inline-size;
+  margin: 12px 0 4px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-popup, 18px);
+  background: var(--card);
+  box-shadow: var(--elevation-1);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  overflow-anchor: none;
+}
+/* Only a card that grew out of its own quiet line rises; one that comes back is simply there. */
+.rc[data-arrive] {
+  animation: rc-arrive var(--motion-expand) var(--motion-ease-standard) backwards;
+}
+@keyframes rc-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.rc button,
+.rc-line button {
+  cursor: pointer;
+}
+.rc button:disabled {
+  cursor: default;
+}
+.rc button:focus-visible,
+.rc-doc:focus-visible,
+.rc-line button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.rc-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 28px;
+  margin: 8px 0 4px;
+  padding-left: 4px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.rc-line > :first-child {
+  flex: none;
+}
+.rc-line-title {
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--contrast-foreground, var(--foreground));
+}
+.rc-line-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-link {
+  flex: none;
+  border-radius: 6px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+.rc-link:hover {
+  background: var(--muted);
+}
+
+.rc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-height: 42px;
+  padding: 11px 18px 9px;
+}
+.rc-head b {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.rc-head b[data-tone="attention"] {
+  color: var(--warning-foreground);
+}
+.rc-head > span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.rc-head .rc-head-title {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-versions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: center;
+  gap: 1px;
+  margin-left: auto;
+  padding: 1px;
+  border-radius: 9px;
+  background: var(--muted);
+}
+.rc-versions button {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.rc-versions button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--contrast-foreground, var(--foreground));
+  font-weight: 600;
+  box-shadow: var(--elevation-1);
+}
+.rc-reason {
+  margin: -2px 18px 0;
+  color: var(--muted-foreground);
+}
+.rc-end {
+  height: 12px;
+}
+
+.rc-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 252px;
+  gap: 10px;
+  margin: 0 12px;
+}
+.rc-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.rc-cover,
+.rc-square,
+.rc-thumb {
+  overflow: hidden;
+  background: var(--muted);
+}
+.rc-cover {
+  flex: none;
+  aspect-ratio: 900 / 383;
+  border-radius: 12px;
+}
+.rc-cover img,
+.rc-square img,
+.rc-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rc-under {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  height: clamp(96px, calc(100vh - 760px), 150px);
+}
+.rc-square {
+  flex: none;
+  height: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+}
+.rc-caption {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--muted-foreground);
+}
+.rc-look {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--warning) 11%, transparent);
+  color: var(--warning-foreground);
+  font-weight: 500;
+}
+.rc-look svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2.5px;
+}
+/* The reader's screen is white in both themes, so the phone layout stays white. */
+.rc-doc {
+  contain: size;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.12);
+  scrollbar-width: thin;
+  scrollbar-color: rgb(0 0 0 / 0.18) transparent;
+}
+.rc-phone {
+  padding: 14px 14px 22px;
+  color: #2b2d33;
+  font-size: 12.5px;
+  line-height: 1.8;
+  user-select: text;
+}
+.rc-phone h4 {
+  margin: 0 0 8px;
+  color: #171a20;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.rc-phone h5 {
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.rc-phone h6 {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.rc-phone p {
+  margin: 8px 0 0;
+}
+.rc-phone strong {
+  font-weight: 700;
+}
+.rc-phone em {
+  font-style: italic;
+}
+.rc-phone img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 8px 0 0;
+  border-radius: 7px;
+}
+.rc-phone blockquote {
+  margin: 10px 0 0;
+  padding: 2px 0 2px 9px;
+  border-left: 3px solid #cfd6dd;
+  color: #52606d;
+}
+.rc-phone ul,
+.rc-phone ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+.rc-phone ul {
+  list-style: disc;
+}
+.rc-phone ol {
+  list-style: decimal;
+}
+
+.rc-checks {
+  padding: 11px 16px 0;
+  font-size: 12.5px;
+}
+.rc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rc-checks-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  font-weight: 600;
+}
+.rc-checks-head svg {
+  width: 15px;
+  height: 15px;
+}
+.rc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px 0 7px;
+  border-radius: 13px;
+  background: var(--muted);
+  white-space: nowrap;
+  transition:
+    transform var(--motion-press) var(--motion-ease-standard),
+    background-color var(--motion-hover) var(--motion-ease-standard);
+}
+.rc-chip:not(:disabled):hover {
+  background: var(--accent);
+}
+.rc-chip:not(:disabled):active {
+  transform: scale(0.97);
+}
+.rc-chip[aria-expanded="true"],
+.rc-chip[aria-expanded="true"]:hover {
+  background: var(--contrast-foreground, var(--foreground));
+  color: var(--background);
+}
+.rc-chip em {
+  font-style: normal;
+  font-weight: 600;
+}
+.rc-chip[data-status="fail"],
+.rc-chip[data-status="unchecked"] {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning-foreground);
+}
+.rc-chip[data-status="fail"][aria-expanded="true"],
+.rc-chip[data-status="unchecked"][aria-expanded="true"] {
+  background: var(--contrast-foreground, var(--foreground));
+  color: var(--background);
+}
+.rc-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  font-weight: 700;
+}
+.rc-mark svg {
+  width: 13px;
+  height: 13px;
+}
+.rc-mark i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  opacity: 0.5;
+}
+.rc-chip[data-status="pass"] .rc-mark {
+  color: var(--success);
+}
+.rc-chip[data-status="pass"][aria-expanded="true"] .rc-mark {
+  color: inherit;
+}
+.rc-evidence {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 7px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--muted);
+  animation: rc-arrive var(--motion-expand) var(--motion-ease-standard) backwards;
+}
+.rc-evidence img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+}
+.rc-evidence > div {
+  min-width: 0;
+  white-space: pre-line;
+}
+.rc-evidence small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+}
+.rc-unchecked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-top: 8px;
+}
+.rc-unchecked > span:first-child {
+  color: var(--muted-foreground);
+}
+
+.rc-acts,
+.rc-revise {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 55px;
+  padding: 11px 12px 12px;
+}
+.rc-revise {
+  flex-wrap: nowrap;
+}
+.rc-revise input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: var(--muted);
+  font-size: 13px;
+  outline: none;
+}
+.rc-revise input:focus {
+  border-color: var(--stardust-accent, #5b4be0);
+  background: var(--background);
+}
+.rc-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    transform var(--motion-press) var(--motion-ease-standard),
+    background-color var(--motion-hover) var(--motion-ease-standard),
+    opacity var(--motion-hover) var(--motion-ease-standard);
+}
+.rc-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.rc-btn:not(:disabled):hover {
+  background: var(--accent);
+}
+.rc-btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+.rc-btn[data-primary] {
+  background: var(--contrast-foreground, var(--foreground));
+  color: var(--background);
+}
+.rc-btn[data-primary]:not(:disabled):hover {
+  background: color-mix(in srgb, var(--contrast-foreground, var(--foreground)) 86%, var(--background));
+}
+.rc-btn:disabled {
+  opacity: 0.5;
+}
+.rc-error {
+  color: var(--destructive-foreground, var(--destructive));
+}
+.rc-error-row {
+  margin: 8px 18px 0;
+}
+
+.rc-slim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 8px 8px 10px;
+}
+.rc-thumb {
+  flex: none;
+  width: 66px;
+  height: 28px;
+  border-radius: 6px;
+}
+.rc-slim-text {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+  margin: 0;
+}
+.rc-slim-text b {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+.rc-slim-text b svg {
+  width: 14px;
+  height: 14px;
+}
+.rc-slim-text b[data-muted] {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.rc-slim-text b ~ span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * A card that comes back usually has its answer within a few frames. Until it is really slow, do
+ * not say "checking" or dim the buttons, so nothing blinks on the way back in.
+ */
+[data-state="checking"] :is(.rc-head > b, .rc-head > span[role="status"], .rc-line-text, .rc-slim-text) {
+  animation: rc-unsaid 1ms linear 250ms backwards;
+}
+[data-state="checking"] :is(.rc-acts, .rc-slim) .rc-btn:disabled {
+  animation: rc-undimmed 1ms linear 250ms backwards;
+}
+@keyframes rc-unsaid {
+  from {
+    visibility: hidden;
+  }
+}
+@keyframes rc-undimmed {
+  from {
+    opacity: 1;
+  }
+}
+
+@container (max-width: 560px) {
+  .rc-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rc-under {
+    height: auto;
+    min-height: 96px;
+  }
+  .rc-square {
+    width: 96px;
+    height: 96px;
+  }
+  /* Stacked, the preview stays as wide as a phone instead of as wide as the card. */
+  .rc-doc {
+    contain: none;
+    justify-self: center;
+    width: 100%;
+    max-width: 340px;
+    height: 280px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc[data-arrive],
+  .rc-evidence {
+    animation: none;
+  }
+  .rc-btn,
+  .rc-chip {
+    transition: none;
+  }
+  .rc-btn:not(:disabled):active,
+  .rc-chip:not(:disabled):active {
+    transform: none;
+    opacity: 0.75;
+  }
+}

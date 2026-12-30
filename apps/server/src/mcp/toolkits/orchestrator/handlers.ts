@@ -1,6 +1,10 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as OrganizationStore from "../../../organization/OrganizationStore.ts";
+import { chiefArticle } from "../../../organization/ChiefArticle.ts";
+import { reportRound } from "../../../organization/OrganizationRounds.ts";
 
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
@@ -26,6 +30,8 @@ const UNMATCHED_WAIT_CODES = {
   never_listed: "task_not_found_never_listed",
 } as const;
 
+const encodeReviewer = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
 const handlers = {
   orchestrator_capabilities: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
@@ -38,9 +44,33 @@ const handlers = {
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      // Bind the starter review by stable ID, without switching accounts or copying private memory.
+      if (
+        input.botId === undefined &&
+        input.role === "review" &&
+        input.title === "bot-release" &&
+        !input.target
+      ) {
+        const store = yield* OrganizationStore.ToolStore;
+        const reviewer = store
+          ? (yield* store.read).bots.find((bot) => bot.id === "bot-release")
+          : undefined;
+        const english = /^[a-z]/i.test(input.task.trimStart());
+        const fallback = english ? "Independent review" : "独立检查";
+        const title = reviewer?.name === "检查助手" && english ? "Review assistant" : reviewer?.name;
+        return yield* service.delegateTask(scope, {
+          ...input,
+          title: title?.trim().slice(0, 512) || fallback,
+          task: reviewer
+            ? `Reviewer profile: ${encodeReviewer({ id: reviewer.id, role: reviewer.role })}\n${input.task}`
+            : input.task,
+        });
+      }
       return yield* service.delegateTask(scope, input);
     }),
   ),
+  org_report_round: McpToolAccess.actsAsCaller(reportRound),
+  chief_article: McpToolAccess.actsAsCaller(chiefArticle),
   task_status: McpToolAccess.actsAsCaller(({ taskId }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;

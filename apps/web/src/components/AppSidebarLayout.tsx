@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
+import { OrgSnapshotSync } from "../state/organization";
+import { WorkdeskSidebar } from "./workdesk/WorkdeskSidebar";
+import { OrcaCommandOverlay } from "./orcaSidebar/OrcaCommandOverlay";
+import { useWorkbenchMode } from "../workbenchMode";
 import * as Schema from "effect/Schema";
 import {
   useEffect,
@@ -574,6 +578,7 @@ export function AppSidebarLayout({
   showSidebar?: boolean;
 }) {
   const gt = useGT();
+  const workbenchMode = useWorkbenchMode((state) => state.mode);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -652,12 +657,24 @@ export function AppSidebarLayout({
               }}
               style={windowControlsInsetStyle}
             >
-              <ThreadSidebar routeReveal={sidebarRouteReveal} />
+              {workbenchMode === "orca" ? (
+                <WorkdeskSidebar routeReveal={sidebarRouteReveal} />
+              ) : (
+                <ThreadSidebar routeReveal={sidebarRouteReveal} />
+              )}
               <SidebarRail onDoubleClick={resetSidebarWidth} />
             </Sidebar>
           </>
         ) : null}
-        {children}
+        {workbenchMode === "orca" ? (
+          <div className="relative flex min-w-0 flex-1 overflow-hidden">
+            {children}
+            <OrcaCommandOverlay />
+          </div>
+        ) : (
+          children
+        )}
+        <OrgSnapshotSync />
         <BackgroundThreadAnnouncer />
         <SidebarControl showSidebar={showSidebar} />
         {isElectron ? <DesktopZoomHud /> : null}

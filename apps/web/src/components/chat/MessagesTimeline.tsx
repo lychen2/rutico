@@ -17,6 +17,7 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { ResultCardSlot, useResultCardAnchors } from "../organization/resultCard/ResultCardSlot";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import { AudioPreviewUnmountContext } from "../files/AudioPreview";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
@@ -806,6 +807,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
     revealedMessageId,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
+  const resultCards = useResultCardAnchors(
+    parseScopedThreadKey(routeThreadKey)?.threadId,
+    rows,
+    (row) => ({
+      id: row.id,
+      createdAt: row.createdAt,
+      userMessage: row.kind === "message" && row.message.role === "user",
+      live: row.kind === "work-live",
+    }),
+  );
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
   useEffect(
@@ -1888,6 +1899,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 isLatestAssistantMeta={item.id === latestAssistantMetaRowId}
               />
             </AudioPreviewUnmountContext>
+            {resultCards.has(item.id) ? (
+              <ResultCardSlot itemIds={resultCards.get(item.id)!} />
+            ) : null}
           </div>
         </div>
       </TimelineRowCtx>

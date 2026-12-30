@@ -48,6 +48,8 @@ import * as PullRequestWatchService from "../pullRequest/PullRequestWatchService
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
 import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
+import * as OrganizationStore from "../organization/OrganizationStore.ts";
+import * as OrganizationOwnership from "../organization/OrganizationOwnership.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
 import * as ToolFailures from "./ToolFailures.ts";
@@ -334,6 +336,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
+  const organization = yield* Effect.serviceOption(OrganizationStore.OrganizationStore);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
@@ -425,8 +428,23 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.map(Option.getOrUndefined),
           );
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
+    const orgBotThread =
+      limited.thread !== undefined && Option.isSome(organization) && Option.isSome(projections)
+        ? yield* organization.value.read.pipe(
+            Effect.flatMap((state) =>
+              OrganizationOwnership.findOwner(
+                state.workItems,
+                limited.thread!.threadId,
+                projections.value.getThreadShell,
+              ),
+            ),
+            Effect.map((owner) => owner !== null && owner.status !== "cancelled"),
+            Effect.orElseSucceed(() => false),
+          )
+        : false;
     return {
       ...limited,
+      orgBotThread,
       linkedEnvironments: linksDisabled === undefined,
       agentFeedback,
       workflows,

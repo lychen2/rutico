@@ -853,6 +853,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification sound alert completion input approval desktop")],
   },
   {
+    id: "assistant-mode",
+    title: msg`Assistant mode`,
+    to: "/settings/general",
+    searchTerms: [msg`assistant bot classic sidebar conversations delegate`],
+  },
+  {
     id: "in-app-notifications",
     title: msg("In-app notifications"),
     to: "/settings/general",
