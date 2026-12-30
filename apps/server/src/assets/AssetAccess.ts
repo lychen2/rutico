@@ -49,6 +49,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { base64UrlDecodeUtf8, base64UrlEncode } from "../auth/utils.ts";
+import { imageHistory, imageMime, toolBytes } from "./ImageHistory.ts";
+import { viewedPath } from "./CaptureImage.ts";
 import * as AssetSigner from "./AssetSigner.ts";
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import { parseAttachmentFileExtension, resolveAttachmentPathById } from "../attachmentStore.ts";
@@ -146,6 +148,14 @@ const AssetClaimsSchema = Schema.Union([
     kind: Schema.Literal("workspace-file-exact"),
     workspaceRoot: Schema.String,
     relativePath: Schema.String,
+    expiresAt: Schema.Number,
+  }),
+  Schema.Struct({
+    version: Schema.Literal(1),
+    kind: Schema.Literal("image-history"),
+    threadId: ThreadId,
+    historyId: Schema.String,
+    filePath: Schema.String,
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -643,6 +653,47 @@ const finalizeWorkspaceFileAsset = Effect.fn("AssetAccess.finalizeWorkspaceFileA
   },
 );
 
+const readHistory = Effect.fn("AssetAccess.readHistory")(function* (input: {
+  threadId: ThreadId;
+  historyId: string;
+  filePath: string;
+}) {
+  const config = yield* ServerConfig.ServerConfig;
+  const path = yield* Path.Path;
+  const file = path.normalize(input.filePath);
+  if (
+    !path.isAbsolute(file) ||
+    isNetworkPath(input.filePath) ||
+    !hostPreviewMimeTypeFromExtension(path.extname(file))?.startsWith("image/")
+  )
+    return null;
+  const internal = yield* makeIsServerInternalPath;
+  const historyRoot = path.join(config.stateDir, "image-history");
+  const relToHistory = path.relative(historyRoot, file);
+  if (
+    relToHistory === "" ||
+    (!relToHistory.startsWith("..") && !path.isAbsolute(relToHistory)) ||
+    (yield* internal(file))
+  )
+    return null;
+  let bytes = yield* Effect.promise(() =>
+    imageHistory(config.stateDir).read(input.threadId, input.historyId, file),
+  );
+  if (!bytes && input.historyId.startsWith("tool:") && input.historyId.length > 5) {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const item = yield* orchestrator
+      .getTurnItem({ threadId: input.threadId, itemId: TurnItemId.make(input.historyId.slice(5)) })
+      .pipe(Effect.orElseSucceed(() => null));
+    if (item?.type === "dynamic_tool" && item.threadId === input.threadId && item.viewedImagePath) {
+      const recorded = viewedPath(item.viewedImagePath, ".");
+      if (recorded && path.isAbsolute(recorded) && path.normalize(recorded) === file)
+        bytes = toolBytes(item.output);
+    }
+  }
+  const mimeType = bytes && imageMime(bytes);
+  return bytes && mimeType ? { kind: "bytes" as const, bytes, mimeType } : null;
+});
+
 export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (input: {
   readonly resource: AssetResource;
   readonly workspaceRoot?: string;
@@ -679,6 +730,24 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
             ),
           );
         requestedPath = path.resolve(workspaceRoot, requestedPath);
+      }
+      const historyId =
+        "historyId" in input.resource && typeof input.resource.historyId === "string"
+          ? input.resource.historyId
+          : undefined;
+      if (historyId && !input.resource.disposition && !isNetworkPath(requestedPath)) {
+        const snapshot = {
+          threadId: input.resource.threadId,
+          historyId,
+          filePath: requestedPath,
+        };
+        const saved = yield* readHistory(snapshot);
+        if (saved) {
+          claims = { version: 1, kind: "image-history", ...snapshot, expiresAt };
+          fileName = path.basename(requestedPath);
+          imageDimensions = readImageDimensions(saved.bytes);
+          break;
+        }
       }
       const finalized = yield* finalizeAbsoluteMediaFileAsset({
         requestedPath,
@@ -1044,6 +1113,7 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   const claims = decodeClaims(encodedPayload);
   if (!claims || claims.expiresAt <= (yield* Clock.currentTimeMillis)) return null;
 
+  if (claims.kind === "image-history") return yield* readHistory(claims);
   if (claims.kind === "attachment") {
     const config = yield* ServerConfig.ServerConfig;
     const attachmentPath = resolveAttachmentPathById({
