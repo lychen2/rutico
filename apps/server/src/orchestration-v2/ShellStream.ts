@@ -280,7 +280,11 @@ function subagentChainIds<Row extends Pick<OrchestrationV2ThreadShell, "id" | "l
   const byId = new Map<string, Row>(rows.map((row) => [row.id, row]));
   const kept = new Set<string>();
   for (const row of rows) {
-    if (row.lineage.relationshipToParent !== "subagent" || !keep(row)) continue;
+    if (
+      row.lineage.relationshipToParent !== "subagent" ||
+      (!row.lineage.assignedBotId && !keep(row))
+    )
+      continue;
     let current: Row | undefined = row;
     while (current?.lineage.relationshipToParent === "subagent" && !kept.has(current.id)) {
       kept.add(current.id);
@@ -1121,7 +1125,8 @@ const nextInWalk = (thread: OrchestrationV2ThreadShell) =>
 
 /** A live child row's walk must reach its listed ancestor to show what it is doing there. */
 const needsChain = (thread: OrchestrationV2ThreadShell) =>
-  !isListedThreadLineage(thread.lineage) && isLiveSubagentShell(thread);
+  !isListedThreadLineage(thread.lineage) &&
+  (Boolean(thread.lineage.assignedBotId) || isLiveSubagentShell(thread));
 
 function firstMissingAncestor(
   thread: OrchestrationV2ThreadShell,

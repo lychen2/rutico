@@ -1,3 +1,10 @@
+import { useWorkbenchMode } from "../workbenchMode";
+import { useBotOfThread } from "./workdesk/useWorkdesk";
+import { WorkdeskChiefIntro } from "./workdesk/WorkdeskChiefIntro";
+import { ChiefReceipts } from "./workdesk/ChiefIntake";
+import { WorkdeskChiefJudgments } from "./workdesk/WorkdeskChiefJudgments";
+import { WorkdeskDecisionSheetSlot } from "./workdesk/WorkdeskSignalStrip";
+import { OrgThreadCards, hasOrgThreadCards, useOrgThreadContext } from "./organization/OrgThread";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -3935,7 +3942,14 @@ export default function ChatView(props: ChatViewProps) {
           composerProviderTurn?.id,
         )
       : null;
+  const workdesk = useWorkbenchMode((state) => state.mode === "orca") && !embedded;
+  const receiptBot = useBotOfThread(workdesk && isServerThread ? activeThreadRef : null);
+  const showChiefJudgments = receiptBot?.isChief === true;
+  const orgThread = useOrgThreadContext(isServerThread ? activeThreadId : null);
+  const showOrgThreadCards = hasOrgThreadCards(orgThread.context);
   const timelineFooter =
+    !receiptBot &&
+    !showOrgThreadCards &&
     !showTaskSummary &&
     pendingHandoff === null &&
     !hasThreadNow &&
@@ -3944,6 +3958,26 @@ export default function ChatView(props: ChatViewProps) {
     !hasQueuedTurns &&
     missingWorkspace === null ? null : (
       <>
+        {showOrgThreadCards && activeThreadId ? (
+          <OrgThreadCards
+            threadId={activeThreadId}
+            showOpenDecisions={!showChiefJudgments}
+            visualDecisions={workdesk}
+          />
+        ) : null}
+        {showChiefJudgments ? (
+          <WorkdeskChiefJudgments
+            questionThreadKey={activePendingUserInput ? activeThreadKey : null}
+          />
+        ) : null}
+        {receiptBot && activeThreadId ? (
+          <ChiefReceipts
+            snapshot={orgThread.snapshot}
+            threadId={activeThreadId}
+            bot={receiptBot}
+            questionThreadKey={activePendingUserInput ? activeThreadKey : null}
+          />
+        ) : null}
         {taskTrail !== null && showTaskSummary ? (
           <TaskPlanSummary
             key={taskTrailKey}
@@ -4249,6 +4283,7 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
+              workdeskModel={activeThread.modelSelection.model}
               activeThreadLinkOrigin={
                 activeThreadShell?.linkOrigin == null
                   ? null
@@ -4297,6 +4332,11 @@ export default function ChatView(props: ChatViewProps) {
             onDrop={workspaceFileDropHandlers.onDrop}
           >
             <ThreadFind onClose={focusComposerStable} />
+            {workdesk ? (
+              <WorkdeskDecisionSheetSlot
+                activeThreadKey={isServerThread ? activeThreadKey : null}
+              />
+            ) : null}
             {isWorkspaceFileDragActive ? (
               <WorkspaceFileDropOverlay
                 overlayRef={workspaceDropOverlayRef}
@@ -4332,6 +4372,17 @@ export default function ChatView(props: ChatViewProps) {
               <div className="relative z-10 flex min-h-0 flex-1 flex-col">
                 <WorkspaceMutationIdContext value={workspaceMutationId}>
                   <ThreadTimeline
+                    leadingContent={
+                      showChiefJudgments ? (
+                        <WorkdeskChiefIntro
+                          examples={activeMessageCount === 0 && !threadDetailLoading}
+                          onPickExample={(text) => {
+                            setComposerDraftPrompt(composerDraftTarget, text);
+                            requestAnimationFrame(() => composerRef.current?.focusAtEnd());
+                          }}
+                        />
+                      ) : null
+                    }
                     pendingApprovals={pendingApprovals}
                     heldApprovalRequestIds={heldApprovalRequestIds}
                     respondingRequestIds={respondingRequestIds}

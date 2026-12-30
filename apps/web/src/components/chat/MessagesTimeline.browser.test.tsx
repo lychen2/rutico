@@ -1357,6 +1357,48 @@ const SENDER_THREAD_ID = ThreadId.make("thread-sender");
 const AGENT_MESSAGE = "Review finished\n\nThe migration drops the index before backfilling it.";
 
 describe("MessagesTimeline agent messages", () => {
+  it("shows the assignment before disclosing assistant settings", async () => {
+    setup();
+    const task = "Please check the day of the week.";
+    await using screen = await renderTimeline([
+      message(task, {
+        createdBy: "agent",
+        senderThreadId: SENDER_THREAD_ID,
+        assistantProfile: {
+          name: "Research assistant",
+          role: "Check sources",
+          soul: "Verify dates",
+          memory: "Use local time",
+          authority: "",
+        },
+      }),
+    ]);
+    const row = screen.button(/^Agent/);
+    expect(row.textContent).toContain(task);
+    await click(row);
+    expect(screen.text()).not.toContain("Check sources");
+    await click(screen.button(/Research assistant/));
+    expect(screen.text()).toContain("Check sources");
+    expect(screen.text()).toContain("Verify dates");
+    expect(screen.text()).toContain("Use local time");
+    expect(screen.text()).not.toContain("Permissions");
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await click(screen.button("Copy message"));
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith(task));
+    expect(screen.text()).not.toContain('"soul"');
+    await click(row);
+    await click(row);
+    expect(screen.text()).not.toContain("Check sources");
+  });
+
+  it("keeps user-authored settings text in the message", async () => {
+    setup();
+    const text = "助手设定（仅用于本次任务，不扩大权限，不改变审批和预算）";
+    await using screen = await renderTimeline([message(text)]);
+    expect(screen.text()).toContain(text);
+    expect(screen.buttons(/Settings attached|已附带/)).toHaveLength(0);
+  });
+
   it("folds a message from another agent into a one-line preview", async () => {
     setup();
     const onOpenThread = vi.fn();

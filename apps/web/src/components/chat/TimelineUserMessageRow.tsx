@@ -1,8 +1,10 @@
+import { isDispatchPrompt } from "../organization/orgLogic";
+import { useOrgThreadContext } from "../organization/OrgThread";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
-import { part, plural, T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { findRevealRef } from "./markdownFindContext";
 import {
   type EnvironmentId,
@@ -347,6 +349,16 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
 
 function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
+  const org = useOrgThreadContext(ctx.threadRef?.threadId ?? null);
+  const presentation = resolveUserMessagePresentation(row.message);
+  if (
+    !row.message.assistantProfile &&
+    org.context &&
+    presentation.attribution !== "automation" &&
+    isDispatchPrompt(presentation.text, org.context)
+  ) {
+    return <OrgDispatchMessageRow row={row} goal={org.context.goal} />;
+  }
   return ctx.workflowOpening?.messageId === row.message.id ? (
     <WorkflowOpeningBlock
       opening={ctx.workflowOpening}
@@ -411,6 +423,109 @@ function ThreadMovedRow(props: {
 }
 
 /** Automation prompts are long, repeated runbooks; a folded bubble keeps them out of the way. */
+/**
+ * A Bot's dispatch prompt carries its header, rules, memory and authority. The thread shows the
+ * goal in one line and folds the rest behind 「点开查看」.
+ */
+function OrgDispatchMessageRow({
+  row,
+  goal,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+  goal: string;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const [expanded, setExpanded] = useState(false);
+  const { text } = resolveUserMessagePresentation(row.message);
+  const gt = useGT();
+  const zh = useLocale().startsWith("zh");
+  const dispatch = zh
+    ? "派发 · 已附带准则、记忆和授权"
+    : gt`Assignment with rules, memory and permissions`;
+  const action = zh ? (expanded ? "点此收起" : "点开查看") : expanded ? gt`Hide` : gt`View`;
+  const firstLine = goal.trim().split(/\r?\n/, 1)[0] ?? "";
+  return (
+    <div className="group flex flex-col items-end gap-1" data-org-dispatch-message="">
+      <div
+        className={cn(
+          "min-w-0 max-w-[80%] rounded-2xl bg-message text-message-foreground",
+          BUBBLE_CHIP_CLASS_NAME,
+          expanded && "w-full",
+        )}
+        data-user-message-bubble=""
+      >
+        <button
+          type="button"
+          aria-expanded={expanded}
+          data-scroll-anchor-ignore
+          onClick={() => setExpanded((value) => !value)}
+          className="flex w-full cursor-pointer flex-col items-start gap-0.5 px-3.5 py-2.5 text-left"
+        >
+          <span className="line-clamp-1 text-sm">{firstLine}…</span>
+          <span className="text-xs text-muted-foreground">
+            {dispatch} · {action}
+          </span>
+        </button>
+        {expanded || ctx.findActive ? (
+          <div
+            hidden={!expanded}
+            className={cn("px-3 pb-3", !ctx.findActive && "max-h-96 overflow-auto")}
+            data-thread-find-text="true"
+          >
+            <UserMessageBody text={text} skills={ctx.skills} markdownCwd={ctx.markdownCwd} />
+          </div>
+        ) : null}
+      </div>
+      <UserMessageProjectedStatus row={row} />
+    </div>
+  );
+}
+
+function AssistantProfileDisclosure({
+  profile,
+}: {
+  profile: NonNullable<Extract<TimelineRow, { kind: "message" }>["message"]["assistantProfile"]>;
+}) {
+  const zh = useLocale().startsWith("zh");
+  const [expanded, setExpanded] = useState(false);
+  const gt = useGT();
+  const disclosure = zh
+    ? `已附带${profile.name}的设定`
+    : gt`Settings attached for ${{ name: profile.name }}`;
+  const action = zh ? (expanded ? "点此收起" : "点开查看") : expanded ? gt`Hide` : gt`View`;
+  const fields = [
+    [zh ? "职责" : "Responsibilities", profile.role],
+    [zh ? "做事方式" : "Working style", profile.soul],
+    [zh ? "记忆" : "Memory", profile.memory],
+    [zh ? "授权" : "Permissions", profile.authority],
+  ] as const;
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        data-scroll-anchor-ignore
+        onClick={() => setExpanded((value) => !value)}
+        className="flex w-full cursor-pointer flex-col items-start gap-0.5 py-2.5 text-left"
+      >
+        <span className="text-xs text-muted-foreground">
+          {disclosure} · {action}
+        </span>
+      </button>
+      {expanded &&
+        fields.map(([label, value]) =>
+          value.trim() ? (
+            <div key={label} className="whitespace-pre-wrap text-sm">
+              {label}
+              {zh ? "：" : ": "}
+              {value}
+            </div>
+          ) : null,
+        )}
+    </>
+  );
+}
+
 function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -1186,7 +1301,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             icon={MessagesSquareIcon}
             label={senderLabel}
             fitLabel={!senderTitle}
-            summary={foldSummary}
+            summary={expanded && row.message.assistantProfile ? "" : foldSummary}
             expanded={expanded}
             onToggle={() => setExpanded((value) => !value)}
           />
@@ -1320,6 +1435,12 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                 />
               </div>
             )}
+            {(!folded || expanded) && row.message.assistantProfile ? (
+              <AssistantProfileDisclosure
+                key={row.message.id}
+                profile={row.message.assistantProfile}
+              />
+            ) : null}
           </div>
         ) : null}
         {floatActions ? (

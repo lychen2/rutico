@@ -186,6 +186,19 @@ describe("omitIdleSubagentShells", () => {
       ...overrides,
     });
 
+  it("keeps named assistant history and its ancestors without keeping anonymous siblings", () => {
+    const child = row("assigned", "middle");
+    const assigned = { ...child, lineage: { ...child.lineage, assignedBotId: "bot-radar" } };
+    expect(
+      omitIdleSubagentShells([
+        row("root", null),
+        row("middle", "root"),
+        assigned,
+        row("idle", "root"),
+      ]).map((thread) => thread.id),
+    ).toEqual(["root", "middle", "assigned"]);
+  });
+
   it("drops idle children and dormant chains but keeps live ones and the chains above them", () => {
     const threads = [
       row("root", null),

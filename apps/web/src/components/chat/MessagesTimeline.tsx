@@ -1,3 +1,4 @@
+import { OrgRunRoundCards } from "../organization/OrgThread";
 import { readAloudController } from "../../speech/readAloud";
 import { readAloudSourceAt, setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
@@ -388,6 +389,7 @@ interface MessagesTimelineProps {
   /** The footer's content grew, such as a new queued turn or status line. */
   onFooterGrow?: () => void;
   findOpen?: boolean;
+  leadingContent?: React.ReactNode;
   hideEmptyPlaceholder?: boolean;
   /** Composer space to center the empty state against; held steady through collapse. */
   emptyPlaceholderInset: number;
@@ -503,6 +505,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   liveFollowEnabled,
   onViewportAttach,
   onFooterGrow,
+  leadingContent = null,
   hideEmptyPlaceholder = false,
   emptyPlaceholderInset,
   topFadeEnabled = false,
@@ -912,6 +915,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     !isWorking &&
     parentThreadLink === null &&
     historyControls === undefined &&
+    leadingContent === null &&
     footer === null;
   const [listOpening, setListOpening] = useState<TimelineListOpening>(() =>
     nextListOpening({ mounted: false }, !showsEmptyState, listIdentityKey),
@@ -1631,6 +1635,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       {parentThreadLink === null ? listHeaderLeadingContent : null}
       {historyControls ? <TimelineHistoryControl {...historyControls} /> : null}
       {parentThreadLink !== null ? listHeaderLeadingContent : null}
+      {leadingContent}
     </>
   );
 
@@ -2232,6 +2237,13 @@ function timelineRowSpanIndices(
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 }
 
+function RunRoundSlot({ runId }: { runId: string }) {
+  const ctx = use(TimelineRowCtx);
+  const threadId = ctx.threadRef?.threadId;
+  if (!threadId) return null;
+  return <OrgRunRoundCards threadId={threadId} runId={runId} />;
+}
+
 function createTimelineKeyExtractor() {
   return (item: MessagesTimelineRow) => item.id;
 }
@@ -2333,6 +2345,11 @@ const TimelineRowContent = memo(function TimelineRowContent({
       ) : null}
       {row.kind === "assistant-meta" ? (
         <AssistantMetaTimelineRow row={row} isLatest={isLatestAssistantMeta} />
+      ) : null}
+      {((row.kind === "message" && row.message.role === "assistant" && row.showAssistantMeta) ||
+        row.kind === "assistant-meta") &&
+      row.message.runId ? (
+        <RunRoundSlot runId={row.message.runId} />
       ) : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}

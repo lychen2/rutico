@@ -1,3 +1,5 @@
+import { ToolStore } from "../organization/OrganizationStore.ts";
+import { mayContinue } from "../organization/OrganizationRuntime.ts";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
@@ -247,6 +249,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     readonly processLossCount?: number;
     readonly cause?: BackgroundWorkLossCause;
   }) {
+    if (!(yield* mayContinue(yield* ToolStore, input.threadId))) return;
     const settings = yield* ServerSettings.ServerSettingsService;
     const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
     if (!enabled) return;

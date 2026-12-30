@@ -1,6 +1,6 @@
 import { ThreadId, type OrgWorkItem, type OrchestrationV2ThreadShell } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
+import type * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 
 export const ownerInLedger = (items: readonly OrgWorkItem[], threadId: ThreadId) =>
   items.find((item) => item.threadId === threadId);
