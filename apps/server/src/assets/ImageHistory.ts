@@ -120,6 +120,8 @@ export class ImageHistory {
     return this.last / 1000; // fs.utimes takes seconds, including fractions.
   }
   private total: number | undefined;
+  private queuedBytes = 0;
+  private readonly maxQueuedBytes = 64 * 1024 * 1024;
   private readonly limit: number;
   private readonly link: typeof NodeFSP.link;
   constructor(root: string, limit = 1024 ** 3, link = NodeFSP.link) {
@@ -152,46 +154,55 @@ export class ImageHistory {
 
   save(thread: string, id: string, path: string, bytes: Buffer) {
     if (!imageMime(bytes) || bytes.length > this.limit) return Promise.resolve();
+    if (this.queuedBytes + bytes.length > this.maxQueuedBytes) return Promise.resolve();
+    this.queuedBytes += bytes.length;
     return this.serialize(async () => {
-      await NodeFSP.mkdir(this.dir, { recursive: true, mode: 0o700 });
-      if (!(await NodeFSP.lstat(this.dir)).isDirectory()) return;
-      const space = await NodeFSP.statfs(this.dir);
-      if (space.bavail * space.bsize < 2 * 1024 ** 3 + bytes.length) return;
-      const ref = NodePath.join(this.dir, key(thread, id, path));
-      if (await NodeFSP.lstat(ref).catch(() => null)) return;
-      if (this.total === undefined) await this.sweep();
-      const digest = Buffer.from(
-        await NodeCrypto.webcrypto.subtle.digest("SHA-256", new Uint8Array(bytes)),
-      ).toString("hex");
-      const blob = NodePath.join(this.dir, digest);
-      if (!(await NodeFSP.lstat(blob).catch(() => null))) {
-        const tmp = NodePath.join(this.dir, NodeCrypto.randomUUID() + ".tmp");
-        try {
-          await NodeFSP.writeFile(tmp, bytes, { flag: "wx", mode: 0o600 });
-          try {
-            await this.link(tmp, blob);
-          } catch (error) {
-            if (!linkUnsupported(error)) throw error;
-            await NodeFSP.copyFile(tmp, ref, NodeFSP.constants.COPYFILE_EXCL);
-            this.total = (this.total ?? 0) + bytes.length;
-            if (this.total > this.limit) await this.sweep();
-            return;
-          }
-          this.total = (this.total ?? 0) + bytes.length;
-        } finally {
-          await removeFile(tmp).catch(() => {});
-        }
-      }
       try {
-        await this.link(blob, ref);
-      } catch (error) {
-        if (!linkUnsupported(error)) throw error;
-        await NodeFSP.copyFile(blob, ref, NodeFSP.constants.COPYFILE_EXCL);
-        this.total = (this.total ?? 0) + bytes.length;
+        await NodeFSP.mkdir(this.dir, { recursive: true, mode: 0o700 });
+        if (!(await NodeFSP.lstat(this.dir)).isDirectory()) return;
+        const space = await NodeFSP.statfs(this.dir);
+        if (space.bavail * space.bsize < 2 * 1024 ** 3 + bytes.length) return;
+        const ref = NodePath.join(this.dir, key(thread, id, path));
+        if (await NodeFSP.lstat(ref).catch(() => null)) return;
+        if (this.total === undefined) await this.sweep();
+        const digest = Buffer.from(
+          await NodeCrypto.webcrypto.subtle.digest(
+            "SHA-256",
+            new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+          ),
+        ).toString("hex");
+        const blob = NodePath.join(this.dir, digest);
+        if (!(await NodeFSP.lstat(blob).catch(() => null))) {
+          const tmp = NodePath.join(this.dir, NodeCrypto.randomUUID() + ".tmp");
+          try {
+            await NodeFSP.writeFile(tmp, bytes, { flag: "wx", mode: 0o600 });
+            try {
+              await this.link(tmp, blob);
+            } catch (error) {
+              if (!linkUnsupported(error)) throw error;
+              await NodeFSP.copyFile(tmp, ref, NodeFSP.constants.COPYFILE_EXCL);
+              this.total = (this.total ?? 0) + bytes.length;
+              if (this.total > this.limit) await this.sweep();
+              return;
+            }
+            this.total = (this.total ?? 0) + bytes.length;
+          } finally {
+            await removeFile(tmp).catch(() => {});
+          }
+        }
+        try {
+          await this.link(blob, ref);
+        } catch (error) {
+          if (!linkUnsupported(error)) throw error;
+          await NodeFSP.copyFile(blob, ref, NodeFSP.constants.COPYFILE_EXCL);
+          this.total = (this.total ?? 0) + bytes.length;
+        }
+        const now = this.touch((await NodeFSP.lstat(ref, { bigint: true })).ino);
+        await NodeFSP.utimes(ref, now, now);
+        if ((this.total ?? 0) > this.limit) await this.sweep();
+      } finally {
+        this.queuedBytes = Math.max(0, this.queuedBytes - bytes.length);
       }
-      const now = this.touch((await NodeFSP.lstat(ref, { bigint: true })).ino);
-      await NodeFSP.utimes(ref, now, now);
-      if ((this.total ?? 0) > this.limit) await this.sweep();
     });
   }
 
@@ -199,16 +210,23 @@ export class ImageHistory {
     return this.serialize(async () => {
       if (!(await NodeFSP.lstat(this.dir)).isDirectory()) return;
       const prefix = hash(thread) + "-";
+      const remaining: string[] = [];
+      let removed = 0;
       for (const name of await NodeFSP.readdir(this.dir)) {
-        if (name.startsWith(prefix)) await removeFile(NodePath.join(this.dir, name));
+        if (name.startsWith(prefix)) {
+          await removeFile(NodePath.join(this.dir, name));
+          removed += 1;
+        } else {
+          remaining.push(name);
+        }
       }
-      await this.sweep();
+      if (removed > 0) await this.sweep(remaining);
     });
   }
 
-  private async sweep() {
+  private async sweep(names?: readonly string[]) {
     const files = new Map<bigint, { size: number; last: number; names: string[] }>();
-    for (const name of await NodeFSP.readdir(this.dir)) {
+    for (const name of names ?? (await NodeFSP.readdir(this.dir))) {
       const file = NodePath.join(this.dir, name);
       if (/^[0-9a-f-]{36}\.tmp$/.test(name)) {
         await removeFile(file);

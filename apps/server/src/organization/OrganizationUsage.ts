@@ -158,47 +158,91 @@ const refresh = Effect.gen(function* () {
       WHERE run_id IN ${sql.in(ids)} AND json_extract(payload_json, '$.startedAt') IS NOT NULL
     `,
   });
+  const threadWatermark = SqlSchema.findOneOption({
+    Request: Schema.Void,
+    Result: Schema.Struct({
+      threadCount: Schema.Number,
+      providerCount: Schema.Number,
+      latestThreadUpdatedAt: Schema.String,
+    }),
+    execute: () => sql`
+      SELECT
+        (SELECT COUNT(*) FROM orchestration_v2_projection_threads) AS "threadCount",
+        (SELECT COUNT(*) FROM orchestration_v2_projection_provider_threads) AS "providerCount",
+        COALESCE((SELECT MAX(updated_at) FROM orchestration_v2_projection_threads), '') AS "latestThreadUpdatedAt"
+    `,
+  });
+  const realPathCache = new Map<string, string>();
+  let cachedWatermark = "";
+  let cachedSessions: readonly SessionRow[] = [];
+
+  const loadSessionsCached = Effect.fn("OrganizationUsage.loadSessionsCached")(function* () {
+    const mark = yield* threadWatermark(undefined).pipe(
+      NodeSqliteClient.readOnly,
+      Effect.map((opt) =>
+        opt._tag === "Some"
+          ? `${opt.value.threadCount}:${opt.value.providerCount}:${opt.value.latestThreadUpdatedAt}`
+          : "",
+      ),
+      Effect.orElseSucceed(() => ""),
+    );
+    if (mark !== "" && mark === cachedWatermark) {
+      return cachedSessions;
+    }
+    const rows = yield* sessionsForUsage(undefined).pipe(NodeSqliteClient.readOnly);
+    const resolved = yield* Effect.forEach(
+      rows,
+      (row) => {
+        if (row.driver !== "pi" || row.nativeId === null) return Effect.succeed(row);
+        const existing = realPathCache.get(row.nativeId);
+        if (existing !== undefined) return Effect.succeed({ ...row, nativeId: existing });
+        return fs.realPath(row.nativeId).pipe(
+          Effect.orElseSucceed(() => row.nativeId!),
+          Effect.map((nativeId) => {
+            if (realPathCache.size > 4_000) realPathCache.clear();
+            realPathCache.set(row.nativeId!, nativeId);
+            return { ...row, nativeId };
+          }),
+        );
+      },
+      { concurrency: 4 },
+    );
+    cachedWatermark = mark;
+    cachedSessions = resolved;
+    return resolved;
+  });
+
   return Effect.fn("OrganizationUsage.refresh")(function* () {
     const localNow = yield* DateTime.withCurrentZoneLocal(DateTime.nowInCurrentZone);
     const start = DateTime.startOf(DateTime.subtract(localNow, { days: 1 }), "day");
     const state = yield* store.read;
+    const costs = yield* "readSessionCosts" in usage && typeof usage.readSessionCosts === "function"
+      ? (
+          usage.readSessionCosts as (input: {
+            sinceDay: UsageDay;
+            untilDay: UsageDay;
+            timeZone: string;
+          }) => Effect.Effect<readonly PricedSessionUsage[]>
+        )({
+          sinceDay: UsageDay.make(DateTime.formatIsoDate(start)),
+          untilDay: UsageDay.make(DateTime.formatIsoDate(localNow)),
+          timeZone: DateTime.zoneToString(localNow.zone),
+        })
+      : Effect.succeed([] as readonly PricedSessionUsage[]);
     const recentRounds = state.rounds.slice(0, 100);
     const runIds = recentRounds.flatMap((round) => (round.runId === null ? [] : [round.runId]));
-    const [sessions, runs, costs] = yield* Effect.all(
-      [
-        sessionsForUsage(undefined).pipe(
-          NodeSqliteClient.readOnly,
-          Effect.flatMap((rows) =>
-            Effect.forEach(
-              rows,
-              (row) =>
-                row.driver === "pi" && row.nativeId !== null
-                  ? fs.realPath(row.nativeId).pipe(
-                      Effect.orElseSucceed(() => row.nativeId),
-                      Effect.map((nativeId) => ({ ...row, nativeId })),
-                    )
-                  : Effect.succeed(row),
-              { concurrency: 4 },
-            ),
-          ),
-        ),
-        runIds.length ? runWindows(runIds).pipe(NodeSqliteClient.readOnly) : Effect.succeed([]),
-        "readSessionCosts" in usage && typeof usage.readSessionCosts === "function"
-          ? (
-              usage.readSessionCosts as (input: {
-                sinceDay: typeof UsageDay.Type;
-                untilDay: typeof UsageDay.Type;
-                timeZone: string;
-              }) => Effect.Effect<readonly PricedSessionUsage[]>
-            )({
-              sinceDay: UsageDay.make(DateTime.formatIsoDate(start)),
-              untilDay: UsageDay.make(DateTime.formatIsoDate(localNow)),
-              timeZone: DateTime.zoneToString(localNow.zone),
-            })
-          : Effect.succeed([] as readonly PricedSessionUsage[]),
-      ],
-      { concurrency: 3 },
-    );
+    const [sessions, runs] =
+      costs.length === 0
+        ? ([[] as readonly SessionRow[], [] as readonly RunWindow[]] as const)
+        : yield* Effect.all(
+            [
+              loadSessionsCached(),
+              runIds.length
+                ? runWindows(runIds).pipe(NodeSqliteClient.readOnly)
+                : Effect.succeed([]),
+            ],
+            { concurrency: 2 },
+          );
     const totals = aggregateOrganizationUsage({
       localNow,
       workItems: state.workItems,

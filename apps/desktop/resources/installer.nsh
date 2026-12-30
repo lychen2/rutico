@@ -59,40 +59,45 @@
   ; Register external Muteki (and legacy Rutico) pairing protocols in HKCU.
   WriteRegStr HKCU "Software\Classes\muteki" "" "URL:Muteki Protocol"
   WriteRegStr HKCU "Software\Classes\muteki" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\muteki\DefaultIcon" "" '"$appExe",0'
-  WriteRegStr HKCU "Software\Classes\muteki\shell\open\command" "" '"$appExe" "%1"'
+  WriteRegStr HKCU "Software\Classes\muteki\DefaultIcon" "" '$\"$appExe$\",0'
+  WriteRegStr HKCU "Software\Classes\muteki\shell\open\command" "" '$\"$appExe$\" $\"%1$\"'
   WriteRegStr HKCU "Software\Classes\rutico" "" "URL:Rutico Protocol"
   WriteRegStr HKCU "Software\Classes\rutico" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\rutico\DefaultIcon" "" '"$appExe",0'
-  WriteRegStr HKCU "Software\Classes\rutico\shell\open\command" "" '"$appExe" "%1"'
+  WriteRegStr HKCU "Software\Classes\rutico\DefaultIcon" "" '$\"$appExe$\",0'
+  WriteRegStr HKCU "Software\Classes\rutico\shell\open\command" "" '$\"$appExe$\" $\"%1$\"'
   ${If} "${PRODUCT_NAME}" == "Muteki (Nightly)"
   ${OrIf} "${PRODUCT_NAME}" == "Rutico (Nightly)"
     WriteRegStr HKCU "Software\Classes\muteki-preview" "" "URL:Muteki Preview Protocol"
     WriteRegStr HKCU "Software\Classes\muteki-preview" "URL Protocol" ""
-    WriteRegStr HKCU "Software\Classes\muteki-preview\DefaultIcon" "" '"$appExe",0'
-    WriteRegStr HKCU "Software\Classes\muteki-preview\shell\open\command" "" '"$appExe" "%1"'
+    WriteRegStr HKCU "Software\Classes\muteki-preview\DefaultIcon" "" '$\"$appExe$\",0'
+    WriteRegStr HKCU "Software\Classes\muteki-preview\shell\open\command" "" '$\"$appExe$\" $\"%1$\"'
     WriteRegStr HKCU "Software\Classes\rutico-preview" "" "URL:Rutico Preview Protocol"
     WriteRegStr HKCU "Software\Classes\rutico-preview" "URL Protocol" ""
-    WriteRegStr HKCU "Software\Classes\rutico-preview\DefaultIcon" "" '"$appExe",0'
-    WriteRegStr HKCU "Software\Classes\rutico-preview\shell\open\command" "" '"$appExe" "%1"'
+    WriteRegStr HKCU "Software\Classes\rutico-preview\DefaultIcon" "" '$\"$appExe$\",0'
+    WriteRegStr HKCU "Software\Classes\rutico-preview\shell\open\command" "" '$\"$appExe$\" $\"%1$\"'
   ${EndIf}
 !macroend
 
 !macro customUnInstall
+  Push $0
+  Push $1
+  StrCpy $1 '$\"$INSTDIR\${APP_EXECUTABLE_FILENAME}$\" $\"%1$\"'
   ReadRegStr $0 HKCU "Software\Classes\muteki\shell\open\command" ""
-  ${If} $0 == '"$appExe" "%1"'
+  ${If} $0 == $1
     DeleteRegKey HKCU "Software\Classes\muteki"
   ${EndIf}
   ReadRegStr $0 HKCU "Software\Classes\muteki-preview\shell\open\command" ""
-  ${If} $0 == '"$appExe" "%1"'
+  ${If} $0 == $1
     DeleteRegKey HKCU "Software\Classes\muteki-preview"
   ${EndIf}
   ReadRegStr $0 HKCU "Software\Classes\rutico\shell\open\command" ""
-  ${If} $0 == '"$appExe" "%1"'
+  ${If} $0 == $1
     DeleteRegKey HKCU "Software\Classes\rutico"
   ${EndIf}
   ReadRegStr $0 HKCU "Software\Classes\rutico-preview\shell\open\command" ""
-  ${If} $0 == '"$appExe" "%1"'
+  ${If} $0 == $1
     DeleteRegKey HKCU "Software\Classes\rutico-preview"
   ${EndIf}
+  Pop $1
+  Pop $0
 !macroend
