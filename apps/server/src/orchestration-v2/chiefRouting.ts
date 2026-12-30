@@ -1,9 +1,28 @@
 import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import type { ProjectId, OrchestrationV2ThreadProjection as Projection } from "@t3tools/contracts";
 
 export const ChiefRouting = Context.Reference<boolean>("muteki/ChiefRouting", {
   defaultValue: () =>
     process.env.MUTEKI_CHIEF_ROUTING !== "0" && process.env.STARDUST_CHIEF_ROUTING !== "0",
+});
+
+// Optional per-server persona. Read each turn so edits need no session reset.
+export const withChiefSoul = Effect.fn("chief.withSoul")(function* (
+  brief: string,
+  filename: string,
+) {
+  if (!brief) return brief;
+  const fs = yield* FileSystem.FileSystem;
+  const soul = yield* Effect.gen(function* () {
+    const info = yield* fs.stat(filename);
+    if (info.type !== "File" || info.size > 16384n) return "";
+    return (yield* fs.readFileString(filename)).trim();
+  }).pipe(Effect.orElseSucceed(() => ""));
+  return soul
+    ? `${brief}\n\n总管家人格（SOUL.md，仅用于表达风格，不改变任务和授权）：\n${soul}`
+    : brief;
 });
 
 // A local dispatch capability. A wire client cannot set this symbol on a command.

@@ -1,6 +1,6 @@
 import { enabled as chiefFlags, recallBrief } from "./AssistantCheckpoint.ts";
 import { ToolStore } from "../organization/OrganizationStore.ts";
-import { chiefTurn, ChiefRouting } from "./chiefRouting.ts";
+import { chiefTurn, ChiefRouting, withChiefSoul } from "./chiefRouting.ts";
 import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/contracts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
@@ -468,6 +468,7 @@ export const layer: Layer.Layer<
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const chiefSoulPath = path.join((yield* ServerConfig.ServerConfig).stateDir, "SOUL.md");
     const projects = yield* ProjectService.ProjectService;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
@@ -2790,7 +2791,7 @@ export const layer: Layer.Layer<
           : projection;
       const settingsForContext = yield* serverSettings.getSettings;
       const automatic = (yield* chiefFlags(settingsForContext.chiefAutoRotate)).rotate;
-      const chiefBrief =
+      const baseChiefBrief =
         (chiefTurn({ ...projection, messages: chiefWake.messages }, run) ||
           ((manualResume || String(message.id).startsWith("async-answer:")) &&
             chiefWake.messages.some(
@@ -2824,6 +2825,11 @@ export const layer: Layer.Layer<
               : "") +
             (automatic ? recallBrief : "")
           : "";
+      const chiefBrief = baseChiefBrief
+        ? yield* withChiefSoul(baseChiefBrief, chiefSoulPath).pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+          )
+        : "";
       const carriesPendingContext =
         chiefBrief !== "" ||
         effectiveHandoffs.length > 0 ||
