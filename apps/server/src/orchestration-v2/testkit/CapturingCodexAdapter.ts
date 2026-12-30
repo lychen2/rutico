@@ -4,7 +4,6 @@ import {
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
   ProviderDriverKind,
-  ProviderInstanceId,
   ProviderThreadId,
   ProviderTurnId,
   type ThreadId,
@@ -26,12 +25,6 @@ export interface CapturedTurn {
   readonly text: string;
 }
 
-const driver = ProviderDriverKind.make("codex");
-const instanceId = ProviderInstanceId.make("codex");
-
-const unimplemented = (detail: string) =>
-  Effect.fail(new ProviderAdapter.ProviderAdapterProtocolError({ driver, detail }));
-
 /**
  * A Codex-shaped adapter that records every turn's input text and completes
  * each turn at once with `response`. For tests of what a provider is sent.
@@ -41,11 +34,16 @@ export const makeCapturingCodexAdapter = (
   options: {
     readonly response: string;
     readonly modelSelection: ModelSelection;
+    readonly driver?: ProviderDriverKind;
     /** Holds each turn open until this completes, so a test can act mid-turn. */
     readonly holdTurn?: Effect.Effect<void>;
   },
-) =>
-  ({
+) => {
+  const driver = options.driver ?? ProviderDriverKind.make("codex");
+  const { instanceId } = options.modelSelection;
+  const unimplemented = (detail: string) =>
+    Effect.fail(new ProviderAdapter.ProviderAdapterProtocolError({ driver, detail }));
+  return {
     instanceId,
     driver,
     getCapabilities: () => Effect.succeed(CodexAdapterV2.CodexProviderCapabilitiesV2),
@@ -203,4 +201,5 @@ export const makeCapturingCodexAdapter = (
           forkThread: () => unimplemented("forkThread unused in this test"),
         };
       }),
-  }) satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+  } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+};

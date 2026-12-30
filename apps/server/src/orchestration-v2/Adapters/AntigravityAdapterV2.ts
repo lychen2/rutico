@@ -84,11 +84,8 @@ const AntigravityProviderCapabilitiesV2 = {
   },
   context: {
     ...AcpProviderCapabilitiesV2.context,
-    acceptsSyntheticUserContext: false,
+    // The server delivers switch history inline, even in thin-client mode.
     canGenerateSummaries: false,
-    canConsumeHandoffSummaries: false,
-    supportsDeltaHandoff: false,
-    supportsFullThreadHandoff: false,
   },
   subagents: {
     ...AcpProviderCapabilitiesV2.subagents,

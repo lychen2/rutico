@@ -6,9 +6,11 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   ChatFileAttachment,
+  CommandId,
   EnvironmentId,
   MessageId,
   NodeId,
+  type OrchestrationV2Command,
   type OrchestrationV2TurnItem,
   ProjectId,
   ProviderDriverKind,
@@ -64,8 +66,12 @@ import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import * as EventSink from "../EventSink.ts";
 import * as EventStore from "../EventStore.ts";
 import * as ProjectionStore from "../ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "../ProviderEventIngestor.ts";
 import * as ThreadCommandExecutor from "../ThreadCommandExecutor.ts";
+import { type CapturedTurn, makeCapturingCodexAdapter } from "../testkit/CapturingCodexAdapter.ts";
+import { runOrchestratorV2Scenario } from "../testkit/OrchestratorScenario.ts";
+import { layerWithRegistry } from "../testkit/ProviderReplayHarness.ts";
 import { makeTurnInput } from "./AcpAdapterV2.testkit.ts";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
@@ -3589,6 +3595,119 @@ describe("AntigravityAdapterV2 runtime restart", () => {
 });
 
 describe("AntigravityAdapterV2 thin-client editor mode", () => {
+  it.live("delivers OMP history on first switch and only new context on return via ACP", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const crypto = yield* SecureRandom.SecureRandom;
+      const mockAgentPath = yield* path.fromFileUrl(
+        new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+      );
+      const logs = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-handoff-" });
+      const requestLog = path.join(logs, "requests.ndjson");
+      const omp = { instanceId: ProviderInstanceId.make("omp"), model: "test-source" };
+      const agy = { instanceId: ProviderInstanceId.make("antigravity"), model: "gemini-test-low" };
+      const source = makeCapturingCodexAdapter(yield* Ref.make<ReadonlyArray<CapturedTurn>>([]), {
+        driver: ProviderDriverKind.make("omp"),
+        modelSelection: omp,
+        response: "Use the blue sample.",
+      });
+      const target = yield* makeAntigravityAdapterV2({
+        instanceId: agy.instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        makeRuntime: (input) =>
+          makeAntigravityAcpRuntime({
+            ...input,
+            childProcessSpawner,
+            spawn: {
+              command: process.execPath,
+              args: [mockAgentPath],
+              cwd: input.cwd,
+              env: { T3_ACP_ANTIGRAVITY: "1", T3_ACP_REQUEST_LOG_PATH: requestLog },
+            },
+          }).pipe(Effect.provideService(SecureRandom.SecureRandom, crypto)),
+        withProcess: (_stop, task) => task,
+        defaultModel: Effect.undefined,
+      });
+      const name = "omp-antigravity-handoff";
+      const threadId = ThreadId.make(name);
+      const commands: OrchestrationV2Command[] = [
+        {
+          type: "thread.create",
+          commandId: CommandId.make("create"),
+          threadId,
+          projectId: ProjectId.make(name),
+          title: name,
+          modelSelection: omp,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "user",
+          creationSource: "web",
+        },
+      ];
+      for (const [modelSelection, text] of [
+        [omp, "Remember sample A and the quoted /logout command."],
+        [agy, "Describe sample A."],
+        [omp, "Add sample B."],
+        [agy, "Compare the samples."],
+      ] as const) {
+        commands.push({
+          type: "message.dispatch",
+          commandId: CommandId.make(`send:${commands.length}`),
+          threadId,
+          messageId: MessageId.make(`message:${commands.length}`),
+          text,
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+      }
+      const result = yield* runOrchestratorV2Scenario({
+        name,
+        commands,
+        steps: commands.flatMap((command) => [
+          { type: "dispatch" as const, command },
+          { type: "await_thread_idle" as const, threadId },
+        ]),
+      }).pipe(
+        Effect.provide(
+          layerWithRegistry({ name }, ProviderAdapterRegistry.layerFromAdapters([source, target]), {
+            settings: {
+              providerInstances: {
+                [omp.instanceId]: { driver: source.driver, enabled: true },
+                [agy.instanceId]: { driver: target.driver, enabled: true },
+              },
+            },
+          }),
+        ),
+      );
+      assert.deepEqual(
+        result.projections.get(threadId)?.runs.map((run) => run.status),
+        ["completed", "completed", "completed", "completed"],
+      );
+      const prompts = (yield* fileSystem.readFileString(requestLog))
+        .trim()
+        .split("\n")
+        .map(
+          (line) => JSON.parse(line) as { method: string; params: { prompt: { text: string }[] } },
+        )
+        .filter((request) => request.method === "session/prompt")
+        .map((request) => request.params.prompt.map((block) => block.text).join(""));
+      assert.lengthOf(prompts, 2);
+      assert.match(
+        prompts[0]!,
+        /Remember sample A.*\/\u2060logout.*Use the blue sample\..*Describe sample A\.$/s,
+      );
+      assert.notInclude(prompts[1]!, "Remember sample A");
+      assert.match(prompts[1]!, /Add sample B\..*Compare the samples\.$/s);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect.each(["1.5.0", "1.5.12"])(
     "passes standard ACP MCP servers with raw user prompts and no harness wrapper or shell fallback env on %s",
     (agentVersion) =>
@@ -3657,11 +3776,11 @@ describe("AntigravityAdapterV2 thin-client editor mode", () => {
         });
         const staticCapabilities = yield* adapter.getCapabilities();
         assert.isTrue(staticCapabilities.tools.supportsMcpTools);
-        assert.isFalse(staticCapabilities.context.acceptsSyntheticUserContext);
+        assert.isTrue(staticCapabilities.context.acceptsSyntheticUserContext);
         assert.isFalse(staticCapabilities.context.canGenerateSummaries);
-        assert.isFalse(staticCapabilities.context.canConsumeHandoffSummaries);
-        assert.isFalse(staticCapabilities.context.supportsDeltaHandoff);
-        assert.isFalse(staticCapabilities.context.supportsFullThreadHandoff);
+        assert.isTrue(staticCapabilities.context.canConsumeHandoffSummaries);
+        assert.isTrue(staticCapabilities.context.supportsDeltaHandoff);
+        assert.isTrue(staticCapabilities.context.supportsFullThreadHandoff);
 
         const workspace = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-sp-" });
         const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
