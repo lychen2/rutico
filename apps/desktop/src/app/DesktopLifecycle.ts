@@ -20,6 +20,7 @@ import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
+import { ElectronUpdater } from "../electron/ElectronUpdater.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
@@ -169,6 +170,12 @@ function handleBeforeQuit(
     Effect.gen(function* () {
       const state = yield* DesktopState.DesktopState;
       const electronWindow = yield* ElectronWindow.ElectronWindow;
+      const updater = yield* Effect.serviceOption(ElectronUpdater);
+      const confirm = Option.getOrUndefined(updater)?.prepareUpdateOnQuit;
+      if (confirm && !(yield* confirm)) {
+        yield* Ref.set(state.quitting, false);
+        return false;
+      }
       yield* startWaitingForShutdown(quit);
       yield* Ref.set(state.quitting, true);
       yield* logLifecycleInfo("before-quit received");
@@ -179,8 +186,10 @@ function handleBeforeQuit(
           ),
         ),
       );
+      return true;
     }).pipe(Effect.withSpan("desktop.lifecycle.beforeQuit")),
-  ).finally(() => {
+  ).then((shouldQuit) => {
+    if (!shouldQuit) return;
     quit.phase = "allowed";
     void runEffect(
       Effect.gen(function* () {
@@ -236,6 +245,7 @@ export const make = DesktopLifecycle.of({
       // Startup already acted on launch links or quick actions; passing them on replays them.
       const appLinkPrefixes = [
         `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}:`,
+        "muteki:",
         "rutico:",
       ];
       const args = yield* HostProcess.Arguments;
