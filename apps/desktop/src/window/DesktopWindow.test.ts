@@ -1403,6 +1403,24 @@ describe("DesktopWindow", () => {
       }),
       {},
     );
+    assert.deepEqual(
+      DesktopWindow.resolveWindowVibrancyOptions({
+        platform: "darwin",
+        glassOpacity: 80,
+        prefersReducedTransparency: false,
+        shouldUseHighContrastColors: true,
+      }),
+      {},
+    );
+    assert.deepEqual(
+      DesktopWindow.resolveWindowVibrancyOptions({
+        platform: "win32",
+        glassOpacity: 80,
+        prefersReducedTransparency: false,
+        shouldUseHighContrastColors: true,
+      }),
+      {},
+    );
   });
 
   it.effect("applies platform vibrancy on window creation and respects opaque glass fallback", () =>
@@ -1879,6 +1897,92 @@ describe("DesktopWindow", () => {
           return callback.mock.lastCall?.[0];
         });
         assert.deepEqual(answers, [false, true]);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("staggers new thread pop-outs so they do not cover ones already open", () =>
+    Effect.gen(function* () {
+      const main = makeFakeBrowserWindow();
+      const layer = layerTest({
+        window: main.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.ensureMain;
+        const didCreateWindow = main.webContentsListeners.get("did-create-window");
+        if (!didCreateWindow) {
+          return yield* Effect.die("did-create-window listener was not registered");
+        }
+        const getDisplayMatching = vi.mocked(Electron.screen.getDisplayMatching);
+        const display = getDisplayMatching.getMockImplementation()!;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => getDisplayMatching.mockImplementation(display)),
+        );
+        getDisplayMatching.mockReturnValue({
+          workArea: { x: 0, y: 25, width: 1920, height: 870 },
+        } as Electron.Display);
+
+        const open = (index: number) => {
+          const popout = makeFakeBrowserWindow();
+          let bounds = { x: 420, y: 60, width: 1080, height: 800 };
+          popout.getBounds.mockImplementation(() => bounds);
+          const setBounds = vi.fn((next: typeof bounds) => {
+            bounds = next;
+          });
+          (popout.window as unknown as { setBounds: typeof setBounds }).setBounds = setBounds;
+          didCreateWindow(popout.window, { frameName: `t3-thread-popout:${index}` });
+          return { popout, setBounds };
+        };
+        const position = ({ popout }: ReturnType<typeof open>) => {
+          const { x, y } = popout.getBounds();
+          return { x, y };
+        };
+
+        const first = open(1);
+        const second = open(2);
+        // The third has no room left below, so it starts again from the top.
+        assert.deepEqual([first, second, open(3)].map(position), [
+          { x: 420, y: 60 },
+          { x: 448, y: 88 },
+          { x: 476, y: 25 },
+        ]);
+
+        // Every step to the right of the first would fully cover the smaller second one.
+        first.setBounds({ x: 400, y: 60, width: 1080, height: 800 });
+        second.setBounds({ x: 900, y: 150, width: 620, height: 500 });
+        assert.deepEqual(position(open(4)), { x: 0, y: 81 });
+      }).pipe(Effect.provide(layer), Effect.scoped);
+    }),
+  );
+
+  it.effect("keeps a concealed quit window hidden during shutdown", () =>
+    Effect.gen(function* () {
+      const fake = makeFakeBrowserWindow();
+      let opacity = 0;
+      (fake.window as unknown as { getOpacity: () => number }).getOpacity = () => opacity;
+      fake.setOpacity.mockImplementation((value: number) => {
+        opacity = value;
+      });
+      const onReveal = vi.fn();
+      const layer = layerTest({
+        window: fake.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make(Option.some(fake.window)),
+        onReveal,
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopState = yield* DesktopState.DesktopState;
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* Ref.set(desktopState.quitting, true);
+        yield* desktopWindow.dispatchMenuAction("settings.open", { reveal: true });
+        yield* desktopWindow.activate;
+        assert.equal(opacity, 0);
+        assert.equal(onReveal.mock.calls.length, 0);
       }).pipe(Effect.provide(layer));
     }),
   );

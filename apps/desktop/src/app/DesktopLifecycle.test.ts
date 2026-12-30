@@ -15,6 +15,7 @@ import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopLifecycle from "./DesktopLifecycle.ts";
+import { ElectronUpdater } from "../electron/ElectronUpdater.ts";
 import * as DesktopShutdown from "./DesktopShutdown.ts";
 import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
@@ -210,6 +211,14 @@ describe("DesktopLifecycle", () => {
         Layer.provideMerge(layerElectronTheme),
         Layer.provideMerge(layerElectronWindow(destroyAll)),
         Layer.provideMerge(layerDesktopWindow({ flushMainWindowBounds })),
+        Layer.provideMerge(
+          Layer.succeed(ElectronUpdater, {
+            prepareUpdateOnQuit: Effect.sync(() => {
+              events.push("confirmed");
+              return true;
+            }),
+          } as ElectronUpdater["Service"]),
+        ),
         Layer.provideMerge(layerEnvironment),
         Layer.provideMerge(layerDesktopShutdown),
         Layer.provideMerge(DesktopState.layer),
@@ -228,8 +237,66 @@ describe("DesktopLifecycle", () => {
           yield* Deferred.succeed(allowShutdown, undefined);
           yield* Deferred.await(quitRequested);
 
-          assert.deepEqual(eventsBeforeCleanup, ["flush", "destroy", "request"]);
-          assert.deepEqual(events, ["flush", "destroy", "request", "quit"]);
+          assert.deepEqual(eventsBeforeCleanup, ["confirmed", "flush", "destroy", "request"]);
+          assert.deepEqual(events, ["confirmed", "flush", "destroy", "request", "quit"]);
+        }),
+      ).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("stays running when prepareUpdateOnQuit aborts quit", () =>
+    Effect.gen(function* () {
+      const appListeners = new Map<string, (...args: readonly unknown[]) => void>();
+      const prepared = yield* Deferred.make<void>();
+      let quitCalled = false;
+      let shutdownCalled = false;
+      const layerDesktopShutdown = Layer.succeed(DesktopShutdown.DesktopShutdown, {
+        request: Effect.sync(() => {
+          shutdownCalled = true;
+        }),
+        awaitRequest: Effect.void,
+        markComplete: Effect.void,
+        awaitComplete: Effect.void,
+        isComplete: Effect.succeed(false),
+      });
+      const layerEnvironment = Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
+        platform: "win32",
+        isDevelopment: false,
+      } as DesktopEnvironment.DesktopEnvironment["Service"]);
+      const layer = DesktopLifecycle.layer.pipe(
+        Layer.provideMerge(
+          layerElectronApp(
+            appListeners,
+            Effect.sync(() => {
+              quitCalled = true;
+            }),
+          ),
+        ),
+        Layer.provideMerge(layerElectronTheme),
+        Layer.provideMerge(layerElectronWindow(Effect.void)),
+        Layer.provideMerge(layerDesktopWindow({ flushMainWindowBounds: Effect.void })),
+        Layer.provideMerge(
+          Layer.succeed(ElectronUpdater, {
+            prepareUpdateOnQuit: Deferred.succeed(prepared, undefined).pipe(Effect.as(false)),
+          } as ElectronUpdater["Service"]),
+        ),
+        Layer.provideMerge(layerEnvironment),
+        Layer.provideMerge(layerDesktopShutdown),
+        Layer.provideMerge(DesktopState.layer),
+      );
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
+          const state = yield* DesktopState.DesktopState;
+          yield* lifecycle.register;
+
+          appListeners.get("before-quit")?.({ preventDefault: () => undefined } as Electron.Event);
+          yield* Deferred.await(prepared);
+          yield* Effect.promise(() => Promise.resolve());
+          assert.isFalse(shutdownCalled);
+          assert.isFalse(quitCalled);
+          assert.isFalse(yield* Ref.get(state.quitting));
         }),
       ).pipe(Effect.provide(layer));
     }),

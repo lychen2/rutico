@@ -87,8 +87,8 @@ describe("DesktopEnvironment", () => {
           { T3CODE_DESKTOP_APP_USER_MODEL_ID: "com.t3tools.t3code" },
         );
 
-        assert.equal(production.appUserModelId, "io.github.lychen2.rutico");
-        assert.equal(development.appUserModelId, "io.github.lychen2.rutico.dev");
+        assert.equal(production.appUserModelId, "io.github.lychen2.muteki");
+        assert.equal(development.appUserModelId, "io.github.lychen2.muteki.dev");
         assert.equal(overridden.appUserModelId, "com.t3tools.t3code");
       }),
   );

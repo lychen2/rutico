@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import * as Schema from "effect/Schema";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
@@ -27,7 +28,9 @@ import {
   useBackdropPreset,
 } from "../../hooks/useBackdropPreset";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useTheme } from "../../hooks/useTheme";
+import { isElectron } from "~/env";
 import { cn } from "../../lib/utils";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -104,6 +107,30 @@ const BACKDROP_PRESET_LABELS: Record<BackdropPreset, string | Msg> = {
   classic: msg("Classic artwork"),
 };
 
+const WINDOW_GLASS_PREFERENCE_KEY = "muteki:window-glass:v1";
+
+function useMediaQueryMatch(query: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        return () => undefined;
+      }
+      const media = window.matchMedia(query);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () =>
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia(query).matches
+        : false,
+    () => false,
+  );
+}
+
+type DesktopWindowGlassBridge = {
+  readonly setWindowGlass?: (enabled: boolean) => Promise<boolean>;
+};
+
 export function AppearanceSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const {
@@ -120,6 +147,18 @@ export function AppearanceSettingsPanel() {
   const m = useMessages();
   const customThemes = useCustomThemes();
   const [backdropPreset, setBackdropPreset] = useBackdropPreset();
+  const [windowGlassEnabled, setWindowGlassEnabled] = useLocalStorage(
+    WINDOW_GLASS_PREFERENCE_KEY,
+    true,
+    Schema.Boolean,
+  );
+  const reducedTransparency = useMediaQueryMatch("(prefers-reduced-transparency: reduce)");
+  const highContrast = useMediaQueryMatch("(prefers-contrast: more)");
+  const desktopPlatform =
+    typeof window !== "undefined" ? window.desktopBridge?.getClientPlatform?.() : undefined;
+  const glassEffectAvailable =
+    isElectron && (desktopPlatform === "darwin" || desktopPlatform === "win32");
+  const glassEffectBlocked = reducedTransparency || highContrast;
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -342,6 +381,27 @@ export function AppearanceSettingsPanel() {
             </div>
           }
         />
+
+        {glassEffectAvailable ? (
+          <SettingsRow
+            id="setting-glass-effect"
+            devicePreference
+            title={gt`Glass effect`}
+            description={gt`Show native desktop vibrancy or Mica behind translucent window surfaces. Turns off when Reduce transparency or Increase contrast is enabled.`}
+            control={
+              <Switch
+                aria-label={gt`Glass effect`}
+                checked={windowGlassEnabled && !glassEffectBlocked}
+                disabled={glassEffectBlocked}
+                onCheckedChange={(enabled) => {
+                  setWindowGlassEnabled(enabled);
+                  const bridge = window.desktopBridge as DesktopWindowGlassBridge | undefined;
+                  void bridge?.setWindowGlass?.(enabled).catch(() => undefined);
+                }}
+              />
+            }
+          />
+        ) : null}
 
         <SettingsRow
           {...searchableSetting("setting-backdrop-artwork")}

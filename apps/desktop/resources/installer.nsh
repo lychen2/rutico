@@ -16,12 +16,15 @@
   Push $1
   ${If} $IsPowerShellAvailable == 0
     System::Call 'kernel32::SetEnvironmentVariable(t "T3CODE_INSTALL_DIR", t "$INSTDIR")'
-    nsExec::ExecToStack /TIMEOUT=${POWERSHELL_TIMEOUT_MS} `"$PowerShellPath" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | Where-Object { $$_.ExecutablePath -and [IO.Path]::GetDirectoryName($$_.ExecutablePath) -eq $$env:T3CODE_INSTALL_DIR } | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($$_.ExecutablePath) } | Where-Object { $$_ -in 'Rutico', 'Rutico (Beta)', 'Rutico (Nightly)', 'T3 Code (Alpha)', 'T3 Code (Beta)', 'T3 Code (Nightly)' } | Select-Object -First 1 | ForEach-Object { [Console]::Write($$_) }"`
+    nsExec::ExecToStack /TIMEOUT=${POWERSHELL_TIMEOUT_MS} `"$PowerShellPath" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | Where-Object { $$_.ExecutablePath -and [IO.Path]::GetDirectoryName($$_.ExecutablePath) -eq $$env:T3CODE_INSTALL_DIR } | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($$_.ExecutablePath) } | Where-Object { $$_ -in 'Muteki', 'Muteki (Beta)', 'Muteki (Nightly)', 'Rutico', 'Rutico (Beta)', 'Rutico (Nightly)', 'T3 Code (Alpha)', 'T3 Code (Beta)', 'T3 Code (Nightly)' } | Select-Object -First 1 | ForEach-Object { [Console]::Write($$_) }"`
     Pop $0
     Pop $1
     System::Call 'kernel32::SetEnvironmentVariable(t "T3CODE_INSTALL_DIR", p 0)'
     ${If} $0 == 0
-      ${If} $1 == "Rutico"
+      ${If} $1 == "Muteki"
+      ${OrIf} $1 == "Muteki (Beta)"
+      ${OrIf} $1 == "Muteki (Nightly)"
+      ${OrIf} $1 == "Rutico"
       ${OrIf} $1 == "Rutico (Beta)"
       ${OrIf} $1 == "Rutico (Nightly)"
       ${OrIf} $1 == "T3 Code (Alpha)"
@@ -53,12 +56,21 @@
     HideWindow
     ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
   ${EndIf}
-  ; Register external Rutico pairing protocol in HKCU without touching official t3code:// or dev schemes.
+  ; Register external Muteki (and legacy Rutico) pairing protocols in HKCU.
+  WriteRegStr HKCU "Software\Classes\muteki" "" "URL:Muteki Protocol"
+  WriteRegStr HKCU "Software\Classes\muteki" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\muteki\DefaultIcon" "" '"$appExe",0'
+  WriteRegStr HKCU "Software\Classes\muteki\shell\open\command" "" '"$appExe" "%1"'
   WriteRegStr HKCU "Software\Classes\rutico" "" "URL:Rutico Protocol"
   WriteRegStr HKCU "Software\Classes\rutico" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\rutico\DefaultIcon" "" '"$appExe",0'
   WriteRegStr HKCU "Software\Classes\rutico\shell\open\command" "" '"$appExe" "%1"'
-  ${If} "${PRODUCT_NAME}" == "Rutico (Nightly)"
+  ${If} "${PRODUCT_NAME}" == "Muteki (Nightly)"
+  ${OrIf} "${PRODUCT_NAME}" == "Rutico (Nightly)"
+    WriteRegStr HKCU "Software\Classes\muteki-preview" "" "URL:Muteki Preview Protocol"
+    WriteRegStr HKCU "Software\Classes\muteki-preview" "URL Protocol" ""
+    WriteRegStr HKCU "Software\Classes\muteki-preview\DefaultIcon" "" '"$appExe",0'
+    WriteRegStr HKCU "Software\Classes\muteki-preview\shell\open\command" "" '"$appExe" "%1"'
     WriteRegStr HKCU "Software\Classes\rutico-preview" "" "URL:Rutico Preview Protocol"
     WriteRegStr HKCU "Software\Classes\rutico-preview" "URL Protocol" ""
     WriteRegStr HKCU "Software\Classes\rutico-preview\DefaultIcon" "" '"$appExe",0'
@@ -67,6 +79,14 @@
 !macroend
 
 !macro customUnInstall
+  ReadRegStr $0 HKCU "Software\Classes\muteki\shell\open\command" ""
+  ${If} $0 == '"$appExe" "%1"'
+    DeleteRegKey HKCU "Software\Classes\muteki"
+  ${EndIf}
+  ReadRegStr $0 HKCU "Software\Classes\muteki-preview\shell\open\command" ""
+  ${If} $0 == '"$appExe" "%1"'
+    DeleteRegKey HKCU "Software\Classes\muteki-preview"
+  ${EndIf}
   ReadRegStr $0 HKCU "Software\Classes\rutico\shell\open\command" ""
   ${If} $0 == '"$appExe" "%1"'
     DeleteRegKey HKCU "Software\Classes\rutico"

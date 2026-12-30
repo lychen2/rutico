@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.t3tools.t3code</id>
+  <id>io.github.lychen2.muteki</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>Rutico</name>
+  <name>Muteki</name>
   <summary>Desktop GUI for coding agents</summary>
-  <developer id="io.github.lychen2.rutico">
-    <name>Rutico Contributors</name>
+  <developer id="io.github.lychen2.muteki">
+    <name>Muteki Contributors</name>
   </developer>
   <description>
     <p>
-      Rutico is an unofficial open-source desktop app for coding agents. Work
+      Muteki is an unofficial open-source desktop app for coding agents. Work
       with your existing agent subscriptions, review code changes, and run
       commands in your projects.
     </p>

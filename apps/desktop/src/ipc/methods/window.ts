@@ -32,6 +32,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Ref from "effect/Ref";
 import * as DesktopState from "../../app/DesktopState.ts";
+import * as WindowGlass from "../../window/WindowGlass.ts";
 
 import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
@@ -516,6 +517,26 @@ export const setTheme = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const setWindowGlass = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.SET_WINDOW_GLASS_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.window.setWindowGlass")(function* (enabled) {
+    const electronWindow = yield* ElectronWindow.ElectronWindow;
+    const electronTheme = yield* ElectronTheme.ElectronTheme;
+    const platform = yield* HostProcess.Platform;
+    const window = yield* electronWindow.main;
+    if (Option.isNone(window) || window.value.isDestroyed()) return false;
+    const dark = yield* electronTheme.shouldUseDarkColors;
+    return yield* Effect.sync(() =>
+      WindowGlass.setWindowGlass(window.value, enabled, {
+        platform,
+        solidColor: WindowGlass.solidWindowColor(dark),
+      }),
+    );
+  }),
+});
+
 export const showContextMenu = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.CONTEXT_MENU_CHANNEL,
   payload: ContextMenuInput,
@@ -725,7 +746,8 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
     ) {
       return;
     }
-    yield* electronWindow.reveal(window.value);
+    // Unlike a plain reveal, this waits for the first paint of a window that is still loading.
+    yield* (yield* DesktopWindow.DesktopWindow).activate;
   }),
 });
 
