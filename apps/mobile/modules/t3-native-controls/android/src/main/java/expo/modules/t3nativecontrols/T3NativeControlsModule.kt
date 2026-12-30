@@ -3,11 +3,13 @@ package expo.modules.t3nativecontrols
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.text.format.DateFormat
+import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
@@ -29,10 +31,23 @@ class T3NativeControlsModule : Module() {
     Name("T3NativeControls")
 
     // React Native sets this once, at launch, from the system theme rather than the app's.
-    AsyncFunction("setNavigationBarStyle") { light: Boolean ->
-      // Below Android 10, React Native paints the navigation bar color itself.
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@AsyncFunction
+    @Suppress("DEPRECATION")
+    AsyncFunction("setNavigationBarStyle") { light: Boolean, backgroundColor: Int? ->
       val window = appContext.currentActivity?.window ?: return@AsyncFunction
+      WindowCompat.setDecorFitsSystemWindows(window, false)
+      if (backgroundColor != null) {
+        window.decorView.setBackgroundColor(backgroundColor)
+      }
+      window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+      window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+      window.navigationBarColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Color.TRANSPARENT
+      } else {
+        Color.BLACK
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.isNavigationBarContrastEnforced = false
+      }
       val controller = WindowCompat.getInsetsController(window, window.decorView)
       controller.isAppearanceLightNavigationBars = light
     }.runOnQueue(Queues.MAIN)

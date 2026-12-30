@@ -123,6 +123,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
 
   /** Returns true when scrollback offset moved, false when clamped at top/bottom boundary. */
   var onScrollRows: ((Int) -> Boolean)? = null
+  var onRequestFocus: (() -> Unit)? = null
   var onRequestKeyboard: (() -> Unit)? = null
   var onCellMetricsChanged: (() -> Unit)? = null
   var onPinchZoomChange: ((fontSizeSp: Float, isFinal: Boolean) -> Unit)? = null
@@ -772,11 +773,12 @@ internal class TerminalCanvasView(context: Context) : View(context) {
     override fun onDown(event: MotionEvent): Boolean {
       scroller.forceFinished(true)
       removeCallbacks(flingRunnable)
-      onRequestKeyboard?.invoke()
+      onRequestFocus?.invoke()
       return true
     }
 
     override fun onSingleTapUp(event: MotionEvent): Boolean {
+      onRequestKeyboard?.invoke()
       if (selectionActive) {
         clearSelection()
       } else {

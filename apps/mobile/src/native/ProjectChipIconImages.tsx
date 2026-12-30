@@ -2,7 +2,7 @@ import type { ProjectIconColor } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
-import { useRef, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { Platform, View } from "react-native";
 import Svg, { Rect, Text } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
@@ -104,11 +104,11 @@ function captureTile(svg: Svg, tile: PendingTile) {
 }
 
 function GlyphCapture(props: { readonly tile: PendingTile }) {
-  const started = useRef(false);
   const capture = (svg: Svg | null) => {
-    if (!svg || started.current) return;
-    started.current = true;
-    requestAnimationFrame(() => captureTile(svg, props.tile));
+    if (!svg) return;
+    const frame = requestAnimationFrame(() => captureTile(svg, props.tile));
+    // The tile stays pending: when Android recreates the activity, the new root captures it.
+    return () => cancelAnimationFrame(frame);
   };
   return (
     <View
