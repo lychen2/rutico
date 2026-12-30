@@ -352,8 +352,8 @@ export const ChatHeader = memo(function ChatHeader({
       className={cn(
         "flex min-w-0 flex-1 items-center",
         rightPanelOpen
-          ? "[--chat-header-end-clearance:2.5rem] xl:[--chat-header-end-clearance:0px]"
-          : "[--chat-header-end-clearance:6rem] xl:[--chat-header-end-clearance:0px]",
+          ? "[--chat-header-end-clearance:2.5rem]"
+          : "[--chat-header-end-clearance:6rem]",
       )}
       style={{
         paddingInlineStart: "var(--chat-lane-inset-start, 0px)",
@@ -363,7 +363,7 @@ export const ChatHeader = memo(function ChatHeader({
     >
       <div
         ref={breadcrumbContainerRef}
-        className="mx-auto flex w-full max-w-(--chat-content-max-width) min-w-0 items-center gap-2 sm:gap-3"
+        className="@container/quota-header mx-auto flex w-full max-w-(--chat-content-max-width) min-w-0 items-center gap-2 sm:gap-3"
         onContextMenu={handleHeaderContextMenu}
       >
         {ownerBot && !parentThreadLink ? (

@@ -1,5 +1,5 @@
 .quota-topbar-host {
-  flex: none;
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
   -webkit-app-region: no-drag;
@@ -20,6 +20,7 @@
 .quota-chip {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 6px;
   border: 0;
   background: transparent;
@@ -314,19 +315,6 @@
   color: var(--warning-foreground);
   font-size: 12px;
 }
-@container quota-header (max-width:1000px) {
-  .quota-chip-name {
-    display: none;
-  }
-  .quota-chip:nth-child(n + 3) {
-    display: none;
-  }
-}
-@container quota-header (max-width:740px) {
-  .quota-chips {
-    display: none;
-  }
-}
 @media (max-width: 480px) {
   .quota-account-row {
     min-height: 78px;
@@ -415,26 +403,20 @@
   border-radius: 999px;
 }
 @container quota-header (max-width: 1000px) {
-  .quota-chip-name {
-    display: inline;
-  }
-  .quota-chip:nth-child(n + 3) {
-    display: flex;
-  }
   .quota-chip-status {
     display: none;
   }
 }
-@container quota-header (max-width: 540px) {
-  .quota-chip-name {
+@container quota-header (max-width: 740px) {
+  .quota-chip-name,
+  .quota-stale-note,
+  .quota-chip-window,
+  .quota-chip:nth-child(n + 3) {
     display: none;
   }
 }
-@container quota-header (max-width: 740px) {
-  .quota-chips {
-    display: flex;
-  }
-  .quota-chip:nth-child(n + 3) {
+@container quota-header (max-width: 540px) {
+  .quota-summary {
     display: none;
   }
 }
@@ -524,8 +506,10 @@
   .quota-summary {
     display: none;
   }
-  .quota-topbar[data-has-chips] > button[data-slot="popover-trigger"] {
-    display: none;
+  @container quota-header (width > 420px) {
+    .quota-topbar[data-has-chips] > button[data-slot="popover-trigger"] {
+      display: none;
+    }
   }
   .quota-chip {
     height: 28px;

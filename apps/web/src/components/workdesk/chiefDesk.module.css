@@ -57,6 +57,7 @@ html:global(.dark) .chief-desk[data-orca-command-overlay][data-workdesk-page="ch
     --workspace-topbar-height: 52px;
   }
   .cd-top {
+    container: quota-header / inline-size;
     flex: none;
     height: var(--workspace-topbar-height);
     padding-inline: 18px;
@@ -719,8 +720,7 @@ html:not(:global(.dark)) .chief-desk[data-orca-command-overlay][data-workdesk-pa
 html:global(.dark) .chief-desk[data-orca-command-overlay][data-workdesk-page="chief"] {
   --cd-base: var(--background, #19191c);
 }
-html[data-chief-visible]
-  :is([data-panel-layout-controls], [data-workdesk-quota-slot]) {
+html[data-chief-visible] :is([data-panel-layout-controls], [data-workdesk-quota-slot]) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
