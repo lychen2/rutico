@@ -180,6 +180,7 @@ import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
 import { draftSendGroup } from "../../lib/draftThreadGroup";
 import type { ComposerHandleRef } from "../../composerHandleContext";
+import { useBotOfThread } from "../workdesk/useWorkdesk";
 import type { useLogicalProjectEnvironments } from "../../hooks/useLogicalProjectEnvironments";
 import type { useDraftEnvironmentRouting } from "./useDraftEnvironmentRouting";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
@@ -418,6 +419,11 @@ export function useComposerSend(input: ComposerSendInput) {
     linkCheckoutPullRequest,
   } = input;
   const linkedEnvironments = useLinkedEnvironments(environmentId);
+  const conversationBot = useBotOfThread(
+    isServerThread && activeThread && activeThread.environmentId === environmentId
+      ? { environmentId, threadId: activeThread.id }
+      : null,
+  );
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
@@ -1205,6 +1211,7 @@ export function useComposerSend(input: ComposerSendInput) {
     // rebinds them to the persisted id.
     const buildOutgoingMessageContext = (attachmentIds: ReadonlyArray<string>) =>
       buildMessageContext({
+        chiefConversation: conversationBot?.isChief === true,
         terminalContexts: composerTerminalContextsSnapshot,
         reviewComments: composerReviewCommentsSnapshot,
         previewAnnotations: composerPreviewAnnotationsSnapshot,

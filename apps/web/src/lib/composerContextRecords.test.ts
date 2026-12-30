@@ -57,6 +57,27 @@ const annotation: PreviewAnnotationPayload = {
 };
 
 describe("composerContextRecords", () => {
+  it("preserves chief identity on a plain first turn without marking ordinary conversations", () => {
+    const plain = { terminalContexts: [], reviewComments: [], previewAnnotations: [] };
+    expect(buildMessageContext(plain)).toBeUndefined();
+    expect(buildMessageContext({ ...plain, chiefConversation: false })).toBeUndefined();
+    const context = buildMessageContext({ ...plain, chiefConversation: true });
+    expect(decodeMessageContext(context)).toEqual({
+      version: 1,
+      records: [],
+      chiefConversation: true,
+    });
+    const annotated = buildMessageContext({
+      ...plain,
+      chiefConversation: true,
+      previewAnnotations: [annotation],
+    });
+    expect(decodeMessageContext(annotated)).toMatchObject({
+      chiefConversation: true,
+      records: [{ kind: "preview-annotation" }],
+    });
+  });
+
   it("copies only ready or persisted server-side attachment IDs", () => {
     const environmentId = EnvironmentId.make("env");
     const image = {

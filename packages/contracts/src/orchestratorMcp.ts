@@ -193,7 +193,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   botId: Schema.optional(
     TrimmedNonEmptyString.annotate({
       description:
-        "Chief only. Use the listed assistant ID when named. Its configured model takes precedence.",
+        "Chief only. Use the listed assistant ID for role-based or named assignments. Its configured model takes precedence.",
     }),
   ),
   task: OrchestratorMcpPrompt,
