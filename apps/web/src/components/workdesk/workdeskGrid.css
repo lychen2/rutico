@@ -98,19 +98,26 @@ html:root[data-workbench="orca"]
  * card's left edge less the column gap, or the far margin when the inspector is closed.
  */
 html[data-workbench="orca"]:not(.wco)
-  [data-thread-details-panel="inline"]:not([aria-hidden="true"]) [data-thread-details-card] {
+  [data-thread-details-panel="inline"]:not([aria-hidden="true"])
+  [data-thread-details-card] {
   anchor-name: --workdesk-inspector;
 }
 /* Without an inline card the page covers the chat. Only its header clears the controls. */
-html[data-workbench="orca"]:not(.wco) [data-orca-command-overlay]:not([data-workdesk-page="chief"]) {
+html[data-workbench="orca"]:not(.wco)
+  [data-orca-command-overlay]:not([data-workdesk-page="chief"]) {
   inset: var(--workdesk-pad) var(--workdesk-pad) var(--workdesk-pad) 0;
-  right: calc(max(anchor(--workdesk-inspector left, 0px), anchor(--glass-tools left, 0px)) + var(--workdesk-pad));
+  right: calc(
+    max(anchor(--workdesk-inspector left, 0px), anchor(--glass-tools left, 0px)) +
+      var(--workdesk-pad)
+  );
   z-index: 45;
   border-radius: 16px;
   overflow: hidden;
 }
 
-html[data-workbench="orca"]:not(.wco):not(:has([data-thread-details-panel="inline"]:not([aria-hidden="true"]))) {
+html[data-workbench="orca"]:not(.wco):not(
+    :has([data-thread-details-panel="inline"]:not([aria-hidden="true"]))
+  ) {
   --workdesk-header-clearance: var(--workspace-titlebar-controls-width, 112px);
   &:has([data-workdesk-quota-slot="floating"]:not(:empty)) {
     --workdesk-header-clearance: var(--workdesk-floating-width, 296px);
@@ -118,8 +125,14 @@ html[data-workbench="orca"]:not(.wco):not(:has([data-thread-details-panel="inlin
   [data-orca-command-overlay]:not([data-workdesk-page="chief"]) {
     /* The toolbar belongs to a separate stacking context. Keep its hit area uncovered. */
     --workdesk-actions-edge: calc(100% - var(--workdesk-header-clearance));
-    clip-path: polygon(0 0, var(--workdesk-actions-edge) 0, var(--workdesk-actions-edge) 46px,
-      100% 46px, 100% 100%, 0 100%);
+    clip-path: polygon(
+      0 0,
+      var(--workdesk-actions-edge) 0,
+      var(--workdesk-actions-edge) 46px,
+      100% 46px,
+      100% 100%,
+      0 100%
+    );
     [data-workdesk-skills-tablist] {
       right: calc(62px + var(--workdesk-header-clearance));
     }
@@ -175,7 +188,7 @@ html[data-workbench="orca"] [data-session-stats] [data-v9-stats-trig]:hover {
 
 /* The workbench sidebar carries its own toggle beside search (DESIGN.md 版面); the floating one
    only shows while the sidebar is collapsed, to bring it back. */
-html[data-workbench="orca"] [data-sidebar-state="expanded"] [data-sidebar-control] {
+[data-workdesk-header][data-sidebar-state="expanded"] [data-sidebar-control] {
   display: none;
 }
 
@@ -712,13 +725,23 @@ html:root.wco[data-workbench="orca"] {
   [data-orca-command-overlay]:not([data-workdesk-page="chief"]) {
     inset: 0;
     right: max(anchor(--workdesk-inspector left, 0px), anchor(--glass-tools left, 0px));
-    --workdesk-header-clearance: max(0px, calc(
-      var(--workspace-controls-right) + var(--workdesk-tools-width, var(--workspace-titlebar-controls-reserve))
-      - var(--workdesk-inline-space, 0px)
-    ));
+    --workdesk-header-clearance: max(
+      0px,
+      calc(
+        var(--workspace-controls-right) +
+          var(--workdesk-tools-width, var(--workspace-titlebar-controls-reserve)) -
+          var(--workdesk-inline-space, 0px)
+      )
+    );
     --workdesk-actions-edge: calc(100% - var(--workdesk-header-clearance));
-    clip-path: polygon(0 0, var(--workdesk-actions-edge) 0, var(--workdesk-actions-edge) 50px,
-      100% 50px, 100% 100%, 0 100%);
+    clip-path: polygon(
+      0 0,
+      var(--workdesk-actions-edge) 0,
+      var(--workdesk-actions-edge) 50px,
+      100% 50px,
+      100% 100%,
+      0 100%
+    );
 
     [data-workdesk-page-header] > div:first-child {
       height: 54px;
@@ -747,7 +770,8 @@ html:root.wco[data-workbench="orca"] {
     @container tool-shelf (width < 890px) {
       [data-workdesk-page-header] {
         padding-inline: 10px;
-        > div:first-child, div:has(> [data-shelf-action]) {
+        > div:first-child,
+        div:has(> [data-shelf-action]) {
           gap: 4px;
         }
         [data-shelf-action] {
