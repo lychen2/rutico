@@ -239,6 +239,7 @@ export const LINUX_SPLASH_DISMISS_CONTENT_SCRIPT = `(() => {
 const MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS = 500;
 // Wide enough for the right panel to sit beside the chat instead of opening as a sheet.
 const THREAD_POPOUT_SIZE = { width: 1080, height: 800 } as const;
+const THREAD_POPOUT_CASCADE_PX = 28;
 const DEVELOPMENT_LOAD_RETRY_DELAYS_MS = [100, 250, 500, 1_000, 2_000] as const;
 const RENDERER_RECOVERY_RELOAD_DELAY_MS = 500;
 const RENDERER_RECOVERY_MAX_ATTEMPTS = 3;
@@ -440,6 +441,38 @@ function normalBoundsOnWindowDisplay(
   };
 }
 
+// Every pop-out opens at the same default place, where it would hide the one before it.
+// A step away from one pop-out must not fully cover a smaller one either.
+function cascadedPopoutBounds(
+  bounds: DisplayBounds,
+  openPopouts: readonly DisplayBounds[],
+  workArea: DisplayBounds,
+): DisplayBounds {
+  let { x, y } = bounds;
+  const coversPopout = () =>
+    openPopouts.some(
+      (open) =>
+        (Math.abs(open.x - x) < THREAD_POPOUT_CASCADE_PX &&
+          Math.abs(open.y - y) < THREAD_POPOUT_CASCADE_PX) ||
+        (open.x >= x &&
+          open.y >= y &&
+          open.x + open.width <= x + bounds.width &&
+          open.y + open.height <= y + bounds.height),
+    );
+  const tried = new Set<string>();
+  while (coversPopout()) {
+    const position = `${x},${y}`;
+    // Wrapped back to a place already tried, so no step finds a free one.
+    if (tried.has(position)) return bounds;
+    tried.add(position);
+    x += THREAD_POPOUT_CASCADE_PX;
+    y += THREAD_POPOUT_CASCADE_PX;
+    if (x + bounds.width > workArea.x + workArea.width) x = workArea.x;
+    if (y + bounds.height > workArea.y + workArea.height) y = workArea.y;
+  }
+  return { ...bounds, x, y };
+}
+
 function readDisplayBoundsOrEmpty(): readonly DisplayBounds[] {
   try {
     return Electron.screen.getAllDisplays().map((display) => display.bounds);
@@ -620,8 +653,13 @@ export function resolveWindowVibrancyOptions(input: {
   readonly platform: NodeJS.Platform;
   readonly glassOpacity: number;
   readonly prefersReducedTransparency: boolean;
+  readonly shouldUseHighContrastColors?: boolean;
 }): WindowVibrancyOptions {
-  if (input.glassOpacity >= 100 || input.prefersReducedTransparency) {
+  if (
+    input.glassOpacity >= 100 ||
+    input.prefersReducedTransparency ||
+    input.shouldUseHighContrastColors === true
+  ) {
     return {};
   }
   if (input.platform === "darwin") {
@@ -656,6 +694,14 @@ function resolveWindowBackgroundColor(
 function readPrefersReducedTransparency(): boolean {
   try {
     return Electron.nativeTheme?.prefersReducedTransparency === true;
+  } catch {
+    return false;
+  }
+}
+
+function readShouldUseHighContrastColors(): boolean {
+  try {
+    return Electron.nativeTheme?.shouldUseHighContrastColors === true;
   } catch {
     return false;
   }
@@ -763,7 +809,17 @@ export const make = Effect.gen(function* () {
   const mainWindowMutex = yield* Semaphore.make(1);
   const pendingMainReveals = new WeakMap<Electron.BrowserWindow, Effect.Effect<void>>();
   const revealMain = Effect.fn("desktop.window.revealMain")((window: Electron.BrowserWindow) =>
-    Effect.suspend(() => pendingMainReveals.get(window) ?? electronWindow.reveal(window)),
+    Effect.gen(function* () {
+      // Keep a window concealed by the hold-to-quit shortcut hidden while shutting down.
+      if (
+        (yield* Ref.get(desktopState.quitting)) &&
+        typeof window.getOpacity === "function" &&
+        window.getOpacity() === 0
+      ) {
+        return;
+      }
+      yield* pendingMainReveals.get(window) ?? electronWindow.reveal(window);
+    }),
   );
   let flushMainWindowBounds: Effect.Effect<void> = Effect.void;
   let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
@@ -891,6 +947,7 @@ export const make = Effect.gen(function* () {
       platform: environment.platform,
       glassOpacity,
       prefersReducedTransparency: readPrefersReducedTransparency(),
+      shouldUseHighContrastColors: readShouldUseHighContrastColors(),
     });
     const persistedSettings = yield* desktopSettings.get;
     const persistedBounds = persistedSettings.mainWindowBounds;
@@ -1342,6 +1399,15 @@ export const make = Effect.gen(function* () {
       },
     });
     window.webContents.on("did-create-window", (popout, { frameName }) => {
+      if (threadPopouts.size > 0 && !popout.isFullScreen()) {
+        const bounds = popout.getBounds();
+        const cascaded = cascadedPopoutBounds(
+          bounds,
+          Array.from(threadPopouts.values(), (open) => open.getBounds()),
+          Electron.screen.getDisplayMatching(bounds).workArea,
+        );
+        if (!windowBoundsEqual(cascaded, bounds)) popout.setBounds(cascaded);
+      }
       threadPopouts.set(frameName, popout);
       // The app runs in this window's page. A covered or minimized page stops its frames,
       // timers and resize observers, which would freeze every pop-out it draws.
@@ -2062,6 +2128,7 @@ export const make = Effect.gen(function* () {
         platform: environment.platform,
         glassOpacity,
         prefersReducedTransparency: readPrefersReducedTransparency(),
+        shouldUseHighContrastColors: readShouldUseHighContrastColors(),
       });
       yield* electronWindow.syncAllAppearance((window, { titleBarOverlay }) =>
         syncWindowAppearance(
