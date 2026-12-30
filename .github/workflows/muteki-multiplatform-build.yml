@@ -1,0 +1,784 @@
+name: Muteki Multi-Platform Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Platforms to build: all, or comma-separated subset of ipad,android,macos,windows,linux"
+        required: false
+        default: all
+        type: string
+      android_abi:
+        description: Android ABI to package
+        required: false
+        default: arm64-v8a
+        type: choice
+        options:
+          - arm64-v8a
+          - armeabi-v7a,arm64-v8a
+
+permissions:
+  contents: read
+
+concurrency:
+  group: muteki-multiplatform-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-ipad:
+    name: Build iPad (.ipa unsigned)
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'ipad') }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP_VARIANT: production
+      CI: "1"
+      EXPO_NO_GIT_STATUS: "1"
+      EXPO_NO_TYPESCRIPT_SETUP: "1"
+      T3CODE_MOBILE_UPDATES_ENABLED: "0"
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # Keep apps/mobile/modules/t3-terminal/Vendor/** (iOS ghostty-vt.xcframework).
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+ and workspace dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+
+      - name: Expose pnpm on PATH
+        run: |
+          pnpm_version="$(node --print "require('./package.json').packageManager.split('@').pop()")"
+          vp_pnpm_bin="$HOME/.vite-plus/package_manager/pnpm/$pnpm_version/pnpm/bin"
+          echo "$vp_pnpm_bin" >> "$GITHUB_PATH"
+          "$vp_pnpm_bin/pnpm" --version
+
+      - name: Select newest available Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          selected="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E 'Xcode_[0-9]' | sort -V | tail -n 1 || true)"
+          if [[ -n "$selected" && -d "$selected/Contents/Developer" ]]; then
+            sudo xcode-select -s "$selected/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Cache CocoaPods
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            apps/mobile/ios/Pods
+          key: muteki-ipad-pods-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/package.json', 'apps/mobile/app.config.ts', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            muteki-ipad-pods-v1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Prebuild iOS project (production)
+        working-directory: apps/mobile
+        run: npx expo prebuild --clean --platform ios --no-install
+
+      - name: Install CocoaPods
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Resolve iOS workspace, scheme, and metadata
+        id: meta
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          workspace_path="$(find ios -maxdepth 1 -name '*.xcworkspace' ! -name 'Pods.xcworkspace' | sort | head -n 1)"
+          if [[ -z "$workspace_path" ]]; then
+            echo "No .xcworkspace found in apps/mobile/ios" >&2
+            exit 1
+          fi
+          workspace_name="$(basename "$workspace_path")"
+          workspace_stem="${workspace_name%.xcworkspace}"
+          scheme="$(xcodebuild -workspace "$workspace_path" -list -json | node -e "
+            const fs = require('fs');
+            const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+            const schemes = (data.workspace && data.workspace.schemes) || [];
+            const preferred = process.argv[1];
+            const match = schemes.find((s) => s === preferred) || schemes.find((s) => !s.startsWith('Pods-')) || schemes[0] || '';
+            process.stdout.write(match);
+          " "$workspace_stem")"
+          if [[ -z "$scheme" ]]; then
+            echo "Could not resolve Xcode scheme for $workspace_path" >&2
+            exit 1
+          fi
+          short_sha="$(git rev-parse --short=8 HEAD)"
+          echo "workspace_path=$workspace_path" >> "$GITHUB_OUTPUT"
+          echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+          echo "Resolved workspace=$workspace_path scheme=$scheme sha=$short_sha"
+
+      - name: Archive unsigned Release .xcarchive (generic iOS device)
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          rm -rf build/App.xcarchive
+          xcodebuild \
+            -workspace "${{ steps.meta.outputs.workspace_path }}" \
+            -scheme "${{ steps.meta.outputs.scheme }}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/App.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package and verify unsigned .ipa
+        id: pkg
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          app_path="$(find build/App.xcarchive/Products/Applications -maxdepth 1 -name '*.app' | head -n 1)"
+          if [[ -z "$app_path" || ! -d "$app_path" ]]; then
+            echo "Archive did not produce an .app bundle under build/App.xcarchive/Products/Applications" >&2
+            exit 1
+          fi
+          app_bundle="$(basename "$app_path")"
+          info_plist="$app_path/Info.plist"
+          test -f "$info_plist"
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info_plist")"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$info_plist")"
+          display_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$info_plist" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$info_plist" 2>/dev/null || echo "${app_bundle%.app}")"
+          app_slug="$(printf '%s' "$display_name" | tr -cd 'A-Za-z0-9._-')"
+          if [[ -z "$app_slug" ]]; then
+            app_slug="${app_bundle%.app}"
+          fi
+          bin_path="$app_path/$executable"
+          test -s "$bin_path"
+          archs="$(lipo -archs "$bin_path")"
+          echo "Binary archs: $archs"
+          if [[ " $archs " != *" arm64 "* ]]; then
+            echo "Expected arm64 binary in $bin_path, got: $archs" >&2
+            exit 1
+          fi
+          plugins_list="none"
+          if [[ -d "$app_path/PlugIns" ]]; then
+            plugins_found="$(find "$app_path/PlugIns" -maxdepth 1 -name '*.appex' -exec basename {} \; | sort | paste -sd ', ' -)"
+            if [[ -n "$plugins_found" ]]; then
+              plugins_list="$plugins_found"
+            fi
+          fi
+          short_sha="${{ steps.meta.outputs.short_sha }}"
+          ipa_name="${app_slug}-${version}-${short_sha}-ipad-unsigned.ipa"
+          stage_dir="$RUNNER_TEMP/ipa-stage"
+          rm -rf "$stage_dir" dist-ipa
+          mkdir -p "$stage_dir/Payload" dist-ipa
+          cp -a "$app_path" "$stage_dir/Payload/$app_bundle"
+          (cd "$stage_dir" && zip -qr "$OLDPWD/dist-ipa/$ipa_name" Payload)
+          ipa_path="dist-ipa/$ipa_name"
+          test -s "$ipa_path"
+          unzip -l "$ipa_path" | grep -q "Payload/${app_bundle}/Info.plist"
+          unzip -l "$ipa_path" | grep -q "Payload/${app_bundle}/${executable}"
+          sha256="$(shasum -a 256 "$ipa_path" | awk '{print $1}')"
+          ls -lh "$ipa_path"
+          echo "ipa_name=$ipa_name" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "### ${display_name} iPad (.ipa — unsigned)"
+            echo "- File: \`${ipa_name}\`"
+            echo "- App bundle: \`${app_bundle}\`"
+            echo "- Version: \`${version}\`"
+            echo "- Arch: \`${archs}\`"
+            echo "- Embedded extensions: \`${plugins_list}\`"
+            echo "- Commit: \`${short_sha}\`"
+            echo "- SHA-256: \`${sha256}\`"
+            echo "- Signing: **Unsigned** — must be re-signed before install via AltStore, SideStore, TrollStore, or Sideloadly (note: extensions/App Groups/associated domains require matching entitlements when re-signing)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload iPad .ipa artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muteki-ipad-ipa-${{ steps.pkg.outputs.short_sha }}
+          path: apps/mobile/dist-ipa/*.ipa
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+
+  build-android:
+    name: Build Android (${{ inputs.android_abi || 'arm64-v8a' }})
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'android') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP_VARIANT: production
+      CI: "1"
+      EXPO_NO_GIT_STATUS: "1"
+      EXPO_NO_TYPESCRIPT_SETUP: "1"
+      T3CODE_MOBILE_UPDATES_ENABLED: "0"
+      NODE_OPTIONS: --max-old-space-size=6144
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: "%compiler% -v"
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+ and workspace dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+
+      - name: Expose pnpm on PATH
+        run: |
+          pnpm_version="$(node --print "require('./package.json').packageManager.split('@').pop()")"
+          vp_pnpm_bin="$HOME/.vite-plus/package_manager/pnpm/$pnpm_version/pnpm/bin"
+          echo "$vp_pnpm_bin" >> "$GITHUB_PATH"
+          "$vp_pnpm_bin/pnpm" --version
+
+      - name: Setup Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install native build tools and accept Android SDK licenses
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache ninja-build
+          ccache --zero-stats
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Cache Gradle and ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ${{ env.CCACHE_DIR }}
+          key: muteki-android-gradle-v1-${{ runner.os }}-${{ inputs.android_abi || 'arm64-v8a' }}-${{ hashFiles('apps/mobile/package.json', 'apps/mobile/app.config.ts', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            muteki-android-gradle-v1-${{ runner.os }}-${{ inputs.android_abi || 'arm64-v8a' }}-
+            muteki-android-gradle-v1-${{ runner.os }}-
+
+      - name: Prebuild Android project (production)
+        working-directory: apps/mobile
+        run: npx expo prebuild --clean --platform android
+
+      - name: Build optimized release APK
+        working-directory: apps/mobile/android
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon --console=plain \
+            -PreactNativeArchitectures="${{ inputs.android_abi || 'arm64-v8a' }}" \
+            -Pandroid.enableMinifyInReleaseBuilds=true \
+            -Pandroid.enableShrinkResourcesInReleaseBuilds=true \
+            -Pandroid.enablePngCrunchInReleaseBuilds=true \
+            -x lintVitalAnalyzeRelease \
+            -x lintVitalRelease
+
+      - name: Package and verify APK artifact
+        id: pkg
+        run: |
+          set -euo pipefail
+          abi="${{ inputs.android_abi || 'arm64-v8a' }}"
+          abi_slug="${abi//,/-}"
+          short_sha="$(git rev-parse --short=8 HEAD)"
+          version="$(sed -nE 's/.*versionName "([^"]+)".*/\1/p' apps/mobile/android/app/build.gradle | head -n 1)"
+          vc="$(sed -nE 's/.*versionCode ([0-9]+).*/\1/p' apps/mobile/android/app/build.gradle | head -n 1)"
+          app_name="$(sed -nE 's|.*<string name="app_name">([^<]+)</string>.*|\1|p' apps/mobile/android/app/src/main/res/values/strings.xml | head -n 1 || true)"
+          if [[ -z "$app_name" ]]; then
+            app_name="$(node -p "const raw = require('node:child_process').execSync('npx expo config --type public --json', { cwd: 'apps/mobile', encoding: 'utf8' }); JSON.parse(raw.slice(raw.indexOf('{'))).name || 'App'")"
+          fi
+          app_slug="$(printf '%s' "$app_name" | tr -cd 'A-Za-z0-9._-')"
+          if [[ -z "$app_slug" ]]; then
+            app_slug="App"
+          fi
+          apk_name="${app_slug}-${version}-vc${vc}-${short_sha}-${abi_slug}.apk"
+          mkdir -p dist-apk
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "dist-apk/${apk_name}"
+          apk_path="dist-apk/${apk_name}"
+          test -s "$apk_path"
+          packed_abis="$(unzip -Z1 "$apk_path" | sed -nE 's|^lib/([^/]+)/.*|\1|p' | sort -u | paste -sd ', ' -)"
+          echo "Packed ABIs: ${packed_abis:-none}"
+          IFS=',' read -ra expected_abis <<< "$abi"
+          for expected in "${expected_abis[@]}"; do
+            if ! unzip -Z1 "$apk_path" | grep -q "^lib/${expected}/"; then
+              echo "APK is missing expected ABI directory lib/${expected}/" >&2
+              exit 1
+            fi
+          done
+          cert_note="not inspected"
+          apksigner_bin="$(find "${ANDROID_HOME:-/nonexistent}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -n "$apksigner_bin" ]]; then
+            cert_note="$("$apksigner_bin" verify --print-certs "$apk_path" 2>&1 | grep -m1 'Signer #1 certificate DN' || echo "verified (no DN parsed)")"
+          fi
+          sha256="$(sha256sum "$apk_path" | awk '{print $1}')"
+          ls -lh "$apk_path"
+          echo "apk_name=${apk_name}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "vc=${vc}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### ${app_name} Android Release APK"
+            echo "- File: \`${apk_name}\`"
+            echo "- Version: \`${version}\` (\`versionCode ${vc}\`)"
+            echo "- Requested ABI: \`${abi}\`"
+            echo "- Packed ABIs: \`${packed_abis}\`"
+            echo "- Signing: \`${cert_note}\` (zero-secret build; debug/ephemeral signing breaks upgrade continuity against differently signed installs)"
+            echo "- Commit: \`${short_sha}\`"
+            echo "- SHA-256: \`${sha256}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muteki-android-apk-${{ steps.pkg.outputs.short_sha }}
+          path: dist-apk/*.apk
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+
+  build-macos:
+    name: Build macOS arm64 (.dmg + .zip)
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'macos') }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: "1"
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
+      T3CODE_TELEMETRY_CHANNEL: dev
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+ and workspace dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+
+      - name: Select newest available Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          selected="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E 'Xcode_[0-9]' | sort -V | tail -n 1 || true)"
+          if [[ -n "$selected" && -d "$selected/Contents/Developer" ]]; then
+            sudo xcode-select -s "$selected/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Resolve version and commit metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          product_name="$(node -p "require('./apps/desktop/package.json').productName || 'App'")"
+          short_sha="$(git rev-parse --short=8 HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "product_name=$product_name" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Cache resource monitor
+        id: resource_monitor_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/resource-monitor/target/aarch64-apple-darwin/release/t3-resource-monitor
+          key: resource-monitor-aarch64-apple-darwin-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Setup Rust
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin
+
+      - name: Build resource monitor
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target aarch64-apple-darwin
+
+      - name: Build macOS desktop artifacts (.dmg + .zip, ad-hoc)
+        run: |
+          set -euo pipefail
+          node scripts/build-desktop-artifact.ts \
+            --platform mac \
+            --target dmg \
+            --arch arm64 \
+            --build-version "${{ steps.meta.outputs.version }}" \
+            --verbose
+
+      - name: Verify and stage macOS artifacts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(release/*.dmg)
+          zips=(release/*.zip)
+          if (( ${#dmgs[@]} == 0 || ${#zips[@]} == 0 )); then
+            echo "Expected both .dmg and .zip in release/" >&2
+            ls -la release/ || true
+            exit 1
+          fi
+          mkdir -p dist-macos
+          for file in "${dmgs[@]}" "${zips[@]}"; do
+            test -s "$file"
+            cp "$file" dist-macos/
+          done
+          mount="$RUNNER_TEMP/muteki-dmg-verify"
+          mkdir -p "$mount"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "${dmgs[0]}"
+          trap 'hdiutil detach "$mount" -force >/dev/null 2>&1 || true' EXIT
+          app="$(ls -d "$mount"/*.app | head -n 1)"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          archs="$(lipo -archs "$app/Contents/MacOS/$executable")"
+          echo "Packaged app binary archs: $archs"
+          codesign_status="ad-hoc/unsigned"
+          if codesign --verify --deep --strict --verbose=2 "$app" 2>&1; then
+            codesign_status="codesign --verify --deep --strict passed (ad-hoc/unsigned, not notarized)"
+          else
+            codesign_status="codesign verification reported unsigned/ad-hoc (not notarized)"
+          fi
+          hdiutil detach "$mount" -force >/dev/null 2>&1 || true
+          trap - EXIT
+          {
+            echo "### ${{ steps.meta.outputs.product_name }} macOS arm64"
+            echo "- Version: \`${{ steps.meta.outputs.version }}\`"
+            echo "- Binary arch: \`${archs}\`"
+            echo "- Signing: ${codesign_status}"
+            echo "- Commit: \`${{ steps.meta.outputs.short_sha }}\`"
+            echo "- Files:"
+            for file in dist-macos/*; do
+              sha="$(shasum -a 256 "$file" | awk '{print $1}')"
+              size="$(du -h "$file" | awk '{print $1}')"
+              echo "  - \`$(basename "$file")\` (${size}, SHA-256: \`${sha}\`)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muteki-macos-arm64-${{ steps.meta.outputs.short_sha }}
+          path: dist-macos/*
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+
+  build-windows:
+    name: Build Windows x64 (NSIS .exe, unsigned)
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'windows') }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: "1"
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
+      T3CODE_TELEMETRY_CHANNEL: dev
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+ and workspace dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+
+      - name: Resolve version and commit metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          product_name="$(node -p "require('./apps/desktop/package.json').productName || 'App'")"
+          short_sha="$(git rev-parse --short=8 HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "product_name=$product_name" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Cache resource monitor
+        id: resource_monitor_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/resource-monitor/target/x86_64-pc-windows-msvc/release/t3-resource-monitor.exe
+          key: resource-monitor-x86_64-pc-windows-msvc-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Setup Rust
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build resource monitor
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Smoke-test resource monitor
+        env:
+          MONITOR: native/resource-monitor/target/x86_64-pc-windows-msvc/release/t3-resource-monitor.exe
+        run: |
+          node --input-type=module <<'EOF'
+          import { spawn } from "node:child_process";
+          const monitor = spawn(process.env.MONITOR, { stdio: ["pipe", "pipe", "inherit"] });
+          monitor.stdout.setEncoding("utf8");
+          let output = "";
+          const exited = new Promise((resolve) => monitor.on("close", resolve));
+          const hello = await new Promise((resolve, reject) => {
+            monitor.on("error", reject);
+            monitor.on("close", () => reject(new Error(`Resource monitor exited before hello: ${output}`)));
+            monitor.stdout.on("data", (chunk) => {
+              output += chunk;
+              const end = output.indexOf("\n");
+              if (end !== -1) resolve(JSON.parse(output.slice(0, end)));
+            });
+          });
+          if (hello.type !== "hello" || hello.arch !== "x86_64") {
+            throw new Error(`Unexpected hello: ${JSON.stringify(hello)}`);
+          }
+          const send = (message) => monitor.stdin.write(`${JSON.stringify({ version: hello.version, ...message })}\n`);
+          send({ type: "configure", rootPid: process.pid, sampleIntervalMs: 1000 });
+          send({ type: "sampleNow", requestId: "verify" });
+          monitor.stdin.end();
+          const exitCode = await exited;
+          const sample = output
+            .split("\n")
+            .filter((line) => line.trim())
+            .map((line) => JSON.parse(line))
+            .find((message) => message.requestId === "verify");
+          if (exitCode !== 0 || sample?.type !== "snapshot" || !sample.processes.some((p) => p.pid === process.pid)) {
+            throw new Error(`Resource monitor exited ${exitCode} with: ${output}`);
+          }
+          console.log(`Resource monitor sampled ${sample.scannedProcessCount} processes.`);
+          EOF
+
+      - name: Build Windows desktop artifact (NSIS .exe, unsigned)
+        run: |
+          set -euo pipefail
+          # Runs verifyWindowsPackagedRuntime (native fff probe + self-contained check) on this Windows host.
+          node scripts/build-desktop-artifact.ts \
+            --platform win \
+            --target nsis \
+            --arch x64 \
+            --build-version "${{ steps.meta.outputs.version }}" \
+            --verbose
+
+      - name: Verify and stage Windows artifacts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          exes=(release/*.exe)
+          if (( ${#exes[@]} == 0 )); then
+            echo "Expected NSIS .exe in release/" >&2
+            ls -la release/ || true
+            exit 1
+          fi
+          mkdir -p dist-windows
+          for file in "${exes[@]}"; do
+            test -s "$file"
+            cp "$file" dist-windows/
+          done
+          {
+            echo "### ${{ steps.meta.outputs.product_name }} Windows x64"
+            echo "- Version: \`${{ steps.meta.outputs.version }}\`"
+            echo "- Signing: **Unsigned** NSIS installer (zero-secret build)"
+            echo "- Note: Built without embedded WSL runtime archive (standalone single-job build)."
+            echo "- Commit: \`${{ steps.meta.outputs.short_sha }}\`"
+            echo "- Files:"
+            for file in dist-windows/*; do
+              sha="$(sha256sum "$file" | awk '{print $1}')"
+              size="$(du -h "$file" | awk '{print $1}')"
+              echo "  - \`$(basename "$file")\` (${size}, SHA-256: \`${sha}\`)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muteki-windows-x64-${{ steps.meta.outputs.short_sha }}
+          path: dist-windows/*
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+
+  build-linux:
+    name: Build Linux x64 (.AppImage + .deb)
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'linux') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: "1"
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
+      T3CODE_DESKTOP_REUSE_LINUX_CAPTURE_HELPERS: "true"
+      T3CODE_TELEMETRY_CHANNEL: dev
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+ and workspace dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+
+      - name: Install Linux desktop build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsecret-1-dev pkg-config libgtk-3-0t64 libnss3 libasound2t64 libgbm1 imagemagick
+
+      - name: Resolve version and commit metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          product_name="$(node -p "require('./apps/desktop/package.json').productName || 'App'")"
+          short_sha="$(git rev-parse --short=8 HEAD)"
+          glibc_version="$(ldd --version | head -n 1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "product_name=$product_name" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+          echo "glibc_version=$glibc_version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache resource monitor
+        id: resource_monitor_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/resource-monitor/target/x86_64-unknown-linux-gnu/release/t3-resource-monitor
+          key: resource-monitor-x86_64-unknown-linux-gnu-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Cache Linux capture helpers
+        id: capture_helper_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            native/kde-snap-shot/target/x86_64-unknown-linux-gnu/release/t3-kde-snap-shot
+            native/hyprland-snap-shot/target/x86_64-unknown-linux-gnu/release/t3-hyprland-snap-shot
+          key: linux-capture-helpers-x86_64-unknown-linux-gnu-${{ hashFiles('native/kde-snap-shot/Cargo.lock', 'native/kde-snap-shot/Cargo.toml', 'native/kde-snap-shot/src/**', 'native/hyprland-snap-shot/Cargo.lock', 'native/hyprland-snap-shot/Cargo.toml', 'native/hyprland-snap-shot/src/**', 'native/hyprland-snap-shot/protocols/**') }}
+
+      - name: Cache Linux packaging tool archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron-builder/appimage@*/appimage-tools-runtime-*.tar.gz
+            ~/.cache/electron-builder/fpm@*/fpm-*.7z
+            ~/.cache/electron-builder/7zip@*/7zip-linux-*.tar.gz
+          key: electron-builder-linux-tools-x64-${{ hashFiles('node_modules/.pnpm/app-builder-lib@*/node_modules/app-builder-lib/out/toolsets/linux.js', 'node_modules/.pnpm/app-builder-lib@*/node_modules/app-builder-lib/out/toolsets/7zip.js') }}
+
+      - name: Setup Rust
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true' || steps.capture_helper_cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Build resource monitor
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-unknown-linux-gnu
+
+      - name: Build Linux capture helpers
+        if: steps.capture_helper_cache.outputs.cache-hit != 'true'
+        run: |
+          cargo build --locked --release --manifest-path native/kde-snap-shot/Cargo.toml --target x86_64-unknown-linux-gnu
+          cargo build --locked --release --manifest-path native/hyprland-snap-shot/Cargo.toml --target x86_64-unknown-linux-gnu
+
+      - name: Build Linux desktop artifacts (.AppImage + .deb)
+        run: |
+          set -euo pipefail
+          node scripts/build-desktop-artifact.ts \
+            --platform linux \
+            --target AppImage \
+            --arch x64 \
+            --build-version "${{ steps.meta.outputs.version }}" \
+            --verbose
+
+      - name: Verify and stage Linux artifacts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          appimages=(release/*.AppImage)
+          debs=(release/*.deb)
+          if (( ${#appimages[@]} == 0 || ${#debs[@]} == 0 )); then
+            echo "Expected both .AppImage and .deb in release/" >&2
+            ls -la release/ || true
+            exit 1
+          fi
+          mkdir -p dist-linux
+          for file in "${appimages[@]}" "${debs[@]}"; do
+            test -s "$file"
+            cp "$file" dist-linux/
+          done
+          chmod +x "dist-linux/$(basename "${appimages[0]}")"
+          extract_dir="$RUNNER_TEMP/muteki-appimage-verify"
+          rm -rf "$extract_dir"
+          mkdir -p "$extract_dir"
+          (cd "$extract_dir" && "$OLDPWD/dist-linux/$(basename "${appimages[0]}")" --appimage-extract >/dev/null)
+          test -x "$extract_dir/squashfs-root/t3code"
+          dpkg-deb --info "dist-linux/$(basename "${debs[0]}")"
+          {
+            echo "### ${{ steps.meta.outputs.product_name }} Linux x64"
+            echo "- Version: \`${{ steps.meta.outputs.version }}\`"
+            echo "- Build glibc: \`${{ steps.meta.outputs.glibc_version }}\`"
+            echo "- Commit: \`${{ steps.meta.outputs.short_sha }}\`"
+            echo "- Files:"
+            for file in dist-linux/*; do
+              sha="$(sha256sum "$file" | awk '{print $1}')"
+              size="$(du -h "$file" | awk '{print $1}')"
+              echo "  - \`$(basename "$file")\` (${size}, SHA-256: \`${sha}\`)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muteki-linux-x64-${{ steps.meta.outputs.short_sha }}
+          path: dist-linux/*
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
