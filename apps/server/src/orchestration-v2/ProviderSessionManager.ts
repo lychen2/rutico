@@ -1924,7 +1924,18 @@ export const layerWithOptions = (
                   Effect.map((child) => child === "awaiting_delivery"),
                 ),
               ),
-            );
+            ) ||
+            // agy resumed in a new process tells the agent that a restart stopped its subagents.
+            // Runtimes without their own idle time still close, so waiting parents free memory.
+            (probedRuntime.idleTimeoutMs !== undefined &&
+              Option.isSome(
+                yield* Effect.findFirst(entry.attachedThreadIds, (threadId) =>
+                  projectionStore.getThreadRecords(threadId, ["runs", "subagents"]).pipe(
+                    Effect.map(delegatedTaskWillWake),
+                    Effect.orElseSucceed(() => false),
+                  ),
+                ),
+              ));
           if (hasPendingWork) {
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;

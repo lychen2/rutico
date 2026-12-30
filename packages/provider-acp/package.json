@@ -39,6 +39,10 @@
       "types": "./src/server/sessionConfig.ts",
       "import": "./src/server/sessionConfig.ts"
     },
+    "./server/SharedAcpProcess": {
+      "types": "./src/server/SharedAcpProcess.ts",
+      "import": "./src/server/SharedAcpProcess.ts"
+    },
     "./server/stderr": {
       "types": "./src/server/stderr.ts",
       "import": "./src/server/stderr.ts"

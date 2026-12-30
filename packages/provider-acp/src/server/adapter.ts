@@ -96,6 +96,7 @@ import {
   applyAcpAgentTerminalUpdate,
   MAX_AGENT_TERMINAL_OUTPUT_CHARS,
   acpContentBlockDisplayText,
+  acpContentBlockFullText,
   embeddedTerminalIdsFromSessionUpdate,
   extractMcpToolCallIdentity,
   findModelConfigOption,
@@ -3532,6 +3533,41 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           }
           return tasks;
         });
+        // Drops specific finished detached awaited commands from the thread's roster when no wake
+        // turn will run to clear them, preserving still-running or separately-waking work.
+        const reconcileDetachedAwaitedTasks = Effect.fnUntraced(function* (
+          sessionId: string,
+          endedToolCallIds: ReadonlySet<string>,
+        ) {
+          if (endedToolCallIds.size === 0) return;
+          const active = yield* Ref.get(activeTurn);
+          const turnRunning =
+            active !== null && !active.finalized && active.nativeThreadId === sessionId;
+          if (sessionId !== (yield* Ref.get(activeSessionId))) return;
+          const previous = (yield* Ref.get(providerThreadByNativeSessionId)).get(sessionId);
+          if (previous === undefined) return;
+          const listed = previous.pendingBackgroundTasks ?? [];
+          if (listed.length === 0) return;
+          const pendingBackgroundTasks = listed.filter(
+            (task) => !endedToolCallIds.has(task.taskId),
+          );
+          if (pendingBackgroundTasks.length === listed.length) return;
+          const refreshed: OrchestrationV2ProviderThread = {
+            ...previous,
+            // A settled turn's snapshot is still cached as active.
+            ...(!turnRunning && previous.status === "active" ? { status: "idle" as const } : {}),
+            pendingBackgroundTasks,
+            updatedAt: yield* DateTime.now,
+          };
+          yield* Ref.update(providerThreadByNativeSessionId, (current) =>
+            new Map(current).set(sessionId, refreshed),
+          );
+          yield* emitProviderEvent({
+            type: "provider_thread.updated",
+            driver,
+            providerThread: refreshed,
+          });
+        });
         const endedDetachedBackgroundCommandLimit = 16;
         const detachedBackgroundCommandTurn = (taskId: string) =>
           Ref.get(detachedBackgroundCommands).pipe(Effect.map((turns) => turns.get(taskId)));
@@ -4830,7 +4866,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         ) {
           const update = notification.update;
           if (update.sessionUpdate === "agent_message_chunk") {
-            const text = acpContentBlockDisplayText(update.content);
+            const text = acpContentBlockFullText(update.content);
             if (text !== undefined) {
               yield* emitSubagentAssistant(subagent, text, "append", update.messageId);
             }
@@ -4840,7 +4876,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             if (update.content === undefined) return;
             const text = (update.content ?? [])
               .flatMap((content) => {
-                const display = acpContentBlockDisplayText(content);
+                const display = acpContentBlockFullText(content);
                 return display === undefined ? [] : [display];
               })
               .join("\n");
@@ -7534,27 +7570,17 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               // When continuations are enabled, the wake turn's finalize clears the roster once
               // the agent reacts; clearing early can finalize a delegated child before its reply.
               if (active === null && !postSettleContinuationEnabled) {
-                const previous = (yield* Ref.get(providerThreadByNativeSessionId)).get(
+                yield* reconcileDetachedAwaitedTasks(
                   owner.nativeThreadId,
+                  new Set([update.toolCallId]),
                 );
-                if (previous !== undefined) {
-                  const pendingBackgroundTasks = yield* pendingDetachedAwaitedTasks(
-                    owner.nativeThreadId,
-                  );
-                  const refreshed: OrchestrationV2ProviderThread = {
-                    ...previous,
-                    pendingBackgroundTasks,
-                    updatedAt: yield* DateTime.now,
-                  };
-                  yield* Ref.update(providerThreadByNativeSessionId, (current) =>
-                    new Map(current).set(owner.nativeThreadId, refreshed),
-                  );
-                  yield* emitProviderEvent({
-                    type: "provider_thread.updated",
-                    driver,
-                    providerThread: refreshed,
-                  });
-                }
+              }
+              // A command released from awaiting during a later turn is still listed too.
+              if (active?.finalized === false) {
+                yield* reconcileDetachedAwaitedTasks(
+                  owner.nativeThreadId,
+                  new Set([update.toolCallId]),
+                );
               }
             }
           }
@@ -7877,7 +7903,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             update.sessionUpdate === "agent_message_chunk" ||
             update.sessionUpdate === "agent_thought_chunk"
           ) {
-            const text = acpContentBlockDisplayText(update.content);
+            const text =
+              update.sessionUpdate === "user_message_chunk"
+                ? acpContentBlockDisplayText(update.content)
+                : acpContentBlockFullText(update.content);
             if (text === undefined) return;
             const lateBackgroundMutations =
               update.content.type === "text"
@@ -7907,7 +7936,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             if (update.content === undefined) return;
             const text = (update.content ?? [])
               .flatMap((content) => {
-                const display = acpContentBlockDisplayText(content);
+                const display =
+                  update.sessionUpdate === "user_message"
+                    ? acpContentBlockDisplayText(content)
+                    : acpContentBlockFullText(content);
                 return display === undefined ? [] : [display];
               })
               .join("\n");
@@ -8296,7 +8328,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               break;
             }
             case "agent_message_chunk": {
-              const text = acpContentBlockDisplayText(update.content);
+              const text = acpContentBlockFullText(update.content);
               if (text !== undefined) {
                 const startsNewAssistantSegment = context.assistant.current === null;
                 if (context.pendingInjectedReport.size > 0) {
@@ -8315,7 +8347,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               break;
             }
             case "agent_thought_chunk": {
-              const text = acpContentBlockDisplayText(update.content);
+              const text = acpContentBlockFullText(update.content);
               if (text !== undefined) {
                 yield* appendText(context, "reasoning", text, update.messageId);
               }
@@ -8327,7 +8359,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               if (update.content === undefined) break;
               const text = (update.content ?? [])
                 .flatMap((content) => {
-                  const display = acpContentBlockDisplayText(content);
+                  const display =
+                    update.sessionUpdate === "user_message"
+                      ? acpContentBlockDisplayText(content)
+                      : acpContentBlockFullText(content);
                   return display === undefined ? [] : [display];
                 })
                 .join("\n");
