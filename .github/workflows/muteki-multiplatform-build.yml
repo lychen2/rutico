@@ -373,7 +373,7 @@ jobs:
   build-macos:
     name: Build macOS arm64 (.dmg + .zip)
     if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || contains(inputs.platforms, 'macos') }}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     defaults:
       run:
@@ -388,6 +388,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: 509c0336855b1a6ee8c16473011b752123c5c504
           persist-credentials: false
           sparse-checkout: |
             /*
@@ -413,6 +414,8 @@ jobs:
         id: meta
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = 509c0336855b1a6ee8c16473011b752123c5c504
+          test "$(uname -m)" = arm64
           version="$(node -p "require('./apps/desktop/package.json').version")"
           product_name="$(node -p "require('./apps/desktop/package.json').productName || 'App'")"
           short_sha="$(git rev-parse --short=8 HEAD)"
@@ -471,6 +474,7 @@ jobs:
           app="$(ls -d "$mount"/*.app | head -n 1)"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
           archs="$(lipo -archs "$app/Contents/MacOS/$executable")"
+          test "$archs" = arm64
           echo "Packaged app binary archs: $archs"
           codesign_status="ad-hoc/unsigned"
           if codesign --verify --deep --strict --verbose=2 "$app" 2>&1; then
