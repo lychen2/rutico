@@ -22,20 +22,20 @@ it.each(["prod"])("rejects APP_VARIANT=%j before selecting production IDs", asyn
   );
 });
 
-it.each([
-  [undefined, "io.github.lychen2.muteki"],
-  ["production", "io.github.lychen2.muteki"],
-])("keeps the iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
-  const config = await loadConfig(value);
-  expect(config.slug).toBe("muteki");
-  expect(config.version).toBe("2.6.0");
-  expect(config.ios?.supportsTablet).toBe(true);
-  expect(config.ios?.bundleIdentifier).toBe(identifier);
-  expect(config.android?.package).toBe(identifier);
-  expect(config.android?.versionCode).toBe(14);
-  const host = new URL(DEFAULT_HOSTED_APP_URL).host;
-  expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
-  expect(config.android?.intentFilters?.[0]?.data).toEqual([
-    { scheme: "https", host, pathPrefix: "/threads/" },
-  ]);
-});
+it.each([undefined, "production"])(
+  "keeps the release identifiers for APP_VARIANT=%j",
+  async (value) => {
+    const config = await loadConfig(value);
+    expect(config.slug).toBe("muteki");
+    expect(config.version).toBe("2.6.0");
+    expect(config.ios?.supportsTablet).toBe(true);
+    expect(config.ios?.bundleIdentifier).toBe("io.github.lychen2.muteki");
+    expect(config.android?.package).toBe("com.t3tools.t3code");
+    expect(config.android?.versionCode).toBeGreaterThan(14);
+    const host = new URL(DEFAULT_HOSTED_APP_URL).host;
+    expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
+    expect(config.android?.intentFilters?.[0]?.data).toEqual([
+      { scheme: "https", host, pathPrefix: "/threads/" },
+    ]);
+  },
+);

@@ -96,7 +96,8 @@ const VARIANT_CONFIG = {
     appName: "Muteki",
     scheme: ["muteki", "rutico", "t3code"],
     iosBundleIdentifier: "io.github.lychen2.muteki",
-    androidPackage: "io.github.lychen2.muteki",
+    // Keep the original Android application ID so Muteki installs update in place.
+    androidPackage: "com.t3tools.t3code",
     relyingParty: "clerk.t3.codes",
     assets: RELEASE_ASSETS,
   },
@@ -306,7 +307,7 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.androidIcon,
     package: variant.androidPackage,
-    versionCode: 14,
+    versionCode: 15,
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
