@@ -41,7 +41,6 @@ import {
 import { useWorkdeskStore } from "./workdeskStore";
 import { MutekiMark } from "../sidebar/MutekiMark";
 import { AssistantAvatar, useAssistantMascotStates } from "./AssistantAvatar";
-import { hasUsedAssistants } from "./assistantUse";
 import { botRoleText } from "./botRoleText";
 import { botShortState } from "./workdeskTeamLogic";
 import { PhoneContext } from "./phoneContext";
@@ -95,7 +94,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
   const m = useMessages();
   // Hidden until the server answers, so the tab never shows and then disappears.
   const org = useOrgSnapshot();
-  const usesAssistants = org.live && hasUsedAssistants(org.snapshot, threads, primary);
+  const usesAssistants = org.live && org.snapshot.bots.length > 0;
   const tab = selectedTab === "assistants" && !usesAssistants ? "chat" : selectedTab;
   const openBot = useOpenBotThread();
   const openThread = useOpenWorkThread();

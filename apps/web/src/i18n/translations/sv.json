@@ -11472,6 +11472,10 @@
   "ff8499f923b0d7d6": "Tråd flyttad från",
   "f58539dda26ef3a3": "Tråd flyttad",
   "bec2ae5558e973aa": "från en annan dator",
+  "5f23566d88e4e756": "Uppdrag med regler, minne och behörigheter",
+  "acb2dde56f6e0bf1": "Dölj",
+  "559b9c2584333c37": "Visa",
+  "bd65a442e68e51e3": ["Inställningar bifogade för ", ["name"]],
   "071df873d735b899": "Agent",
   "a15d535be88d2ed9": "Ögonblicksbilden är för stor för att kopieras.",
   "dfcaa7a8efd41b6e": "Du",
@@ -13761,7 +13765,6 @@
     ]
   ],
   "c58ba8b3cb30b7ea": "Importera projekt och deras trådar",
-  "acb2dde56f6e0bf1": "Dölj",
   "cd12ee95288b3b73": [
     [
       "count",
@@ -16410,6 +16413,8 @@
   "270d9a83aa019e91": "Choose the hero backdrop artwork behind translucent surfaces.",
   "be1cadb499cbba54": "Reset background artwork to default",
   "7b1f1ab8af7f7eb8": "Background artwork",
+  "3a3a6cade269b8e0": "Show the interactive Muteki companion in the corner of the workspace.",
+  "227aada4ac0db5dc": "Muteki desktop pet",
   "1813954669ddaa0c": "Ange hur breda meddelanden och inmatningsfältet kan bli på stora skärmar.",
   "7f4b166614d1fe7c": "Återställ chattbredd till standard",
   "32c32aa9d218981f": "Chattbredd",
@@ -21891,6 +21896,7 @@
   "72710f5a2462e0da": "färger kanter gränssnitt",
   "b6ed2aab885b4c44": "transparent genomskinlighet solid menyer dialoger inmatningsfält",
   "45f20d43511bc471": "wallpaper background backdrop muteki twilight classic artwork",
+  "dca34a1765488278": "muteki pet mascot companion avatar desktop 桌宠 宠物 看板娘",
   "621bd3cfb98d4ac9": "röd grön blå orange tillägg borttagningar ändringar antal palett färgblind",
   "a85e5014889a9732": "bred full bredd kolumn layout meddelanden inmatningsfält skärm",
   "43641551d79f7e37": "bred full bredd inbäddad sida rendera diagram instrumentpanel artefakt centrerad",

@@ -53,6 +53,7 @@ import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/s
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { parsePiCompactCommand, type PiCompactCommand } from "./commands.ts";
+import { parseOmpForm } from "./ompForm.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -577,7 +578,8 @@ interface PiTurnTreeRefs {
 
 interface PendingPiPrompt {
   readonly nativeRequestId: string;
-  readonly method: "select" | "confirm" | "input" | "editor" | "ask";
+  readonly method: "select" | "confirm" | "input" | "editor" | "ask" | "form";
+  readonly formResponse?: (answers: Record<string, unknown>) => PiRpcRecord;
   readonly questionId: string;
   readonly approvalKey: string;
   readonly expiresAt: number | null;
@@ -2419,19 +2421,22 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           }
           return;
         }
-        const nativeQuestions = omp && method === "ask" ? ompAskQuestions(event) : undefined;
+        const form =
+          omp && method === "form" ? parseOmpForm(recordString(event, "html") ?? "") : undefined;
+        const nativeQuestions = omp && method === "ask" ? ompAskQuestions(event) : form?.questions;
         if (
           method !== "select" &&
           method !== "confirm" &&
           method !== "input" &&
           method !== "editor" &&
-          method !== "ask"
+          method !== "ask" &&
+          method !== "form"
         ) {
           yield* Effect.logDebug("Ignoring pi extension UI update.", { method });
           return;
         }
         if (nativeRequestId === undefined) return;
-        if (method === "ask" && (nativeQuestions === undefined || nativeQuestions.length === 0)) {
+        if ((method === "ask" || method === "form") && !nativeQuestions?.length) {
           yield* connection.send({
             type: "extension_ui_response",
             id: nativeRequestId,
@@ -2549,13 +2554,14 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 type: "user_input_request",
                 requestId,
                 questions:
-                  method === "ask"
+                  method === "ask" || method === "form"
                     ? (nativeQuestions ?? [])
                     : [askUser?.question ?? piQuestion(nativeRequestId, method, title, event)],
               };
         const pending: PendingPiPrompt = {
           nativeRequestId,
           method,
+          ...(form ? { formResponse: form.response } : {}),
           questionId: nativeRequestId,
           approvalKey,
           expiresAt,
@@ -2929,7 +2935,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         // Model hooks can show dialogs before turn ownership; keep requests session-scoped and buffer output.
         const interactiveUiRequest =
           event["type"] === "extension_ui_request" &&
-          ["select", "confirm", "input", "editor"].includes(String(event["method"]));
+          ["select", "confirm", "input", "editor", "ask", "form", "cancel"].includes(
+            String(event["method"]),
+          );
         // Updates/completions for an already-open tool call belong to its originating turn even
         // after that turn settled or while a later native wake is buffered.
         const openToolCallId =
@@ -6116,6 +6124,9 @@ function piUiResponse(
     if (decision === "accept" || decision === "acceptForSession") return { confirmed: true };
     if (decision === "decline") return { confirmed: false };
     return { cancelled: true };
+  }
+  if (pending.method === "form") {
+    return answers && pending.formResponse ? pending.formResponse(answers) : { cancelled: true };
   }
   if (pending.method === "ask" && pending.turnItem.type === "user_input_request") {
     if (answers === undefined) return { cancelled: true };

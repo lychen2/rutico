@@ -1,6 +1,6 @@
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { useScratchProject } from "../../hooks/useScratchProject";
-import { localizedReason } from "./workdeskInbox";
+import { WorkdeskFailures } from "./WorkdeskFailures";
 import { openMobileConnect, hasMobileConnect } from "./MobileConnectDialog";
 import {
   Smartphone,
@@ -52,7 +52,6 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { useWorkdeskCopy } from "./useWorkdeskCopy";
 import { useTaskBoard } from "../../taskBoard";
-import { failureBrief } from "./workdeskInbox";
 import {
   memo,
   startTransition,
@@ -590,7 +589,7 @@ function SidebarUsage({
 }
 
 export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReveal }) {
-  const { text: uiText, choose: deskText, name: assistantDisplayName, locale } = useWorkdeskCopy();
+  const { text: uiText, choose: deskText, name: assistantDisplayName } = useWorkdeskCopy();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const gt = useGT();
   const navigate = useNavigate();
@@ -1214,26 +1213,6 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
     },
     [],
   );
-  const sendingFailures = useRef(false);
-  const [sentBrief, setSentBrief] = useState("");
-  const brief = failureBrief(inbox.failures);
-  const askChief = async () => {
-    if (!chief || sendingFailures.current || sentBrief === brief) return;
-    sendingFailures.current = true;
-    try {
-      await openJudgmentThread(chief, undefined, brief);
-      setSentBrief(brief);
-    } catch {
-      toastManager.add({
-        type: "error",
-        title: deskText(
-          "没能交给总管家，请再试一次",
-          "Could not send this to the chief. Try again.",
-        ),
-      });
-    }
-    sendingFailures.current = false;
-  };
   const visibleRunning = running.filter(
     (row) =>
       !inbox.occupied.has(row.key) && (!botOwners.has(row.key) || row.children.some(isWorking)),
@@ -1452,30 +1431,10 @@ export function WorkdeskSidebar(_props: { readonly routeReveal: SidebarRouteReve
             {chief ? assistantRow(chief) : null}
             {others.map(assistantRow)}
           </section>
-          {inbox.failures.length > 0 && (
-            <section data-desk-failures="" className="space-y-1 px-1.5 py-1 text-xs">
-              <div className="font-medium">
-                {inbox.failures.length === 1
-                  ? uiText("One task failed")
-                  : uiText("{count} tasks failed", { count: inbox.failures.length })}
-              </div>
-              <div className="text-sidebar-muted-foreground">
-                {[...new Set(inbox.failures.map((e) => localizedReason(e.title)))].join(
-                  locale === "en" ? ", " : "、",
-                )}
-              </div>
-              <button
-                type="button"
-                className="-ml-2 h-7 rounded-lg bg-sidebar-accent px-2 hover:bg-sidebar-row-hover"
-                disabled={!chief || sentBrief === brief}
-                onClick={() => void askChief()}
-              >
-                {sentBrief === brief
-                  ? uiText("Sent to the chief")
-                  : uiText("Ask the chief to help")}
-              </button>
-            </section>
-          )}
+          <WorkdeskFailures
+            failures={inbox.failures}
+            onAskChief={chief ? (brief) => openJudgmentThread(chief, undefined, brief) : undefined}
+          />
           {waitingCount > 0 ? (
             <section data-workdesk-attention="waiting" aria-label={uiText("My action items")}>
               <SectionTitle>

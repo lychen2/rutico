@@ -27,7 +27,7 @@ it.effect("publishes the current snapshot and persists updates and one-time impo
       );
       yield* Deferred.await(ready);
       const snapshot = yield* store.getSnapshot;
-      expect(snapshot.bots).toHaveLength(4);
+      expect(snapshot.bots).toHaveLength(7);
       const chief = snapshot.bots.find((bot) => bot.isChief)!;
       yield* store.importLegacyBots([
         {
@@ -58,7 +58,7 @@ it.effect("publishes the current snapshot and persists updates and one-time impo
       const store = yield* Store.OrganizationStore;
       yield* store.importLegacyBots([{ ...readback, name: "Repeated import" }]);
       const snapshot = yield* store.getSnapshot;
-      expect(snapshot.bots).toHaveLength(3);
+      expect(snapshot.bots).toHaveLength(6);
       expect(snapshot.bots.find((bot) => bot.id === readback.id)?.name).toBe("Imported Bot");
     }).pipe(Effect.provide(Store.layer), Effect.scoped);
 
@@ -71,6 +71,53 @@ it.effect("publishes the current snapshot and persists updates and one-time impo
       ),
     ),
   ),
+);
+
+it.effect(
+  "adds new roles once without restoring removed assistants or overwriting custom ones",
+  () =>
+    Effect.gen(function* () {
+      yield* Effect.gen(function* () {
+        const store = yield* Store.OrganizationStore;
+        yield* store.update(({ expandedTeam: _, ...state }) => [
+          undefined,
+          {
+            ...state,
+            bots: state.bots
+              .filter((bot) => !["bot-release", "bot-design", "bot-compute"].includes(bot.id))
+              .map((bot) => {
+                if (bot.isChief) return { ...bot, name: "Muteki 总管家" };
+                if (bot.id === "bot-exec") return { ...bot, name: "Custom", dailyBudgetUsd: 3 };
+                return bot;
+              }),
+          },
+        ]);
+      }).pipe(Effect.provide(Store.layer), Effect.scoped);
+      yield* Effect.gen(function* () {
+        const store = yield* Store.OrganizationStore;
+        const { bots } = yield* store.getSnapshot;
+        expect(bots.map((bot) => bot.name)).toEqual([
+          "Muteki",
+          "写作助手",
+          "信息助手",
+          "Custom",
+          "科研计算助手",
+          "设计助手",
+        ]);
+        expect(bots.find((bot) => bot.id === "bot-exec")?.dailyBudgetUsd).toBe(3);
+        yield* store.deleteBot("bot-design");
+      }).pipe(Effect.provide(Store.layer), Effect.scoped);
+      yield* Effect.gen(function* () {
+        const store = yield* Store.OrganizationStore;
+        expect((yield* store.getSnapshot).bots.some((bot) => bot.id === "bot-design")).toBe(false);
+      }).pipe(Effect.provide(Store.layer), Effect.scoped);
+    }).pipe(
+      Effect.provide(
+        ServerConfig.layerTest(process.cwd(), { prefix: "muteki-org-upgrade-" }).pipe(
+          Layer.provideMerge(NodeServices.layer),
+        ),
+      ),
+    ),
 );
 
 it.effect("keeps a malformed organization file intact and returns a typed RPC failure", () =>

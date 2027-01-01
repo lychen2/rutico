@@ -106,6 +106,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`text to speech`,
     msg({ context: "settings search keyword" })`speech provider`,
   ],
+  SettingsAssistants: ["Muteki", "assistants", "bots", "助手", "总管家", "角色", "权限", "预算"],
   SettingsScheduledTasks: [
     msg({ context: "settings search keyword" })`automations`,
     msg({ context: "settings search keyword" })`schedule`,

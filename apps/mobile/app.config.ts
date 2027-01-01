@@ -244,7 +244,7 @@ const config: ExpoConfig = {
   slug: "muteki",
   platforms: ["ios", "android"],
   scheme: [...variant.scheme],
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.0",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.1",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -307,7 +307,7 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.androidIcon,
     package: variant.androidPackage,
-    versionCode: 15,
+    versionCode: 16,
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),

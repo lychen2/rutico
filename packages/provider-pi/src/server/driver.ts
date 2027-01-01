@@ -1,11 +1,19 @@
 // User-wide ~/.pi/agent state makes continuation identity use default instance grouping.
 import type { ServerProvider } from "@t3tools/contracts";
 import { OmpSettings, PiSettings } from "../settings.ts";
+import * as Cache from "effect/Cache";
+import type * as Cause from "effect/Cause";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -39,6 +47,7 @@ import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
   type ProviderInstance,
+  type ProviderWorkspaceSnapshot,
 } from "@t3tools/provider-core/server/driver";
 import {
   providerModelsFromSettings,
@@ -69,6 +78,8 @@ export type PiDriverEnv =
 
 const OmpAdapterV2Driver = makePiAdapterDriver(OMP_PROVIDER, OmpSettings);
 const decodeOmpSettings = Schema.decodeSync(OmpSettings);
+const OMP_WORKSPACE_CACHE_CAPACITY = 16;
+const OMP_WORKSPACE_WAIT = Duration.millis(500);
 
 export const OmpDriver: ProviderDriver<PiSettings, PiDriverEnv, FileSystem.FileSystem | Path.Path> =
   {
@@ -125,6 +136,67 @@ export const OmpDriver: ProviderDriver<PiSettings, PiDriverEnv, FileSystem.FileS
           host.compatibility,
           true,
         );
+        const scope = yield* Effect.scope;
+        const rescans = yield* Queue.sliding<string, Cause.Done>(OMP_WORKSPACE_CACHE_CAPACITY);
+        yield* Effect.addFinalizer(() => Queue.end(rescans));
+        const inventories = yield* Cache.makeWith(
+          Effect.fn("OmpDriver.loadWorkspace")(function* (cwd: string) {
+            const inventory = yield* discoverOmpInventory(settings, environment, cwd).pipe(
+              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            );
+            // Multiple callers can time out on the same probe. Publish its completion only once.
+            const rescan = yield* Effect.cached(Queue.offer(rescans, cwd));
+            return { inventory, rescan };
+          }),
+          {
+            capacity: OMP_WORKSPACE_CACHE_CAPACITY,
+            timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.seconds(30) : Duration.zero),
+          },
+        );
+        const snapshotForCwd = Effect.fn("OmpDriver.snapshotForCwd")(function* (
+          cwd: string,
+        ): Effect.fn.Return<ProviderWorkspaceSnapshot> {
+          if (!settings.enabled) return yield* snapshot.getSnapshot;
+          // Bound the RPC's wait, not discovery: extensions can take most of the probe timeout.
+          const probe = yield* Effect.forkIn(Cache.get(inventories, cwd), scope, {
+            startImmediately: true,
+          });
+          const result = yield* Fiber.join(probe).pipe(
+            Effect.timeoutOrElse({
+              duration: OMP_WORKSPACE_WAIT,
+              orElse: Effect.fn("OmpDriver.rescanWhenReady")(
+                function* () {
+                  const completed = yield* Fiber.join(probe);
+                  const current = yield* Cache.getSuccess(inventories, cwd);
+                  // Invalidation or eviction may have replaced this probe while it was running.
+                  if (Option.isSome(current) && current.value === completed) {
+                    yield* completed.rescan;
+                  }
+                },
+                Effect.ignore,
+                Effect.forkIn(scope),
+                Effect.asVoid,
+              ),
+            }),
+            Effect.orElseSucceed(() => undefined),
+          );
+          const base = yield* snapshot.getSnapshot;
+          if (!result) {
+            return { ...base, slashCommandsPending: true, workspaceModelsPending: true };
+          }
+          const { inventory } = result;
+          const workspaceModels = providerModelsFromSettings(
+            [...base.models.filter((model) => model.slug === "default"), ...inventory.models],
+            settings.customModels,
+            EMPTY_PI_MODEL_CAPABILITIES,
+          );
+          return {
+            ...base,
+            slashCommands: inventory.slashCommands,
+            skills: inventory.skills,
+            ...(Equal.equals(base.models, workspaceModels) ? {} : { workspaceModels }),
+          };
+        });
         return {
           instanceId: input.instanceId,
           driverKind: OMP_PROVIDER,
@@ -135,39 +207,9 @@ export const OmpDriver: ProviderDriver<PiSettings, PiDriverEnv, FileSystem.FileS
           snapshot,
           orchestrationAdapter,
           textGeneration,
-          snapshotForCwd: (cwd: string) =>
-            !settings.enabled
-              ? snapshot.getSnapshot
-              : Effect.all([
-                  snapshot.getSnapshot,
-                  discoverOmpInventory(settings, environment, cwd).pipe(
-                    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-                  ),
-                ]).pipe(
-                  Effect.map(([base, inventory]) => {
-                    const workspaceModels = providerModelsFromSettings(
-                      [
-                        ...base.models.filter((model) => model.slug === "default"),
-                        ...inventory.models,
-                      ],
-                      settings.customModels,
-                      EMPTY_PI_MODEL_CAPABILITIES,
-                    );
-                    return {
-                      ...base,
-                      slashCommands: inventory.slashCommands,
-                      skills: inventory.skills,
-                      ...(Equal.equals(base.models, workspaceModels) ? {} : { workspaceModels }),
-                    };
-                  }),
-                  Effect.catch(() =>
-                    Effect.map(snapshot.getSnapshot, (base) => ({
-                      ...base,
-                      slashCommandsPending: true,
-                      workspaceModelsPending: true,
-                    })),
-                  ),
-                ),
+          snapshotForCwd,
+          invalidateCaches: Cache.invalidateAll(inventories),
+          workspaceRescans: Stream.fromQueue(rescans),
         };
       },
       (effect, input) =>

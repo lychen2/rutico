@@ -11347,6 +11347,10 @@
   "ff8499f923b0d7d6": "Thread moved from",
   "f58539dda26ef3a3": "Thread moved",
   "bec2ae5558e973aa": "from another machine",
+  "5f23566d88e4e756": "Assignment with rules, memory and permissions",
+  "acb2dde56f6e0bf1": "Hide",
+  "559b9c2584333c37": "View",
+  "bd65a442e68e51e3": ["Settings attached for ", ["name"]],
   "071df873d735b899": "Agent",
   "a15d535be88d2ed9": "The snapshot is too large to copy.",
   "dfcaa7a8efd41b6e": "You",
@@ -13612,7 +13616,6 @@
     ]
   ],
   "c58ba8b3cb30b7ea": "Import projects and their threads",
-  "acb2dde56f6e0bf1": "Hide",
   "cd12ee95288b3b73": [
     [
       "count",
@@ -16295,6 +16298,8 @@
   "270d9a83aa019e91": "Choose the hero backdrop artwork behind translucent surfaces.",
   "be1cadb499cbba54": "Reset background artwork to default",
   "7b1f1ab8af7f7eb8": "Background artwork",
+  "3a3a6cade269b8e0": "Show the interactive Muteki companion in the corner of the workspace.",
+  "227aada4ac0db5dc": "Muteki desktop pet",
   "1813954669ddaa0c": "Set how wide messages and the composer can grow on large screens.",
   "7f4b166614d1fe7c": "Reset chat width to default",
   "32c32aa9d218981f": "Chat width",
@@ -21747,6 +21752,7 @@
   "72710f5a2462e0da": "colors borders interface",
   "b6ed2aab885b4c44": "transparent transparency solid menus dialogs composer",
   "45f20d43511bc471": "wallpaper background backdrop muteki twilight classic artwork",
+  "dca34a1765488278": "muteki pet mascot companion avatar desktop 桌宠 宠物 看板娘",
   "621bd3cfb98d4ac9": "red green blue orange additions deletions changes counts palette colorblind",
   "a85e5014889a9732": "wide full width column layout messages composer monitor",
   "43641551d79f7e37": "wide full width inline page render chart dashboard artifact centered",

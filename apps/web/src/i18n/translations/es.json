@@ -11511,6 +11511,10 @@
   "ff8499f923b0d7d6": "Hilo movido desde",
   "f58539dda26ef3a3": "Hilo movido",
   "bec2ae5558e973aa": "desde otra máquina",
+  "5f23566d88e4e756": "Tarea con reglas, memoria y permisos",
+  "acb2dde56f6e0bf1": "Ocultar",
+  "559b9c2584333c37": "Ver",
+  "bd65a442e68e51e3": ["Se adjuntó la configuración de ", ["name"]],
   "071df873d735b899": "Agente",
   "a15d535be88d2ed9": "La instantánea es demasiado grande para copiarla.",
   "dfcaa7a8efd41b6e": "Tú",
@@ -13826,7 +13830,6 @@
     ]
   ],
   "c58ba8b3cb30b7ea": "Importar proyectos y sus hilos",
-  "acb2dde56f6e0bf1": "Ocultar",
   "cd12ee95288b3b73": [
     [
       "count",
@@ -16493,6 +16496,8 @@
   "270d9a83aa019e91": "Choose the hero backdrop artwork behind translucent surfaces.",
   "be1cadb499cbba54": "Reset background artwork to default",
   "7b1f1ab8af7f7eb8": "Background artwork",
+  "3a3a6cade269b8e0": "Show the interactive Muteki companion in the corner of the workspace.",
+  "227aada4ac0db5dc": "Muteki desktop pet",
   "1813954669ddaa0c": "Define cuánto pueden crecer los mensajes y el cuadro de mensaje en pantallas grandes.",
   "7f4b166614d1fe7c": "Restablecer el ancho del chat al valor predeterminado",
   "32c32aa9d218981f": "Ancho del chat",
@@ -21994,6 +21999,7 @@
   "72710f5a2462e0da": "colores bordes interfaz",
   "b6ed2aab885b4c44": "transparente transparencia sólido menús diálogos cuadro mensaje compositor",
   "45f20d43511bc471": "wallpaper background backdrop muteki twilight classic artwork",
+  "dca34a1765488278": "muteki pet mascot companion avatar desktop 桌宠 宠物 看板娘",
   "621bd3cfb98d4ac9": "rojo verde azul naranja adiciones eliminaciones cambios recuentos paleta daltonismo",
   "a85e5014889a9732": "ancho ancho completo columna diseño mensajes cuadro mensaje compositor monitor",
   "43641551d79f7e37": "ancho ancho completo en línea página renderizar gráfico panel artefacto centrado",

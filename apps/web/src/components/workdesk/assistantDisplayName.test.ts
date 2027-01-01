@@ -7,13 +7,17 @@ import { providerStartupMessage, welcomeStatusMessage } from "../chat/providerSt
 afterEach(() => syncCustomLocale("en"));
 
 it("only localizes unchanged built-in assistant names", () => {
-  const chief = { id: "bot-chief", name: "Muteki 总管家" };
+  const chief = { id: "bot-chief", name: "Muteki" };
+  const reviewer = { id: "bot-release", name: "检查助手" };
   syncCustomLocale("en");
-  expect(assistantDisplayName(chief)).toBe("Muteki chief");
+  expect(assistantDisplayName(chief)).toBe("Muteki");
+  expect(assistantDisplayName({ id: "bot-chief", name: "Muteki 总管家" })).toBe("Muteki");
+  expect(assistantDisplayName(reviewer)).toBe("Review assistant");
   expect(assistantDisplayName({ ...chief, name: "Custom" })).toBe("Custom");
-  expect(assistantDisplayName({ ...chief, id: "custom" })).toBe(chief.name);
+  expect(assistantDisplayName({ ...reviewer, id: "custom" })).toBe(reviewer.name);
   syncCustomLocale("zh");
-  expect(assistantDisplayName(chief)).toBe(chief.name);
+  expect(assistantDisplayName(chief)).toBe("Muteki");
+  expect(assistantDisplayName(reviewer)).toBe(reviewer.name);
 });
 
 it("explains an early exit without guessing the cause or replacing unrelated failures", () => {

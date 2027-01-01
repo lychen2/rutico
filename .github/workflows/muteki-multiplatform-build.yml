@@ -335,7 +335,7 @@ jobs:
           certs="$("$build_tools/apksigner" verify --print-certs "$apk_path")"
           # Build Tools 37 prints "V2 Signer:" instead of "Signer #1".
           signer="$(sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' <<< "$certs" | sort -u)"
-          if [[ "$manifest" != "package: name='com.t3tools.t3code' versionCode='$vc' "* || "$vc" -le 14 ]]; then
+          if [[ "$manifest" != "package: name='com.t3tools.t3code' versionCode='$vc' versionName='$version' "* || "$vc" -le 15 ]]; then
             echo "Unexpected Android upgrade package or version: $manifest" >&2
             exit 1
           fi

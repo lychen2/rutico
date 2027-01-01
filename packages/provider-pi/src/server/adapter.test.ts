@@ -6716,6 +6716,96 @@ describe("PiAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  it.effect("round-trips OMP form confirmations, cancellation and explicit declines", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      yield* fake.emit({ type: "ready" });
+      const adapter = yield* makePiAdapterV2({
+        driverKind: OMP_PROVIDER,
+        instanceId: PI_INSTANCE_ID,
+        settings: { enabled: true, binaryPath: "omp", launchArgs: "", customModels: [] },
+        environment: {},
+      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fake.spawner));
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD_ID,
+        providerSessionId: SESSION_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      const { takeEvent } = yield* captureRuntime(runtime);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread);
+      yield* fake.takeRequest("prompt");
+      yield* fake.emit({ type: "agent_start" });
+      const html = `<form><p>Only this release.</p><fieldset><legend>Publish &amp; tag?</legend>
+        <label><input type="radio" name="publish" value="yes" checked>Allow</label>
+        <label><input type="radio" name="publish" value="no">Decline</label></fieldset>
+        <fieldset><legend>Targets</legend><label><input type="checkbox" name="targets" value="apk">Android</label>
+        <label><input type="checkbox" name="targets" value="win">Windows</label></fieldset></form>`;
+      yield* fake.emit({ type: "extension_ui_request", id: "form1", method: "form", html });
+      const event = yield* takeEvent(
+        (e) => e.type === "turn_item.updated" && e.turnItem.type === "user_input_request",
+      );
+      if (event.type !== "turn_item.updated" || event.turnItem.type !== "user_input_request")
+        return assert.fail("missing form");
+      const questions = decodeUserInputQuestions(event.turnItem.questions);
+      assert.equal(questions[0]?.question, "Only this release.\n\nPublish & tag?");
+      assert.deepEqual(
+        questions[0]?.options.map((o) => [o.label, o.value]),
+        [
+          ["Allow", "yes"],
+          ["Decline", "no"],
+        ],
+      );
+      assert.isTrue(questions[1]?.multiSelect);
+      yield* runtime.respondToRuntimeRequest({
+        requestId: event.turnItem.requestId,
+        answers: { publish: "no", targets: ["apk"] },
+      });
+      const response = yield* fake.takeRequest("extension_ui_response");
+      assert.equal(response["id"], "form1");
+      assert.deepEqual(response["data"], { publish: "no", targets: ["apk"] });
+      yield* fake.emit({ type: "extension_ui_request", id: "form2", method: "form", html });
+      yield* fake.emit({
+        type: "extension_ui_request",
+        id: "cancel2",
+        method: "cancel",
+        targetId: "form2",
+      });
+      yield* takeEvent(
+        (e) => e.type === "runtime_request.updated" && e.runtimeRequest.status === "cancelled",
+      );
+      for (const decision of ["decline", "accept"] as const) {
+        yield* fake.emit({
+          type: "extension_ui_request",
+          id: decision,
+          method: "confirm",
+          title: "Publish?",
+          message: "Only this release.",
+        });
+        const approval = yield* takeEvent(
+          (e) =>
+            e.type === "turn_item.updated" &&
+            e.turnItem.type === "approval_request" &&
+            e.turnItem.status === "waiting",
+        );
+        if (approval.type !== "turn_item.updated" || approval.turnItem.type !== "approval_request")
+          return assert.fail("missing confirm");
+        yield* runtime.respondToRuntimeRequest({
+          requestId: approval.turnItem.requestId,
+          decision,
+        });
+        const result = yield* fake.takeRequest("extension_ui_response");
+        assert.equal(result["id"], decision);
+        assert.equal(result["confirmed"], decision === "accept");
+      }
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect(
     "measures main-model text, thinking and tool arguments without counting execution",
     () =>

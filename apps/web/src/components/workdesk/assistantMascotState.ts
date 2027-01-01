@@ -2,17 +2,31 @@ import type { OrgBot, OrgSnapshot } from "@t3tools/contracts";
 
 import { isBusy, workThreadKey, type WorkThread } from "./workdeskLogic";
 
-type MascotId = "xingbao" | "fabanguan" | "zhubian" | "xunjian" | "default";
+type MascotId =
+  | "xingbao"
+  | "fabanguan"
+  | "zhubian"
+  | "xunjian"
+  | "zhixing"
+  | "jisuan"
+  | "sheji"
+  | "default";
 
 const mascotByBotId = new Map<string, MascotId>([
   ["bot-chief", "xingbao"],
   ["bot-release", "fabanguan"],
   ["bot-media", "zhubian"],
   ["bot-radar", "xunjian"],
+  ["bot-exec", "zhixing"],
+  ["bot-compute", "jisuan"],
+  ["bot-design", "sheji"],
   ["xingbao", "xingbao"],
   ["fabanguan", "fabanguan"],
   ["zhubian", "zhubian"],
   ["xunjian", "xunjian"],
+  ["zhixing", "zhixing"],
+  ["jisuan", "jisuan"],
+  ["sheji", "sheji"],
 ]);
 
 export function mascotId(bot: Pick<OrgBot, "id" | "isChief">) {

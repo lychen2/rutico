@@ -76,9 +76,12 @@ export function prettyModelSlug(slug: string): string {
   return words.map((word) => (/^[a-z]/.test(word) ? word[0]!.toUpperCase() + word.slice(1) : word)).join(" ");
 }
 
-/** "星尘总管家" → "总管家", "巡检与雷达" → "巡检": the name a sub-line has room for. */
+/** "Muteki 总管家" → "Muteki", "星尘总管家" → "总管家", "巡检与雷达" → "巡检": the name a sub-line has room for. */
 export function botShortName(bot: Pick<OrgBot, "name" | "isChief">): string {
-  if (bot.isChief) return "总管家";
+  if (bot.isChief) {
+    if (bot.name === "星尘总管家") return "总管家";
+    return bot.name.replace(/\s*总管家$/, "").trim() || "Muteki";
+  }
   const trimmed = bot.name.replace(/^(?:Muteki\s*|星尘)/, "");
   return trimmed.split(/与|和|·/)[0]?.trim() || bot.name;
 }

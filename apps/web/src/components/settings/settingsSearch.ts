@@ -405,6 +405,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("wallpaper background backdrop muteki twilight classic artwork")],
   },
   {
+    id: "setting-muteki-pet",
+    title: msg("Muteki desktop pet"),
+    to: "/settings/appearance",
+    searchTerms: [msg("muteki pet mascot companion avatar desktop 桌宠 宠物 看板娘")],
+  },
+  {
     id: "diff-color-scheme",
     title: msg("Diff colors"),
     to: "/settings/diffs",

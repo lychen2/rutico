@@ -523,6 +523,7 @@ function useInboxFromRows({ rows, nowMs, snapshot }: ReturnType<typeof useWorkde
     ),
   );
   const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const acknowledgedErrors = useUiStateStore((state) => state.acknowledgedErrorRunByThreadKey);
   const board = useTaskBoard((state) => (state.error ? null : state.data));
   const { allTasks, environmentId } = useScheduledTasks();
   const workflowEnabled = useWorkflowEnvironmentIds().some((id) => id === environmentId);
@@ -540,6 +541,7 @@ function useInboxFromRows({ rows, nowMs, snapshot }: ReturnType<typeof useWorkde
     answered,
     skipped,
     visits,
+    acknowledgedErrors,
     board: board?.tasks ?? [],
     scheduled: allTasks,
     workflows,

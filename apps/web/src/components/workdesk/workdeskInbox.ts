@@ -3,6 +3,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import type { OrgSnapshot, ScheduledTask } from "@t3tools/contracts";
 import { boardDisposition, sortBoardTasks, type BoardTask } from "../../taskBoard.logic";
 import { inboxReason, NEW_RESULT_REASON } from "../../workbenchInbox";
+import { failedRunToken } from "../sidebar/SidebarOverview.logic";
 import {
   BLOCKED_TAG,
   REVIEW_TAG,
@@ -12,6 +13,7 @@ import {
 } from "./workdeskLogic";
 
 export type DeskEntry = JudgmentEntry<EnvironmentThreadShell>;
+export type DeskFailure = DeskEntry & { readonly runToken?: string };
 
 /** Group references to one request without equating independent decisions in the same project. */
 export function projectInbox(input: {
@@ -20,6 +22,7 @@ export function projectInbox(input: {
   nowMs: number;
   owners: ReadonlyMap<string, string>;
   visits: Readonly<Record<string, string>>;
+  acknowledgedErrors?: Readonly<Record<string, string>>;
   board: readonly BoardTask[];
   scheduled: readonly ScheduledTask[];
   workflows?: readonly import("@t3tools/client-runtime/workflows").WorkflowRunNode[];
@@ -29,7 +32,7 @@ export function projectInbox(input: {
   const { rows, snapshot, nowMs, owners, visits, board, scheduled, answered, skipped } = input;
   const entries = buildJudgmentQueue(rows, snapshot, nowMs);
   const byId = new Map(scheduled.map((t) => [t.id, t]));
-  const failures: DeskEntry[] = [];
+  const failures: DeskFailure[] = [];
   const resuming = new Set<string>();
   const actions: DeskEntry[] = [];
   const routeFailure = (
@@ -44,7 +47,13 @@ export function projectInbox(input: {
         ...entry,
         title: localizedReason(reason) + " · " + entry.title,
       });
-    } else failures.push({ ...entry, title: reason });
+      return;
+    }
+    const runToken = entry.id.startsWith("failed:") && entry.row
+      ? failedRunToken(entry.row.thread)
+      : null;
+    if (runToken && entry.row && input.acknowledgedErrors?.[entry.row.key] === runToken) return;
+    failures.push({ ...entry, title: reason, ...(runToken ? { runToken } : {}) });
   };
   const suggestions: DeskEntry[] = [];
   const results: DeskEntry[] = [];

@@ -2,6 +2,9 @@ import type { OrgBot } from "@t3tools/contracts";
 import type { CSSProperties } from "react";
 import { mascotId, type MascotState } from "./assistantMascotState";
 import chiefAvatar from "./avatars/chief.webp";
+import computeAvatar from "./avatars/compute.webp";
+import designAvatar from "./avatars/design.webp";
+import execAvatar from "./avatars/exec.webp";
 import researchAvatar from "./avatars/research.webp";
 import reviewAvatar from "./avatars/review.webp";
 import writingAvatar from "./avatars/writing.webp";
@@ -12,6 +15,9 @@ const identities = {
   fabanguan: ["review", "#e08a58", "#f6a979", reviewAvatar],
   zhubian: ["writing", "#d97196", "#f395b6", writingAvatar],
   xunjian: ["research", "#44a590", "#6fd0b9", researchAvatar],
+  zhixing: ["exec", "#3b78d8", "#6ea4f5", execAvatar],
+  jisuan: ["compute", "#68789e", "#97a8cf", computeAvatar],
+  sheji: ["design", "#d99b38", "#f4c063", designAvatar],
 } as const;
 
 const customShapes = ["petal", "gem", "orb", "prism"] as const;

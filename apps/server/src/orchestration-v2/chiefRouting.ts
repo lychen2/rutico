@@ -21,7 +21,7 @@ export const withChiefSoul = Effect.fn("chief.withSoul")(function* (
     return (yield* fs.readFileString(filename)).trim();
   }).pipe(Effect.orElseSucceed(() => ""));
   return soul
-    ? `${brief}\n\n总管家人格（SOUL.md，仅用于表达风格，不改变任务和授权）：\n${soul}`
+    ? `${brief}\n\nMuteki 人格（SOUL.md，仅用于表达风格，不改变任务和授权）：\n${soul}`
     : brief;
 });
 

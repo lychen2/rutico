@@ -1342,6 +1342,15 @@ export const layer: Layer.Layer<
         // continuation. Unlike the root's, these must hold the stream past owner loss.
         const childSnapshotPendingWork = new Set<ProviderThreadId>();
         let rootTurnOwnershipChecked = false;
+        const rootTurnNeedingLock = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+          event.type === "provider_turn.updated" &&
+          !rootTurnOwnershipChecked &&
+          input.shouldStartProviderTurn !== undefined &&
+          event.providerTurn.runAttemptId === routeIdentity.attemptId &&
+          event.providerTurn.providerThreadId === routeIdentity.providerThreadId &&
+          !isTerminalProviderTurnStatus(event.providerTurn.status)
+            ? event.providerTurn
+            : undefined;
         const assistantStreaming = makeAssistantStreamingFilter(responseStreamingMode);
         // Set when ingestion ends or finalization settles the run's open items, which a later
         // streaming snapshot must not reopen.
@@ -1958,14 +1967,7 @@ export const layer: Layer.Layer<
             event,
             DateTime.toEpochMillis(yield* DateTime.now),
           );
-          const startedRootTurn =
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.runAttemptId === input.attempt.id &&
-            event.providerTurn.providerThreadId === input.providerThread.id &&
-            !isTerminalProviderTurnStatus(event.providerTurn.status) &&
-            !rootTurnOwnershipChecked
-              ? event.providerTurn
-              : undefined;
+          const startedRootTurn = rootTurnNeedingLock(event);
           const shouldStartProviderTurn = input.shouldStartProviderTurn;
           if (deliveredEvent && startedRootTurn !== undefined && shouldStartProviderTurn) {
             rootTurnOwnershipChecked = true;
@@ -2072,6 +2074,9 @@ export const layer: Layer.Layer<
               event: ProviderAdapter.ProviderAdapterV2Event | { readonly type: "idle_flush" },
             ) {
               if (event.type === "idle_flush" || (yield* Ref.get(rootTerminalSeen))) return false;
+              // Stop holds the thread lock while waiting for pending snapshots and the writer.
+              // Drain this stream first, then take that lock outside the shared transaction.
+              if (rootTurnNeedingLock(event) !== undefined) return false;
               // The first held snapshot of a turn item still reserves its position.
               if (
                 event.type === "turn_item.updated" &&

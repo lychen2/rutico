@@ -12512,6 +12512,10 @@
   "ff8499f923b0d7d6": "Wątek przeniesiony z",
   "f58539dda26ef3a3": "Wątek przeniesiony",
   "bec2ae5558e973aa": "z innego komputera",
+  "5f23566d88e4e756": "Zadanie z regułami, pamięcią i uprawnieniami",
+  "acb2dde56f6e0bf1": "Ukryj",
+  "559b9c2584333c37": "Pokaż",
+  "bd65a442e68e51e3": ["Dołączono ustawienia dla ", ["name"]],
   "071df873d735b899": "Agent",
   "a15d535be88d2ed9": "Migawka jest za duża, aby ją skopiować.",
   "dfcaa7a8efd41b6e": "Ty",
@@ -14916,7 +14920,6 @@
     ]
   ],
   "c58ba8b3cb30b7ea": "Zaimportuj projekty i ich wątki",
-  "acb2dde56f6e0bf1": "Ukryj",
   "cd12ee95288b3b73": [
     [
       "count",
@@ -17837,6 +17840,8 @@
   "270d9a83aa019e91": "Choose the hero backdrop artwork behind translucent surfaces.",
   "be1cadb499cbba54": "Reset background artwork to default",
   "7b1f1ab8af7f7eb8": "Background artwork",
+  "3a3a6cade269b8e0": "Show the interactive Muteki companion in the corner of the workspace.",
+  "227aada4ac0db5dc": "Muteki desktop pet",
   "1813954669ddaa0c": "Ustaw, jak szeroko mogą rozciągać się wiadomości i edytor na dużych ekranach.",
   "7f4b166614d1fe7c": "Przywróć domyślną szerokość czatu",
   "32c32aa9d218981f": "Szerokość czatu",
@@ -23509,6 +23514,7 @@
   "72710f5a2462e0da": "kolory obramowania interfejs",
   "b6ed2aab885b4c44": "przezroczystość przezroczyste pełne menu dialogi composer",
   "45f20d43511bc471": "wallpaper background backdrop muteki twilight classic artwork",
+  "dca34a1765488278": "muteki pet mascot companion avatar desktop 桌宠 宠物 看板娘",
   "621bd3cfb98d4ac9": "czerwony zielony niebieski pomarańczowy dodania usunięcia zmiany liczby paleta daltonizm",
   "a85e5014889a9732": "szeroki pełna szerokość kolumnowy układ wiadomości composer monitor",
   "43641551d79f7e37": "szeroko pełna szerokość w linii strona renderowanie wykres kokpit artefakt wyśrodkowany",

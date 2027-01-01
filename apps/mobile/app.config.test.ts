@@ -27,11 +27,11 @@ it.each([undefined, "production"])(
   async (value) => {
     const config = await loadConfig(value);
     expect(config.slug).toBe("muteki");
-    expect(config.version).toBe("2.6.0");
+    expect(config.version).toBe("2.6.1");
     expect(config.ios?.supportsTablet).toBe(true);
     expect(config.ios?.bundleIdentifier).toBe("io.github.lychen2.muteki");
     expect(config.android?.package).toBe("com.t3tools.t3code");
-    expect(config.android?.versionCode).toBeGreaterThan(14);
+    expect(config.android?.versionCode).toBeGreaterThan(15);
     const host = new URL(DEFAULT_HOSTED_APP_URL).host;
     expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
     expect(config.android?.intentFilters?.[0]?.data).toEqual([

@@ -4,8 +4,10 @@ import { assert, it } from "@effect/vitest";
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -14,6 +16,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
@@ -21,7 +24,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import type { PiSettings } from "../settings.ts";
-import { PiDriver } from "./driver.ts";
+import { OmpDriver, PiDriver } from "./driver.ts";
 
 const layerTest = Layer.mergeAll(
   TestProviderHost.layer({
@@ -52,6 +55,8 @@ const makePiSpawner = Effect.fnUntraced(function* (
   discovery: { readonly state?: unknown; readonly models?: ReadonlyArray<unknown> } = {},
 ) {
   const pendingCommand = yield* Deferred.make<void>();
+  const releaseCommand = yield* Deferred.make<void>();
+  let failNextCommand = true;
   const launches: Array<ChildProcess.StandardCommand> = [];
   const spawner = ChildProcessSpawner.make((command) =>
     Effect.gen(function* () {
@@ -59,7 +64,11 @@ const makePiSpawner = Effect.fnUntraced(function* (
       if (!ChildProcess.isStandardCommand(command)) return yield* Effect.die("Unexpected pipeline");
       launches.push(command);
       const version = command.args.includes("--version");
+      const isOmpRpcUi = command.args.includes("rpc-ui");
       const stdout = yield* Queue.unbounded<Uint8Array>();
+      if (isOmpRpcUi) {
+        yield* Queue.offer(stdout, encoder.encode(`${JSON.stringify({ type: "ready" })}\n`));
+      }
       const cwd = command.options.cwd;
       return ChildProcessSpawner.makeHandle({
         // Outside the valid PID range, so transport cleanup cannot signal a real process.
@@ -73,41 +82,50 @@ const makePiSpawner = Effect.fnUntraced(function* (
         unref: Effect.succeed(Effect.void),
         stdin: Sink.forEach((chunk: Uint8Array) => {
           const request = decodeRequest(new TextDecoder().decode(chunk).trim());
-          if (cwd === "/pending" && request.type === "get_commands") {
-            return Deferred.succeed(pendingCommand, undefined).pipe(Effect.asVoid);
-          }
-          const failed = cwd === "/failed" && request.type === "get_commands";
-          const data =
-            request.type === "get_commands"
-              ? {
-                  commands: [
-                    personalSkill,
-                    ...(cwd?.endsWith("/pi-status-probe")
-                      ? []
-                      : [
-                          {
-                            name: `skill:${cwd?.slice(1)}`,
-                            source: "skill",
-                            sourceInfo: {
-                              scope: "project",
-                              path: `${cwd}/.agents/skills/SKILL.md`,
-                            },
+          const isCommands =
+            request.type === (isOmpRpcUi ? "get_available_commands" : "get_commands");
+          const failed = isCommands && cwd === "/failed" && failNextCommand;
+          if (failed) failNextCommand = false;
+          const data = isCommands
+            ? {
+                commands: [
+                  personalSkill,
+                  ...(cwd?.endsWith(isOmpRpcUi ? "omp-status-probe" : "pi-status-probe")
+                    ? []
+                    : [
+                        {
+                          name: `skill:${cwd?.slice(1)}`,
+                          source: "skill",
+                          sourceInfo: {
+                            scope: "project",
+                            path: `${cwd}/.agents/skills/SKILL.md`,
                           },
-                          { name: `prompt-${cwd?.slice(1)}`, source: "prompt" },
-                        ]),
-                  ],
+                        },
+                        { name: `prompt-${cwd?.slice(1)}`, source: "prompt" },
+                      ]),
+                ],
+              }
+            : request.type === "get_available_models"
+              ? {
+                  models: cwd?.endsWith("omp-status-probe")
+                    ? []
+                    : (discovery.models ?? [{ provider: "test", id: "model" }]),
                 }
-              : request.type === "get_available_models"
-                ? { models: discovery.models ?? [{ provider: "test", id: "model" }] }
-                : request.type === "get_state"
-                  ? (discovery.state ?? {})
-                  : {};
-          return Queue.offer(
+              : request.type === "get_state"
+                ? (discovery.state ?? {})
+                : {};
+          const reply = Queue.offer(
             stdout,
             encoder.encode(
               `${JSON.stringify({ type: "response", id: request.id, success: !failed, data, ...(failed ? { error: "commands unavailable" } : {}) })}\n`,
             ),
           ).pipe(Effect.asVoid);
+          return isCommands && cwd === "/pending"
+            ? Deferred.succeed(pendingCommand, undefined).pipe(
+                Effect.andThen(Deferred.await(releaseCommand)),
+                Effect.andThen(reply),
+              )
+            : reply;
         }),
         stdout: version ? Stream.succeed(encoder.encode("pi 1.0.2\n")) : Stream.fromQueue(stdout),
         stderr: Stream.empty,
@@ -117,7 +135,7 @@ const makePiSpawner = Effect.fnUntraced(function* (
       });
     }),
   );
-  return { spawner, launches, pendingCommand };
+  return { spawner, launches, pendingCommand, releaseCommand };
 });
 
 const create = (config: Partial<PiSettings> = {}, enabled = true) =>
@@ -265,5 +283,99 @@ it.layer(layerTest)("PiDriver maintenance", (it) => {
 
         assert.isNull(capabilities.update);
       }).pipe(Effect.scoped),
+  );
+});
+
+const createOmp = Effect.fn("createOmp")(function* () {
+  const fixture = yield* makePiSpawner();
+  const instance = yield* OmpDriver.create({
+    instanceId: ProviderInstanceId.make("omp-workspace-test"),
+    displayName: "My OMP",
+    accentColor: "#abcdef",
+    environment: [],
+    enabled: true,
+    config: {
+      ...OmpDriver.defaultConfig(),
+      binaryPath: "custom-omp",
+      customModels: ["local/alias"],
+    },
+  }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fixture.spawner));
+  return { ...fixture, instance, scan: instance.snapshotForCwd! };
+});
+
+it.layer(layerTest)("OmpDriver workspace discovery", (it) => {
+  it.effect("returns pending during one slow probe and rescans with the full inventory", () =>
+    Effect.gen(function* () {
+      const { scan, launches, instance, pendingCommand, releaseCommand } = yield* createOmp();
+      const requests = yield* Effect.all([scan("/pending"), scan("/pending")], {
+        concurrency: "unbounded",
+      }).pipe(Effect.forkChild);
+      yield* Deferred.await(pendingCommand);
+      yield* TestClock.adjust("500 millis");
+      for (const pending of yield* Fiber.join(requests)) {
+        assert.isTrue(pending.slashCommandsPending);
+        assert.isTrue(pending.workspaceModelsPending);
+      }
+      yield* Deferred.succeed(releaseCommand, undefined);
+      const cwd = yield* Stream.runHead(instance.workspaceRescans!);
+      assert.deepEqual(cwd, Option.some("/pending"));
+      const ready = yield* scan("/pending");
+      assert.deepEqual(
+        ready.workspaceModels?.map((model) => model.slug),
+        ["default", "test/model", "local/alias"],
+      );
+      assert.deepEqual(
+        ready.slashCommands.map((command) => command.name),
+        ["prompt-pending"],
+      );
+      assert.deepEqual(
+        ready.skills.map((skill) => skill.name),
+        ["personal", "pending"],
+      );
+      assert.isUndefined(ready.slashCommandsPending);
+      assert.isUndefined(ready.workspaceModelsPending);
+      assert.lengthOf(
+        launches.filter((cmd) => cmd.options.cwd === "/pending"),
+        1,
+      );
+    }),
+  );
+
+  it.effect(
+    "retries failures immediately and reuses successes only until invalidation or expiry",
+    () =>
+      Effect.gen(function* () {
+        const { scan, instance, launches } = yield* createOmp();
+        const failed = yield* scan("/failed");
+        assert.isTrue(failed.slashCommandsPending);
+        assert.isTrue(failed.workspaceModelsPending);
+        const recovered = yield* scan("/failed");
+        assert.deepEqual(
+          recovered.slashCommands.map((command) => command.name),
+          ["prompt-failed"],
+        );
+        const other = yield* scan("/other");
+        assert.deepEqual(
+          other.slashCommands.map((command) => command.name),
+          ["prompt-other"],
+        );
+        yield* scan("/failed");
+        assert.lengthOf(
+          launches.filter((cmd) => cmd.options.cwd === "/failed"),
+          2,
+        );
+        yield* instance.invalidateCaches!;
+        yield* scan("/failed");
+        assert.lengthOf(
+          launches.filter((cmd) => cmd.options.cwd === "/failed"),
+          3,
+        );
+        yield* TestClock.adjust("30 seconds");
+        yield* scan("/failed");
+        assert.lengthOf(
+          launches.filter((cmd) => cmd.options.cwd === "/failed"),
+          4,
+        );
+      }),
   );
 });

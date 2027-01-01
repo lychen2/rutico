@@ -373,6 +373,13 @@ export function CommandPalette(props: {
         run: () => openSettings(navigation, "SettingsEnvironments"),
       },
       {
+        key: "settings-assistants",
+        kind: "action",
+        title: gt`Assistants`,
+        searchTerms: ["Muteki", "bots", "助手", "总管家"],
+        run: () => openSettings(navigation, "SettingsAssistants"),
+      },
+      {
         key: "scheduledTasks",
         kind: "action",
         title: gt`Scheduled tasks`,

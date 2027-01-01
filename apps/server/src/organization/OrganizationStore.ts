@@ -42,6 +42,7 @@ const State = Schema.Struct({
   articles: Schema.optionalKey(Schema.Array(ArticleRecord)),
   closures: Schema.Array(ClosureCheck).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   bots: Schema.Array(OrgBot),
+  expandedTeam: Schema.optionalKey(Schema.Boolean),
   duties: Schema.Array(OrgDuty),
   workItems: Schema.Array(OrgWorkItem),
   decisions: Schema.Array(OrgDecision),
@@ -113,10 +114,11 @@ const make = Effect.fn("OrganizationStore.make")(function* (filename: string) {
         ON CONFLICT (id) DO UPDATE SET state = excluded.state
       `);
       const stored = db.prepare("SELECT state FROM organization WHERE id = 1").get();
-      const initial: State = stored
+      let initial: State = stored
         ? decodeState(stored.state)
         : {
             bots: defaultBots(createdAt),
+            expandedTeam: true,
             closures: [],
             duties: [],
             workItems: [],
@@ -126,7 +128,21 @@ const make = Effect.fn("OrganizationStore.make")(function* (filename: string) {
             usage: [],
             userUsdToday: 0,
           };
-      if (!stored) write.run(encodeState(initial));
+      if (!initial.expandedTeam) {
+        // Seed only the new roles once; a later deletion must survive reopening the store.
+        const additions = defaultBots(createdAt).filter(
+          (bot) =>
+            ["bot-exec", "bot-compute", "bot-design"].includes(bot.id) &&
+            !initial.bots.some((existing) => existing.id === bot.id),
+        );
+        const bots = initial.bots.map((bot) =>
+          bot.id === "bot-chief" && bot.name === "Muteki 总管家" ? { ...bot, name: "Muteki" } : bot,
+        );
+        initial = { ...initial, bots: [...bots, ...additions], expandedTeam: true };
+        write.run(encodeState(initial));
+      } else if (!stored) {
+        write.run(encodeState(initial));
+      }
       return { initial, write };
     },
     catch: storeError,
@@ -237,6 +253,7 @@ const make = Effect.fn("OrganizationStore.make")(function* (filename: string) {
             // Older builds kept only the texts the user edited; keep the seed's model, authority and budget.
             imported.set(bot.id, {
               ...bot,
+              name: bot.id === "bot-chief" && bot.name === "Muteki 总管家" ? "Muteki" : bot.name,
               modelSelection: bot.modelSelection ?? existing.modelSelection,
               authority: bot.authority.trim() ? bot.authority : existing.authority,
               dailyBudgetUsd: bot.dailyBudgetUsd ?? existing.dailyBudgetUsd,

@@ -18,6 +18,7 @@ const SECTIONS = [
       { id: "SettingsFollowUp", label: "Chat" },
       { id: "SettingsKeyboard", label: "Keyboard" },
       { id: "SettingsVoice", label: "Voice" },
+      { id: "SettingsAssistants", label: "Assistants" },
     ],
   },
   { title: "Code", rows: [{ id: "SettingsProjectOverview", label: "Projects" }] },
@@ -51,6 +52,8 @@ describe("filterSettingsSections", () => {
     { query: "vibration", expected: [["Interface", ["Chat"]]] },
     { query: "haptics", expected: [["Interface", ["Chat"]]] },
     { query: "read aloud", expected: [["Interface", ["Voice"]]] },
+    { query: "助手", expected: [["Interface", ["Assistants"]]] },
+    { query: "muteki", expected: [["Interface", ["Assistants"]]] },
     {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],

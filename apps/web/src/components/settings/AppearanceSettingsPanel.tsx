@@ -30,6 +30,7 @@ import {
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useTheme } from "../../hooks/useTheme";
+import { MUTEKI_PET_ENABLED_KEY } from "../workdesk/mutekiPetLogic";
 import { isElectron } from "~/env";
 import { cn } from "../../lib/utils";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
@@ -149,6 +150,11 @@ export function AppearanceSettingsPanel() {
   const [backdropPreset, setBackdropPreset] = useBackdropPreset();
   const [windowGlassEnabled, setWindowGlassEnabled] = useLocalStorage(
     WINDOW_GLASS_PREFERENCE_KEY,
+    true,
+    Schema.Boolean,
+  );
+  const [mutekiPetEnabled, setMutekiPetEnabled] = useLocalStorage(
+    MUTEKI_PET_ENABLED_KEY,
     true,
     Schema.Boolean,
   );
@@ -437,6 +443,19 @@ export function AppearanceSettingsPanel() {
                 </SelectPopup>
               </Select>
             </div>
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("setting-muteki-pet")}
+          devicePreference
+          description={gt`Show the interactive Muteki companion in the corner of the workspace.`}
+          control={
+            <Switch
+              aria-label={gt`Muteki desktop pet`}
+              checked={mutekiPetEnabled}
+              onCheckedChange={setMutekiPetEnabled}
+            />
           }
         />
 

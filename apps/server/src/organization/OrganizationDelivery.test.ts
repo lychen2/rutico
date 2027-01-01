@@ -763,7 +763,7 @@ it.effect(
       expect(reviewer).toContain("本轮身份：独立复核人");
       for (const text of [worker, reviewer]) {
         expect(text).toContain("执行人：信息助手");
-        expect(text).toContain("复核人：Muteki 总管家");
+        expect(text).toContain("复核人：Muteki");
       }
     }).pipe(Effect.provide(f.layer));
   },

@@ -1,34 +1,9 @@
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { emptyOrgSnapshot } from "../organization/orgLogic";
-import {
-  assistantOwnerAtom,
-  findAssistantConversation,
-  hasUsedAssistants,
-  isAssistantTask,
-} from "./assistantUse";
+import { assistantOwnerAtom, findAssistantConversation, isAssistantTask } from "./assistantUse";
 
 const bot = { id: "bot-chief", name: "星尘总管家" };
-const snapshot = { ...emptyOrgSnapshot(), bots: [bot as never] };
-
-describe("hasUsedAssistants", () => {
-  it("is false for seeded assistants and ordinary conversations", () => {
-    expect(hasUsedAssistants(snapshot, [{ environmentId: "a", title: "修个错别字" }], "a")).toBe(
-      false,
-    );
-  });
-
-  it("finds an assistant's own conversation on this computer only", () => {
-    const thread = { environmentId: "a", title: bot.name };
-    expect(hasUsedAssistants(snapshot, [thread], "a")).toBe(true);
-    expect(hasUsedAssistants(snapshot, [thread], "b")).toBe(false);
-  });
-
-  it("counts recorded assistant work", () => {
-    expect(hasUsedAssistants({ ...snapshot, workItems: [{} as never] }, [], "a")).toBe(true);
-  });
-});
 
 describe("assistant conversation routing", () => {
   const task = {
@@ -37,9 +12,6 @@ describe("assistant conversation routing", () => {
     title: bot.name,
     lineage: { relationshipToParent: "subagent" },
   };
-  it("does not mistake a named subtask for a phone conversation", () => {
-    expect(hasUsedAssistants(snapshot, [task], "a")).toBe(false);
-  });
   it.each(["信息助手", "Research assistant", "星尘总管家", "Stardust chief"])(
     "repairs a saved task for %s",
     (title) => {
